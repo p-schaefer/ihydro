@@ -108,6 +108,13 @@ prep_weights <- function(
   temp_dir <- .ensure_temp_dir(temp_dir)
   on.exit(unlink(temp_dir, recursive = TRUE, force = TRUE), add = TRUE)
 
+  old_tool_opts <- .snapshot_tool_options()
+  on.exit(.restore_tool_options(old_tool_opts), add = TRUE)
+  whitebox::wbt_options(
+    exe_path = whitebox::wbt_exe_path(),
+    verbose = verbose > 2
+  )
+
   target_ids <- .target_id_fun(
     db_fp = input$outfile,
     sample_points = sample_points,
@@ -482,15 +489,19 @@ prep_weights <- function(
       progressor()
     }
 
-    rm(
-      dist_to_outlet,
-      catchments_rast,
-      iFLO_inv,
-      flow_accum,
-      HAiFLO_inv,
-      iDW_rasts,
-      out_rasts
-    )
+    # flow_accum / HAiFLO_inv only exist when HAiFLO was requested
+    rm(list = intersect(
+      c(
+        "dist_to_outlet",
+        "catchments_rast",
+        "iFLO_inv",
+        "flow_accum",
+        "HAiFLO_inv",
+        "iDW_rasts",
+        "out_rasts"
+      ),
+      ls()
+    ))
 
     return(outfile)
   }

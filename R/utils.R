@@ -303,6 +303,29 @@
   do.call(terra::terraOptions, opts)
 }
 
+#' Snapshot terra and whitebox options
+#'
+#' Use together with `.restore_tool_options()` in an `on.exit()` call so
+#' functions that point terra's `tempdir` / whitebox's `wd` at a per-call
+#' temporary directory leave the session's options as they found them.
+#' @noRd
+.snapshot_tool_options <- function() {
+  wbt <- whitebox::wbt_options()
+  names(wbt) <- gsub("^whitebox\\.", "", names(wbt))
+  list(
+    terra = terra::terraOptions(print = FALSE),
+    whitebox = wbt
+  )
+}
+
+#' Restore options captured by `.snapshot_tool_options()`
+#' @noRd
+.restore_tool_options <- function(old) {
+  try(.restore_terra_options(old$terra), silent = TRUE)
+  try(suppressMessages(do.call(whitebox::wbt_options, old$whitebox)), silent = TRUE)
+  invisible(NULL)
+}
+
 # Calculate an appropriate per-worker memory limit based on total system RAM and number of workers
 #' @noRd
 .avail_mem <- function(

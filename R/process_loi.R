@@ -178,6 +178,8 @@ process_loi <- function(
 
   dir.create(dirname(output_filename), showWarnings = FALSE, recursive = TRUE)
 
+  old_tool_opts <- .snapshot_tool_options()
+  on.exit(.restore_tool_options(old_tool_opts), add = TRUE)
   whitebox::wbt_options(
     exe_path = whitebox::wbt_exe_path(),
     verbose = verbose > 2,
@@ -470,6 +472,17 @@ process_loi <- function(
         working_dir = temp_sub
       )
     )
+
+    # process_input() crops to the bounding box of the clip region, which is
+    # smaller than the DEM when the DEM has all-NA edge rows/columns. Restore
+    # the DEM extent (cells outside the clip region stay NA) so every LOI layer
+    # is on the DEM grid.
+    dem <- terra::rast(file.path(temp_dir, "dem_final.tif"))
+    if (!terra::compareGeom(output, dem, lyrs = FALSE, stopOnError = FALSE, messages = FALSE)) {
+      lyr_names <- names(output)
+      output <- terra::crop(terra::extend(output, dem), dem)
+      names(output) <- lyr_names
+    }
 
     output <- terra::split(output, names(output))
     names(output) <- sapply(output, names)

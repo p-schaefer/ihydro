@@ -42,8 +42,23 @@ inverse-distance weights. If \code{NULL}, weights are computed on the fly.}
 \item{weighting_scheme}{Character vector. Any of \code{"lumped"}, \code{"iFLS"},
 \code{"HAiFLS"}, \code{"iFLO"}, \code{"HAiFLO"}.}
 
-\item{loi_numeric_stats}{Character vector. Any of \code{"mean"}, \code{"sd"}, \code{"variance"}
-\code{"median"}, \code{"min"}, \code{"max"}, \code{"sum"}.}
+\item{loi_numeric_stats}{Character vector of statistics for numeric LOI
+layers. Any of \code{"mean"}, \code{"sd"}, \code{"variance"}, \code{"median"}, \code{"min"},
+\code{"max"}, \code{"sum"}. Categorical LOI layers are always summarised as the
+proportion of each class (\verb{<class>_<scheme>_prop}) and are not affected by
+this argument. \code{"median"}, \code{"min"}, \code{"max"} (and \code{quantiles}) are only
+returned for the \code{"lumped"} scheme.
+
+Lumped medians and quantiles are computed with the coverage-weighted
+quantile of \code{\link[exactextractr:exact_extract]{exactextractr::exact_extract()}}, which interpolates between
+the distinct values found in a catchment. They are exact for continuous
+layers without repeated values; otherwise they are accurate to within
+about one step between adjacent distinct values (roughly 1/k of the
+layer's range for a layer with k evenly spaced values). For layers with
+few distinct values (as a rough guide, fewer than about 10) the result
+barely reflects how much of the catchment each value covers. Such layers
+are better supplied to \code{\link[=process_loi]{process_loi()}} as \code{cat_inputs}, which gives the
+area proportion of each value.}
 
 \item{mem_fraction}{Numeric. Value between 0.1 and 0.9 (larger values give a warning).
 The fraction of RAM that may be used by the program.}
@@ -55,7 +70,11 @@ The fraction of RAM that may be used by the program.}
 \item{store_iDW}{Logical. If \code{TRUE} and \code{iDW_file} is \code{NULL}, weights are
 written into the \code{input} GeoPackage.}
 
-\item{quantile}{quantiles to be computed (\code{NULL} to skip quantile calcularion)}
+\item{quantiles}{Numeric vector of probabilities in [0, 1] for lumped
+quantiles of numeric LOI layers (\code{NULL} to skip). Returned as columns
+named \verb{<var>_lumped_q<100 * p>}, e.g. \code{slope_lumped_q25},
+\code{slope_lumped_q2.5}. Computed the same way as \verb{*_lumped_median} (see
+\code{loi_numeric_stats}).}
 }
 \value{
 A data.frame of weighted attributes, also written to \code{out_filename}.

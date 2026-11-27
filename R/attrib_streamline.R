@@ -60,6 +60,8 @@ attrib_streamline <- function(
 
   # Configure tools
 
+  old_tool_opts <- .snapshot_tool_options()
+  on.exit(.restore_tool_options(old_tool_opts), add = TRUE)
   whitebox::wbt_options(
     exe_path = whitebox::wbt_exe_path(),
     verbose = verbose > 2,

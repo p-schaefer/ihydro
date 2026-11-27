@@ -69,15 +69,9 @@ get_catchment <- function(
 
   ihydro_tbl <- ihydro_layers(input)
 
-  # Check for existing catchments
-  existing_catch <- tibble::tibble(link_id = character(0))
+  # Check for existing catchments (IDs only; no geometry is read)
   site_id_col <- .read_site_id_col(db_fp)
-
-  if ("Catchment_poly" %in% ihydro_tbl$layer_name) {
-    existing_catch <- read_ihydro(input, "Catchment_poly") |>
-      tibble::as_tibble() |>
-      dplyr::select(link_id)
-  }
+  existing_ids <- .cached_catchment_ids(db_fp, ihydro_tbl)
 
   # Resolve targets
   target_ids <- .target_id_fun(
@@ -85,106 +79,139 @@ get_catchment <- function(
     sample_points = sample_points,
     link_id = link_id
   )
+  target_link_ids <- unique(as.character(target_ids$link_id))
+  target_link_ids <- target_link_ids[!is.na(target_link_ids)]
 
-  already_done <- dplyr::filter(
-    target_ids,
-    link_id %in% existing_catch$link_id
-  )
-  still_needed <- dplyr::filter(
-    target_ids,
-    !link_id %in% existing_catch$link_id
-  )
+  still_needed <- target_link_ids[!target_link_ids %in% existing_ids]
+  n_cached <- length(target_link_ids) - length(still_needed)
 
-  # If all already cached, return from gpkg
-  if (nrow(still_needed) == 0) {
-    if (!return) {
-      return(invisible(NULL))
+  if (length(still_needed) > 0) {
+    if (verbose) {
+      cli::cli_alert_info(
+        "Generating catchments for {.val {length(still_needed)}} targets ({.val {n_cached}} already cached)."
+      )
     }
 
-    return(sf::read_sf(
-      db_fp,
-      query = .build_sql_in("Catchment_poly", "link_id", already_done$link_id)
-    ))
-  }
+    # ── Order by cost (largest first) for load balancing ───────────────────
+    # A catchment's cost grows with its number of upstream subbasins.
+    still_needed <- .order_by_catchment_cost(db_fp, still_needed)
 
-  if (verbose) {
-    cli::cli_alert_info(
-      "Generating catchments for {.val {nrow(still_needed)}} targets ({.val {nrow(already_done)}} already cached)."
+    # ── Compute in batches, appending each batch to the GeoPackage ─────────
+    # so an interrupted run resumes where it stopped.
+    n_workers <- as.integer(.n_workers())
+    batch_size <- getOption(
+      "ihydro.catchment_batch_size",
+      max(200L, 50L * n_workers)
     )
-  }
-  # ── Compute missing catchments in parallel ──────────────────────────────
-  progressr::with_progress(enable = verbose, {
-    p <- progressr::progressor(steps = nrow(still_needed))
+    cost <- attr(still_needed, "cost")
+    batch_idx <- ceiling(seq_along(still_needed) / batch_size)
+    batches <- split(still_needed, batch_idx)
+    batch_costs <- split(cost, batch_idx)
 
-    out <- still_needed |>
-      dplyr::mutate(
-        db_loc = list(db_fp),
-        p = list(p)
-      ) |>
-      dplyr::mutate(
-        catch = furrr::future_pmap(
-          list(link_id = link_id, db_loc = db_loc, p = p),
+    progressr::with_progress(enable = verbose, {
+      p <- progressr::progressor(steps = length(still_needed))
+
+      for (b in seq_along(batches)) {
+        # Within a batch, spread links over 2 bins per worker by cost
+        # (largest first, each to the lightest bin); bins are dispatched
+        # dynamically, so few futures are created but load stays balanced.
+        bins <- .balance_bins(
+          batches[[b]],
+          batch_costs[[b]],
+          n_bins = 2L * n_workers
+        )
+        catch <- furrr::future_map(
+          bins,
+          compute_catchment_bin,
+          db_loc = db_fp,
+          p = p,
+          fun = compute_single_catchment,
           .options = furrr::furrr_options(
             globals = FALSE,
             seed = NULL,
-            scheduling = 1L
-          ),
-          compute_single_catchment
+            scheduling = Inf
+          )
         )
-      )
+        catch <- do.call(rbind, unlist(catch, recursive = FALSE))
+        catch <- catch[!is.na(catch$link_id), ]
 
-    # out <- out |>
-    #   dplyr::filter(!is.na(link_id)) |>
-    #   dplyr::select(catch) |>
-    #   tidyr::unnest(catch) |>
-    #   dplyr::filter(!is.na(link_id))
-    #
-    # out <- terra::vect(out)
-    #
-    # out <- lapply(1:nrow(out), function(x) terra::rasterize(out[x,],r,field = "link_id"))
-    # out <- lapply(out,function(x) terra::as.polygons(x))
-    #
-    # out <- sf::st_as_sf(out)
-    #
-  })
-
-  out <- out |>
-    dplyr::filter(!is.na(link_id)) |>
-    dplyr::select(catch) |>
-    tidyr::unnest(catch) |>
-    dplyr::filter(!is.na(link_id))
-
-  # Cache results
-  sf::write_sf(
-    out,
-    db_fp,
-    layer = "Catchment_poly",
-    delete_dsn = FALSE,
-    delete_layer = FALSE,
-    append = TRUE
-  )
-
-  # Combine with previously cached
-
-  if (nrow(already_done) > 0) {
-    out <- dplyr::bind_rows(
-      out,
-      sf::read_sf(
-        db_fp,
-        query = .build_sql_in(
-          "Catchment_poly",
-          "link_id",
-          already_done$link_id
-        )
-      )
-    )
+        if (nrow(catch) > 0) {
+          sf::write_sf(
+            catch,
+            db_fp,
+            layer = "Catchment_poly",
+            delete_dsn = FALSE,
+            delete_layer = FALSE,
+            append = TRUE
+          )
+        }
+      }
+    })
   }
 
   if (!return) {
     return(invisible(NULL))
   }
+
+  out <- sf::read_sf(
+    db_fp,
+    query = .build_sql_in("Catchment_poly", "link_id", target_link_ids)
+  )
+  out <- out[order(match(as.character(out$link_id), target_link_ids)), ]
   sf::st_as_sf(out)
 }
+
+#' Link IDs already present in `Catchment_poly`
+#' @noRd
+.cached_catchment_ids <- function(db_fp, ihydro_tbl) {
+  if (!"Catchment_poly" %in% ihydro_tbl$layer_name) {
+    return(character(0))
+  }
+  con <- DBI::dbConnect(RSQLite::SQLite(), db_fp)
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
+  ids <- DBI::dbGetQuery(con, "SELECT DISTINCT link_id FROM Catchment_poly")
+  as.character(ids$link_id)
+}
+
+#' Order link IDs by number of upstream subbasins, largest first
+#' @noRd
+.order_by_catchment_cost <- function(db_fp, link_ids) {
+  con <- DBI::dbConnect(RSQLite::SQLite(), db_fp)
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
+  cost <- DBI::dbGetQuery(
+    con,
+    "SELECT pour_point_id, COUNT(*) AS n FROM us_flowpaths GROUP BY pour_point_id"
+  )
+  n <- cost$n[match(link_ids, as.character(cost$pour_point_id))]
+  n[is.na(n)] <- 0
+  o <- order(-n)
+  structure(link_ids[o], cost = n[o])
+}
+
+#' Greedy (longest-processing-time) assignment of links to bins
+#' @param ids Link IDs, sorted by decreasing cost.
+#' @param cost Costs matching `ids`.
+#' @noRd
+.balance_bins <- function(ids, cost, n_bins) {
+  n_bins <- max(1L, min(as.integer(n_bins), length(ids)))
+  load <- numeric(n_bins)
+  bin <- integer(length(ids))
+  for (i in seq_along(ids)) {
+    j <- which.min(load)
+    bin[i] <- j
+    load[j] <- load[j] + max(cost[i], 1)
+  }
+  unname(split(ids, bin))
+}
+
+# ── Worker for a bin of catchments ────────────────────────────────────────────
+
+#' @noRd
+compute_catchment_bin <- carrier::crate(
+  function(ids, db_loc, p, fun) {
+    lapply(ids, fun, db_loc = db_loc, p = p)
+  }
+)
 
 
 # ── Worker for single-catchment computation ───────────────────────────────────

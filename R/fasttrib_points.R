@@ -27,11 +27,30 @@
 #' @param link_id Character vector of link IDs, or `NULL`.
 #' @param weighting_scheme Character vector. Any of `"lumped"`, `"iFLS"`,
 #'   `"HAiFLS"`, `"iFLO"`, `"HAiFLO"`.
-#' @param loi_numeric_stats Character vector. Any of `"mean"`, `"sd"`, `"variance"`
-#'   `"median"`, `"min"`, `"max"`, `"sum"`.
+#' @param loi_numeric_stats Character vector of statistics for numeric LOI
+#'   layers. Any of `"mean"`, `"sd"`, `"variance"`, `"median"`, `"min"`,
+#'   `"max"`, `"sum"`. Categorical LOI layers are always summarised as the
+#'   proportion of each class (`<class>_<scheme>_prop`) and are not affected by
+#'   this argument. `"median"`, `"min"`, `"max"` (and `quantiles`) are only
+#'   returned for the `"lumped"` scheme.
+#'
+#'   Lumped medians and quantiles are computed with the coverage-weighted
+#'   quantile of [exactextractr::exact_extract()], which interpolates between
+#'   the distinct values found in a catchment. They are exact for continuous
+#'   layers without repeated values; otherwise they are accurate to within
+#'   about one step between adjacent distinct values (roughly 1/k of the
+#'   layer's range for a layer with k evenly spaced values). For layers with
+#'   few distinct values (as a rough guide, fewer than about 10) the result
+#'   barely reflects how much of the catchment each value covers. Such layers
+#'   are better supplied to [process_loi()] as `cat_inputs`, which gives the
+#'   area proportion of each value.
 #' @param mem_fraction Numeric. Value between 0.1 and 0.9 (larger values give a warning).
 #'   The fraction of RAM that may be used by the program.
-#' @param quantile quantiles to be computed (`NULL` to skip quantile calcularion)
+#' @param quantiles Numeric vector of probabilities in \[0, 1\] for lumped
+#'   quantiles of numeric LOI layers (`NULL` to skip). Returned as columns
+#'   named `<var>_lumped_q<100 * p>`, e.g. `slope_lumped_q25`,
+#'   `slope_lumped_q2.5`. Computed the same way as `*_lumped_median` (see
+#'   `loi_numeric_stats`).
 #' @param temp_dir Temporary directory for intermediate files.
 #' @param verbose Logical.
 #'
@@ -200,6 +219,9 @@ fasttrib_points <- function(
   if (!all(quantiles >= 0 & quantiles <= 1)) {
     cli::cli_abort("All values in {.arg quantiles} must be between 0 and 1.")
   }
+  if (!is.null(quantiles)) {
+    quantiles <- sort(unique(as.numeric(quantiles)))
+  }
 
   loi_numeric_stats <- match.arg(
     loi_numeric_stats,
@@ -211,6 +233,28 @@ fasttrib_points <- function(
   input_path <- input$outfile
   temp_dir <- .ensure_temp_dir(temp_dir)
   n_cores <- .n_workers()
+
+  # ─ Resolve LOI file ──────────────────────────
+  loi_file <- .resolve_loi(input, loi_file)
+  loi_path <- loi_file$outfile
+
+  loi_meta <- sf::read_sf(loi_path, "loi_meta")
+  if (is.null(loi_cols)) {
+    loi_cols <- loi_meta$loi_var_nms
+  }
+  bad_cols <- loi_cols[!loi_cols %in% loi_meta$loi_var_nms]
+  if (length(bad_cols) > 0L) {
+    cli::cli_abort("LOI columns not found: {.val {bad_cols}}")
+  }
+  loi_meta <- dplyr::filter(loi_meta, loi_var_nms %in% loi_cols)
+
+  # Check the LOI grid against the DEM before the (slow) weight preparation,
+  # so a mismatch fails in seconds rather than after building iDW layers.
+  loi_rast_src <- .align_loi_to_dem(
+    loi_path = loi_path,
+    dem = read_ihydro(input, "dem_final"),
+    temp_dir = temp_dir
+  )
 
   # ─ Process iDW ───────────────────────
 
@@ -256,9 +300,8 @@ fasttrib_points <- function(
   }
 
   # ─ Configure external tools ───────────────────────
-  wbt_opt_orig <- whitebox::wbt_options()
-  names(wbt_opt_orig) <- gsub("^whitebox\\.", "", names(wbt_opt_orig))
-  on.exit(do.call(whitebox::wbt_options, wbt_opt_orig), add = TRUE)
+  old_tool_opts <- .snapshot_tool_options()
+  on.exit(.restore_tool_options(old_tool_opts), add = TRUE)
 
   whitebox::wbt_options(
     exe_path = whitebox::wbt_exe_path(),
@@ -266,26 +309,11 @@ fasttrib_points <- function(
     wd = temp_dir
   )
 
-  old_terra_opts <- .set_terra_options(
+  .set_terra_options(
     n_cores = 1L,
     temp_dir = temp_dir,
     verbose = verbose > 3
   )
-  on.exit(.restore_terra_options(old_terra_opts), add = TRUE)
-
-  # ─ Resolve LOI file ──────────────────────────
-  loi_file <- .resolve_loi(input, loi_file)
-  loi_path <- loi_file$outfile
-
-  loi_meta <- sf::read_sf(loi_path, "loi_meta")
-  if (is.null(loi_cols)) {
-    loi_cols <- loi_meta$loi_var_nms
-  }
-  bad_cols <- loi_cols[!loi_cols %in% loi_meta$loi_var_nms]
-  if (length(bad_cols) > 0L) {
-    cli::cli_abort("LOI columns not found: {.val {bad_cols}}")
-  }
-  loi_meta <- dplyr::filter(loi_meta, loi_var_nms %in% loi_cols)
 
   # ─ Resolve target IDs ─────────────────────────
   target_ids <- .target_id_fun(
@@ -323,7 +351,10 @@ fasttrib_points <- function(
     )
 
   # ─ Resolve iDW file and prepare weights ─────────────────
-  idw_layers <- ihydro_layers(iDW_file)$layer_name
+  idw_layers <- character(0)
+  if (!is.null(iDW_file)) {
+    idw_layers <- ihydro_layers(iDW_file)$layer_name
+  }
   idw_layers <- idw_layers[!idw_layers %in% c("weight_meta", "DEM_Extent")]
   missing_layers <- setdiff(weighting_scheme, idw_layers)
   missing_layers <- missing_layers[missing_layers != "lumped"]
@@ -401,7 +432,7 @@ fasttrib_points <- function(
   )
   subbs <- terra::wrap(subbs)
 
-  loi_rasts <- terra::rast(loi_file$outfile)
+  loi_rasts <- terra::rast(loi_rast_src)
 
   iDW_rasts <- NULL
   iDW_cols <- unique(unlist(lapply(sub_summ, function(x) x$iDW_cols)))
@@ -523,7 +554,8 @@ fasttrib_points <- function(
       )
     }
 
-    if (any(grepl("iFLS", weighting_scheme))) {
+    # Non-iFLO columns (lumped and iFLS statistics) are attached per subbasin.
+    if (any(grepl("iFLS", weighting_scheme)) || "lumped" %in% weighting_scheme) {
       temp_comb$ws_s <- dplyr::left_join(
         dplyr::rename(
           subb_lookup,
@@ -553,7 +585,8 @@ fasttrib_points <- function(
     weighting_scheme = weighting_scheme,
     loi_numeric_stats = loi_numeric_stats,
     numeric_vars = numb_rast,
-    cat_vars = cat_rast
+    cat_vars = cat_rast,
+    quantiles = quantiles
   )
 
   result <- subb_ids |>
@@ -589,6 +622,67 @@ fasttrib_points <- function(
     cli::cli_abort("No LOI data found in {.arg loi_file}.")
   }
   loi_file
+}
+
+#' Column label for a quantile, e.g. 0.25 -> "q25", 0.025 -> "q2.5"
+#' @noRd
+.quantile_label <- function(q) {
+  paste0("q", formatC(q * 100, format = "fg", digits = 6, flag = "-") |> trimws())
+}
+
+#' Make sure LOI rasters sit on the DEM grid
+#'
+#' Returns `loi_path` unchanged when the LOI rasters already match the DEM
+#' grid. When only the extent differs (same CRS, resolution and origin, e.g.
+#' LOI files written by earlier versions of [process_loi()] for DEMs with
+#' all-NA margins), the LOI layers are extended/cropped to the DEM and written
+#' to a GeoTIFF in `temp_dir`, whose path is returned. Any other mismatch
+#' aborts.
+#' @noRd
+.align_loi_to_dem <- function(loi_path, dem, temp_dir) {
+  loi <- terra::rast(loi_path)
+
+  same_grid <- isTRUE(terra::compareGeom(
+    loi,
+    dem,
+    lyrs = FALSE,
+    crs = TRUE,
+    ext = TRUE,
+    rowcol = TRUE,
+    res = TRUE,
+    stopOnError = FALSE,
+    messages = FALSE
+  ))
+  if (same_grid) {
+    return(loi_path)
+  }
+
+  tol <- min(terra::res(dem)) * 1e-6
+  same_crs <- terra::same.crs(loi, dem)
+  same_res <- all(abs(terra::res(loi) - terra::res(dem)) < tol)
+  # origin can differ by a full cell and still be the same lattice
+  orig_diff <- (terra::origin(loi) - terra::origin(dem)) %% terra::res(dem)
+  orig_diff <- pmin(orig_diff, terra::res(dem) - orig_diff)
+  same_origin <- all(orig_diff < tol)
+
+  if (!(same_crs && same_res && same_origin)) {
+    cli::cli_abort(c(
+      "LOI rasters are not on the grid of {.val dem_final}.",
+      "i" = "CRS match: {same_crs}; resolution match: {same_res}; origin match: {same_origin}.",
+      "i" = "Re-create the LOI file with {.fun process_loi} using this {.arg input}."
+    ))
+  }
+
+  out_fp <- file.path(temp_dir, paste0("loi_aligned_", basename(tempfile()), ".tif"))
+  loi <- terra::crop(terra::extend(loi, dem), dem)
+  terra::writeRaster(
+    loi,
+    out_fp,
+    overwrite = TRUE,
+    datatype = "FLT4S",
+    gdal = "COMPRESS=NONE"
+  )
+  out_fp
 }
 
 #' Extract raster attributes for a set of subbassins (for parallel)
@@ -635,6 +729,16 @@ fasttrib_points <- function(
         query = ihydro:::.build_sql_in(catch_source, "link_id", unique(link_id))
       )
 
+      # A catchment can be stored as several polygon rows; dissolve them so
+      # each link yields exactly one row of statistics.
+      if (anyDuplicated(subbasins$link_id) > 0L) {
+        subbasins <- dplyr::summarise(
+          dplyr::group_by(subbasins, link_id),
+          do_union = TRUE,
+          .groups = "drop"
+        )
+      }
+
       max_cells_in_memory <- ihydro:::.max_cells_in_memory_helper(
         mem_fraction = mem_fraction,
         n_cores = n_cores
@@ -652,8 +756,34 @@ fasttrib_points <- function(
         full_colnames = TRUE
       )
 
+      # exactextractr truncates quantile labels (0.025 -> "q02", 0.99 and
+      # 0.999 -> "q99"), so name the columns by position: medians first, then
+      # one block per quantile with one column per layer.
+      lyr_nms <- names(all_rasts)
+      new_nms <- c(
+        if (median) paste0("median.", lyr_nms),
+        if (!is.null(quantiles)) {
+          paste0(
+            rep(ihydro:::.quantile_label(quantiles), each = length(lyr_nms)),
+            ".",
+            lyr_nms
+          )
+        }
+      )
+      if (length(new_nms) != ncol(extra_out)) {
+        stop("Unexpected number of columns returned by exact_extract().")
+      }
+      names(extra_out) <- new_nms
+
+      # SQLite returns `WHERE link_id IN (...)` rows in its own order, and
+      # exact_extract() returns one row per polygon in that order. Label each
+      # result with the polygon it was computed from, not the requested IDs.
+      link_id_otarget <- link_id[match(
+        as.character(subbasins$link_id),
+        as.character(link_id)
+      )]
       sub_tbl <- tibble::tibble(
-        link_id_otarget = link_id,
+        link_id_otarget = link_id_otarget,
         subbasin_link_id = NA_character_
       )
     } else {
@@ -1078,7 +1208,9 @@ fasttrib_points <- function(
   tasks_o <- NULL
   tasks_lump <- NULL
 
-  if (length(ws_s) > 0L | length(ws_o) > 0L) {
+  # Subbasin tasks also carry the lumped mean/sd/min/max/sum statistics, so
+  # they are needed whenever "lumped" is requested, not only for iFLS/iFLO.
+  if (ws_lumped || length(ws_s) > 0L || length(ws_o) > 0L) {
     tasks_s_group <- safe_kmeans(
       tasks[, c("link_id", "cent_x", "cent_y")],
       n_jobs
@@ -1152,7 +1284,7 @@ fasttrib_points <- function(
 #' Summarize subbasin extraction results at the catchment scale
 #' @param extract_value List of tibbles from .extract_subbasins()
 #' @param weighting_scheme Character vector, e.g. c("lumped", "iFLS", "HAiFLS", ...)
-#' @param loi_numeric_stats Character vector, e.g. c("mean", "sd", "var", ...)
+#' @param loi_numeric_stats Character vector, e.g. c("mean", "sd", "variance", ...)
 #' @param numeric_vars Character vector of numeric variable names (e.g. c("slope"))
 #' @param cat_vars Character vector of categorical variable names (e.g. c("LC_1", ...))
 #' @return Tibble with one row per catchment (link_id_otarget), columns for each summary
@@ -1162,7 +1294,8 @@ fasttrib_points <- function(
     weighting_scheme,
     loi_numeric_stats,
     numeric_vars,
-    cat_vars
+    cat_vars,
+    quantiles = NULL
 ) {
   # Helper: Pivot and clean
   clean_data <- function(df) {
@@ -1171,18 +1304,18 @@ fasttrib_points <- function(
   }
 
   # Summarize ws_lump (medians/quantiles only)
+  q_labels <- if (!is.null(quantiles)) .quantile_label(quantiles) else character(0)
   summarize_ws_lump <- function(df) {
-    res <- purrr::map(numeric_vars, function(var) {
+    res <- list()
+    for (var in numeric_vars) {
       if ("median" %in% loi_numeric_stats) {
-        setNames(
-          list(df[[paste0("median.", var)]]),
-          paste0(var, "_lumped_median")
-        )
-      } else {
-        NULL
+        res[[paste0(var, "_lumped_median")]] <- df[[paste0("median.", var)]]
       }
-    })
-    tibble::as_tibble(purrr::compact(unlist(res, recursive = FALSE)))
+      for (ql in q_labels) {
+        res[[paste0(var, "_lumped_", ql)]] <- df[[paste0(ql, ".", var)]]
+      }
+    }
+    tibble::as_tibble(purrr::compact(res))
   }
 
   summarize_ws_so <- function(df) {
@@ -1214,8 +1347,8 @@ fasttrib_points <- function(
               sub_cnt
             )
           }
-          if ("var" %in% loi_numeric_stats) {
-            res[[paste0(var, "_lumped_var")]] <- combine_lumped_sample_var(
+          if ("variance" %in% loi_numeric_stats) {
+            res[[paste0(var, "_lumped_variance")]] <- combine_lumped_sample_var(
               sub_mean,
               sub_var,
               sub_n,
@@ -1285,8 +1418,8 @@ fasttrib_points <- function(
               sub_cnt
             )
           }
-          if ("var" %in% loi_numeric_stats) {
-            res[[paste0(var, "_", ws, "_var")]] <- combine_weighted_sample_var(
+          if ("variance" %in% loi_numeric_stats) {
+            res[[paste0(var, "_", ws, "_variance")]] <- combine_weighted_sample_var(
               sub_mean,
               sub_var,
               sub_wt,
