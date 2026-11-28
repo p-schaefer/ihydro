@@ -22,7 +22,9 @@ knitr::opts_chunk$set(
 )
 ```
 
-# ihydro <img src="man/figures/logo.png" align="right" width="280"/>
+# ihydro
+
+<img src="man/figures/logo.png" align="right" width="280"/>
 
 <!-- badges: start -->
 
@@ -38,7 +40,7 @@ informative (e.g., slope, stream order, upstream channel length, etc.); and upst
 
 Typically, observed responses are measured at discrete sampling locations along the stream network. If the location information is to be preserved (i.e., if samples are upstream and downstream of a particular effluent outflow), they must be incorporated into the network. This is done by splitting stream lines and catchments at these points.
 
-Once that is done, landscape features of interest (e.g., land-cover, geology, climate, etc.) must be related to the reach (or sampling points). This alone can be complex as the spatial configuration of these factors relative to flow direction and accumulation can be important (Peterson ***et al.***, 2011). The ***ihydro*** package uses ***hydroweight*** (Kielstra ***et al.*** 2021) to calculate these attributes.
+Once that is done, landscape features of interest (e.g., land-cover, geology, climate, etc.) must be related to the reach (or sampling points). This alone can be complex as the spatial configuration of these factors relative to flow direction and accumulation can be important (Peterson ***et al.***, 2011). The ***ihydro*** package calculates these attributes with the inverse-distance weighting schemes of ***hydroweight*** (Kielstra ***et al.*** 2021), and its weighting layers equal those of ***hydroweight***.
 
 The complexity of this workflow can be a rate limiting step in the scope, content, quality, and applicability of investigations by aquatic environmental scientists. The ***ihydro*** package offers tools and workflows to simplify these complex steps. It is capable of handling all above computation steps, leaving researchers the task of identifying layers of interest and modeling with (potentially) large numbers of predictors.
 
@@ -49,6 +51,13 @@ The ***ihydro*** package also implements descriptions of spatial autocorrelation
 [Back to top](#1-introduction)
 
 ## 2 System setup and installation
+
+***ihydro*** is installed from GitHub:
+
+```{r, eval = FALSE}
+# install.packages("remotes")
+remotes::install_github("p-schaefer/ihydro")
+```
 
 *WhiteboxTools* and *whitebox* are required for ***ihydro***. See [whiteboxR](https://github.com/giswqs/whiteboxR) or below for installation.
 
@@ -92,7 +101,7 @@ Begin by bringing in the digital elevation model.
 
 ```{r, message = FALSE, error = FALSE, warning = FALSE}
 ## Load libraries
-# remotes::install_github("p-schaefer/ihydro)
+# remotes::install_github("p-schaefer/ihydro")
 library(ihydro)
 library(tmap)
 library(furrr)
@@ -906,7 +915,15 @@ ihydro_layers(hydro_out_sparse)
 
 New research is showing that the presence of particular features on the landscape is not always sufficient to predict the in-stream response to those features, and the location of those features relative to the locations of streams and areas of higher flow accumulation is very important (Peterson ***et al.*** 2011).
 
-***ihydro*** provides functions for calculating weighted spatial summaries: `prep_weights()` and `fasttrib_points()`. 
+***ihydro*** provides functions for calculating weighted spatial summaries: `prep_weights()` and `fasttrib_points()`. The weighting schemes follow ***hydroweight*** (Kielstra ***et al.*** 2021), with distances measured along the flow path and `inv()` the `inv_function`:
+
+- **lumped**: every cell of the catchment counts equally.
+- **iFLS**: `inv(flow distance to the nearest stream)`.
+- **HAiFLS**: `iFLS * (flow accumulation + 1)`, excluding stream cells.
+- **iFLO**: `inv(flow distance to the sampling point or reach outlet)`.
+- **HAiFLO**: `iFLO * (flow accumulation + 1)`, excluding the outlet cell.
+
+Distance-weighted means are `sum(w x) / sum(w)`, and distance-weighted SDs follow `hydroweight::hydroweight_attributes()` (see `?fasttrib_points`).
 
 ### 6.1 At specific sampling points
 
@@ -916,15 +933,13 @@ final_attributes_sub <- fasttrib_points(
   out_filename = file.path(tempdir(), "sample_points_wgtattr.csv"),
   loi_file = output_filename_loi, # specify loi file, if NULL, function will look for loi in 'input'
   loi_cols = NULL, # Specify loi columns to use, if NULL, all will be used
-  iDW_file = NULL, # Leaving this as NULL will look for iDW in 'input' and calculate any not available
-  store_iDW = T, # This will save the distance weights to the input or iDW_file if it is specified
+  iDW_file = NULL, # NULL: weights are computed for these targets in a temporary file (see prep_weights())
   sample_points = c("1", "25", "80"),
   link_id = NULL,
-  target_o_type = c("point"),
-  weighting_scheme = c("lumped", "iFLS", "HAiFLS", "iFLO", "HAiFLO"), #
+  weighting_scheme = c("lumped", "iFLS", "HAiFLS", "iFLO", "HAiFLO"),
   loi_numeric_stats = c("mean", "sd", "median", "min", "max", "sum"),
-  quantiles = c(0.25,0.5,0.75),
-  inv_function = function(x) {
+  quantiles = c(0.25, 0.5, 0.75), # lumped medians/quantiles use the catchment polygons
+  inv_function = function(x) { # used when iDW_file = NULL
     (x * 0.001 + 1)^-1
   },
   # temp_dir=NULL,
@@ -945,7 +960,6 @@ final_attributes <- fasttrib_points(
   loi_file = output_filename_loi,
   loi_cols = NULL,
   iDW_file = NULL,
-  store_iDW = T,
   sample_points = hydro_out$snapped_points$site_id, # here we specify all sampling points
   link_id = NULL,
   weighting_scheme = c("lumped", "iFLS", "iFLO", "HAiFLO", "HAiFLS"),
@@ -965,14 +979,14 @@ final_attributes
 
 ### 6.3 Across entire study area `fasttrib_points()`
 
-In order to make predictions across the landscape, we will need to calculate our attributes across the landscape as well. We leave `sample_points` and `link_id` as NULL to predict across all reaches. At this point, we may also consider switching our target_o parameter from the sampling point (as was done above) to the entire reach by setting `target_o_type`="segment_whole". This will calculate all target_o weighting schemes to be the entire reach. This may be more conservative for predicting beyond sampling points as it integrates landscape factors across the length of the whole reach.
+In order to make predictions across the landscape, we will need to calculate our attributes across the landscape as well. We leave `sample_points` and `link_id` as NULL to predict across all reaches. For iFLO and HAiFLO, each reach is then weighted by the flow distance to its own outlet (the downstream end of the reach).
+
+Here the weighting layers are first saved with `prep_weights()`, so they can be reused by later `fasttrib_points()` calls (e.g., with other layers of interest). Outlet-targeted layers (iFLO, HAiFLO) are stored per group of non-overlapping catchments (`iFLO_unn_group<id>`).
 
 ```{r error=FALSE, fig.height=12, fig.width=6, message=FALSE, warning=FALSE}
-# This function is optional. It will save the hydroweight rasters in either a separate gpkp,
-# or the input pkg.
-
-# These can be large and take up a lot of room, so consider whether they are needed before storing.
-# Having the raster available does decrease the computation time of fasttrib_points().
+# This step is optional: it saves the inverse-distance weighting rasters in a separate
+# GeoPackage. They can be large, so consider whether they are needed before storing.
+# Without it (iDW_file = NULL), fasttrib_points() computes the weights it needs on the fly.
 
 dw_time <- system.time(
   Processed_HW <- prep_weights(
@@ -986,11 +1000,10 @@ dw_time <- system.time(
 fasttrib_points_time <- system.time(
   final_attributes_all <- fasttrib_points(
     input = hydro_out,
-    out_filename = "sample_points_wgtattr.csv",
+    out_filename = file.path(tempdir(), "all_reaches_wgtattr.csv"),
     loi_file = output_filename_loi,
     loi_cols = NULL,
-    iDW_file =  as_ihydro(file.path(tempdir(),"Processed_HW_out.gpkg")), # use previously calculated weights
-    store_iDW = T,
+    iDW_file = Processed_HW, # use previously calculated weights
     sample_points = NULL, # by specifying neither sample_points nor link_id
     link_id = NULL, #   we get all reaches
     weighting_scheme = c("lumped", "iFLS", "iFLO", "HAiFLO", "HAiFLS"),
@@ -1555,7 +1568,7 @@ imp_weighting_gp <- map(
   )
 )
 
-# install.packages("cowplot)
+# install.packages("cowplot")
 
 cowplot::plot_grid(
   plot(imp_pred_gp, bar_width = 7, title = NULL, subtitle = ""),
@@ -1568,6 +1581,88 @@ These plots show the relative importance of different predictors and weighting s
 
 There are many more ways to explore model results with the DALEX package, but we'll leave that for you to explore.
 
+[Back to top](#1-introduction)
+
+### 7.2 Spatial stream network model with SSN2
+
+Spatial stream network (SSN) models (Ver Hoef and Peterson 2010) account for the autocorrelation of sites along the stream network directly, through covariances that follow flow (tail-up) and in-stream distance (tail-down). `ihydro_to_ssn()` converts an ***ihydro*** stream network into an `SSN` object with the ***SSNbler*** workflow (Peterson ***et al.*** 2024), ready for the ***SSN2*** package (Dumelle ***et al.*** 2024).
+
+Observed and prediction sites are given as tables with a `link_id` column (e.g. the output of `fasttrib_points()`). They are placed at the downstream end of their stream link. Tail-up weights are based on upstream catchment area (`afvArea`).
+
+```{r error=FALSE, fig.height=7, fig.width=7, message=FALSE, warning=FALSE}
+# install.packages("SSN2")
+library(SSN2)
+
+# Observed sites: the response joined to the attributes of the sampling points
+obs <- response_table %>%
+  left_join(
+    final_attributes %>% mutate(site_id = as.character(site_id)),
+    by = c("site_id", "link_id")
+  )
+
+# Prediction sites: every other reach, with the attributes from section 6.3
+pred <- final_attributes_all %>%
+  filter(is.na(site_id))
+
+ssn_obj <- ihydro_to_ssn(
+  ihydro_obj = hydro_out,
+  obs = obs,
+  pred = pred,
+  lsn_path = file.path(ex_loc, "lsn"), # SSNbler working files
+  ssn_path = file.path(ex_loc, "ihydro.ssn"),
+  verbose = FALSE
+)
+
+ssn_obj
+
+# Hydrologic distance matrices between observed and prediction sites
+ssn_create_distmat(ssn_obj, predpts = "pred", overwrite = TRUE)
+
+# A tail-up (flow-connected) and Euclidean covariance, weighted by catchment area
+ssn_mod <- ssn_lm(
+  value ~ slope_lumped_mean + LC_5_HAiFLO_prop,
+  ssn.object = ssn_obj,
+  tailup_type = "exponential",
+  taildown_type = "none",
+  euclid_type = "exponential",
+  additive = "afvArea"
+)
+
+summary(ssn_mod)
+
+# Share of the variance explained by the covariates and each covariance
+varcomp(ssn_mod)
+
+# Leave-one-out cross-validation
+loocv(ssn_mod)
+```
+
+Predictions to every reach without a sampling point:
+
+```{r error=FALSE, fig.height=7, fig.width=7, message=FALSE, warning=FALSE}
+ssn_pred <- augment(ssn_mod, newdata = "pred")
+
+tm_shape(ssn_obj$edges) +
+  tm_lines(col = "grey60", lwd = 1) +
+  tm_shape(ssn_pred) +
+  tm_dots(
+    fill = ".fitted",
+    fill.scale = tm_scale_continuous(values = "viridis"),
+    fill.legend = tm_legend(title = "Predicted value"),
+    size = 0.3
+  ) +
+  tm_shape(ssn_obj$obs) +
+  tm_dots(
+    fill = "value",
+    fill.scale = tm_scale_continuous(values = "viridis"),
+    fill.legend = tm_legend_hide(),
+    shape = 24,
+    size = 0.6
+  )
+```
+
+[Back to top](#1-introduction)
+
 ## 8 Future Plans
 
 This package is considered in early alpha, and bugs are expected. There is lots of room for improvements in many of the functions. The core functions may still change as the package develops and matures.
@@ -1578,15 +1673,21 @@ This package is considered in early alpha, and bugs are expected. There is lots 
 
 ## 9 References
 
+Dumelle, M., Peterson, E., Ver Hoef, J.M., Pearse, A., & Isaak, D. (2024). SSN2: The next generation of spatial stream network modeling in R. Journal of Open Source Software, 9(99), 6389. <https://doi.org/10.21105/joss.06389>
+
 Kielstra, B., Mackereth, R., Melles, S., & Emilson E. (2021). hydroweight: Inverse distance-weighted rasters and landscape attributes (v1.0.0). Zenodo. <https://doi.org/10.5281/zenodo.4728559>
 
 Lindsay, J.B. (2016). Whitebox GAT: A case study in geomorphometric analysis. Computers & Geosciences, 95: 75-84. <https://doi.org/10.1016/j.cageo.2016.07.003>
 
 Peterson, E. E., Sheldon, F., Darnell, R., Bunn, S. E., & Harch, B. D. (2011). A comparison of spatially explicit landscape representation methods and their relationship to stream condition. Freshwater Biology, 56(3), 590--610. <https://doi.org/10.1111/j.1365-2427.2010.02507.x>
 
+Peterson, E., Dumelle, M., Pearse, A., Teleki, D., & Ver Hoef, J.M. (2024). SSNbler: Assemble SSN objects in R. R package. <https://CRAN.R-project.org/package=SSNbler>
+
 Przemyslaw Biecek and Tomasz Burzykowski. (2020). Explanatory Model Analysis. <https://pbiecek.github.io/ema/>
 
 R Core Team (2022). R: A language and environment for statistical computing. R Foundation for Statistical Computing, Vienna, Austria. <https://www.R-project.org/>
+
+Ver Hoef, J.M., & Peterson, E.E. (2010). A moving average approach for spatial statistical models of stream networks. Journal of the American Statistical Association, 105(489), 6--18. <https://doi.org/10.1198/jasa.2009.ap08248>
 
 Wickham, H., Bryan, J. (2021). R Packages. 2nd edition. <https://r-pkgs.org/>.
 

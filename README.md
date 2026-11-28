@@ -1,8 +1,7 @@
 ihydro: Integrated hydrology tools for environmental science
 ================
 
-- [ihydro
-  <img src="man/figures/logo.png" align="right" width="280"/>](#ihydro-)
+- [ihydro](#ihydro)
   - [1 Introduction](#1-introduction)
   - [2 System setup and installation](#2-system-setup-and-installation)
   - [3 Prepare DEM and Sampling Points for
@@ -35,10 +34,16 @@ ihydro: Integrated hydrology tools for environmental science
       `fasttrib_points()`](#63-across-entire-study-area-fasttrib_points)
   - [7 Example Modelling](#7-example-modelling)
     - [7.1 Train a Random Forest Model](#71-train-a-random-forest-model)
+    - [7.2 Spatial stream network model with
+      SSN2](#72-spatial-stream-network-model-with-ssn2)
   - [8 Future Plans](#8-future-plans)
   - [9 References](#9-references)
 
 <!-- README.md is generated from README.Rmd. Please edit that file -->
+
+# ihydro
+
+<img src="man/figures/logo.png" align="right" width="280"/>
 
 <!-- badges: start -->
 
@@ -72,9 +77,10 @@ Once that is done, landscape features of interest (e.g., land-cover,
 geology, climate, etc.) must be related to the reach (or sampling
 points). This alone can be complex as the spatial configuration of these
 factors relative to flow direction and accumulation can be important
-(Peterson ***et al.***, 2011). The ***ihydro*** package uses
-***hydroweight*** (Kielstra ***et al.*** 2021) to calculate these
-attributes.
+(Peterson ***et al.***, 2011). The ***ihydro*** package calculates these
+attributes with the inverse-distance weighting schemes of
+***hydroweight*** (Kielstra ***et al.*** 2021), and its weighting layers
+equal those of ***hydroweight***.
 
 The complexity of this workflow can be a rate limiting step in the
 scope, content, quality, and applicability of investigations by aquatic
@@ -112,6 +118,13 @@ fast.
 [Back to top](#1-introduction)
 
 ## 2 System setup and installation
+
+***ihydro*** is installed from GitHub:
+
+``` r
+# install.packages("remotes")
+remotes::install_github("p-schaefer/ihydro")
+```
 
 *WhiteboxTools* and *whitebox* are required for ***ihydro***. See
 [whiteboxR](https://github.com/giswqs/whiteboxR) or below for
@@ -157,7 +170,7 @@ Begin by bringing in the digital elevation model.
 
 ``` r
 ## Load libraries
-# remotes::install_github("p-schaefer/ihydro)
+# remotes::install_github("p-schaefer/ihydro")
 library(ihydro)
 library(tmap)
 library(furrr)
@@ -190,7 +203,7 @@ terra::writeVector(sites, file.path(ex_loc, "sites.shp"), overwrite = TRUE)
 plot(toy_dem, main = "Elevation")
 ```
 
-<img src="man/figures/README-unnamed-chunk-3-1.png" alt="" width="100%" />
+<img src="man/figures/README-unnamed-chunk-4-1.png" alt="" width="100%" />
 
 [Back to top](#1-introduction)
 
@@ -219,9 +232,10 @@ hydro_out <- process_flowdir(
   dem = toy_dem,
   burn_streams = ex_data("streams.shp"),
   burn_depth = 5,
+  stream_keep_thresh = NULL,
   burn_slope_dist = 500,
   burn_slope_depth = 5,
-  min_length = 3,
+  min_length = 10,
   depression_corr = "breach",
   threshold = 100L,
   return_products = T,
@@ -232,14 +246,15 @@ hydro_out <- process_flowdir(
 
 # List files present in gpkg
 ihydro_layers(hydro_out)
-#>         layer_name data_type data_group
-#> 1        dem_final    Raster      hydro
-#> 2           dem_d8    Raster      hydro
-#> 3     dem_accum_d8    Raster      hydro
-#> 4 dem_accum_d8_sca    Raster      hydro
-#> 5   dem_streams_d8    Raster      hydro
-#> 6        Elevation    Raster        loi
-#> 7       DEM_Extent    Vector       meta
+#>           layer_name data_type data_group
+#> 1          Elevation    Raster      hydro
+#> 2          dem_final    Raster      hydro
+#> 3             dem_d8    Raster      hydro
+#> 4       dem_accum_d8    Raster      hydro
+#> 5   dem_accum_d8_sca    Raster      hydro
+#> 6     dem_streams_d8    Raster      hydro
+#> 7 dem_streams_d8_sub    Raster      hydro
+#> 8         DEM_Extent    Vector       meta
 
 # hydro_out$outfile # -> This is the full file path of the resulting geopackage (gpkg) file
 
@@ -259,7 +274,7 @@ flow_accum <- read_ihydro(hydro_out, "dem_accum_d8")
 plot(log10(flow_accum))
 ```
 
-<img src="man/figures/README-unnamed-chunk-4-1.png" alt="" width="100%" />
+<img src="man/figures/README-unnamed-chunk-5-1.png" alt="" width="100%" />
 
 To create an ihydro object from an existing geopackage (i.e., created
 from a previous R run):
@@ -267,14 +282,15 @@ from a previous R run):
 ``` r
 hydro_out_new <- as_ihydro(output_filename_hydro)
 ihydro_layers(hydro_out_new)
-#>         layer_name data_type data_group
-#> 1        dem_final    Raster      hydro
-#> 2           dem_d8    Raster      hydro
-#> 3     dem_accum_d8    Raster      hydro
-#> 4 dem_accum_d8_sca    Raster      hydro
-#> 5   dem_streams_d8    Raster      hydro
-#> 6        Elevation    Raster        loi
-#> 7       DEM_Extent    Vector       meta
+#>           layer_name data_type data_group
+#> 1          Elevation    Raster      hydro
+#> 2          dem_final    Raster      hydro
+#> 3             dem_d8    Raster      hydro
+#> 4       dem_accum_d8    Raster      hydro
+#> 5   dem_accum_d8_sca    Raster      hydro
+#> 6     dem_streams_d8    Raster      hydro
+#> 7 dem_streams_d8_sub    Raster      hydro
+#> 8         DEM_Extent    Vector       meta
 ```
 
 [Back to top](#1-introduction)
@@ -308,22 +324,23 @@ hydro_out <- generate_vectors(
 
 ihydro_layers(hydro_out)
 #>            layer_name data_type    data_group
-#> 1           dem_final    Raster         hydro
-#> 2              dem_d8    Raster         hydro
-#> 3        dem_accum_d8    Raster         hydro
-#> 4    dem_accum_d8_sca    Raster         hydro
-#> 5      dem_streams_d8    Raster         hydro
-#> 6           Elevation    Raster           loi
-#> 7   stream_links_attr     Table         hydro
-#> 8  stream_points_attr     Table         hydro
-#> 9         site_id_col     Table          meta
-#> 10     Subbasins_poly    Vector         hydro
-#> 11       stream_lines    Vector         hydro
-#> 12       stream_links    Vector         hydro
-#> 13      stream_points    Vector         hydro
-#> 14         DEM_Extent    Vector          meta
-#> 15    original_points    Vector sample_points
-#> 16     snapped_points    Vector sample_points
+#> 1           Elevation    Raster         hydro
+#> 2           dem_final    Raster         hydro
+#> 3              dem_d8    Raster         hydro
+#> 4        dem_accum_d8    Raster         hydro
+#> 5    dem_accum_d8_sca    Raster         hydro
+#> 6      dem_streams_d8    Raster         hydro
+#> 7  dem_streams_d8_sub    Raster         hydro
+#> 8   stream_links_attr     Table         hydro
+#> 9  stream_points_attr     Table         hydro
+#> 10        site_id_col     Table          meta
+#> 11     Subbasins_poly    Vector         hydro
+#> 12       stream_lines    Vector         hydro
+#> 13       stream_links    Vector         hydro
+#> 14      stream_points    Vector         hydro
+#> 15         DEM_Extent    Vector          meta
+#> 16    original_points    Vector sample_points
+#> 17     snapped_points    Vector sample_points
 
 # Several important columns are used throughout the vector layers:
 # `link_id` - identifies reaches/segments (stream length between two confluences)
@@ -377,7 +394,7 @@ tm_shape(hydro_out$subbasins) +
   )
 ```
 
-<img src="man/figures/README-unnamed-chunk-6-1.png" alt="" width="100%" />
+<img src="man/figures/README-unnamed-chunk-7-1.png" alt="" width="100%" />
 
 ``` r
 # Optional step, inserts sampling points into stream vectors, splitting subbasins
@@ -402,7 +419,7 @@ tm_shape(rast(hydro_out$dem_final.tif)) +
     size = 0.35,
     col = "black",
     col_alpha = 1,
-    border.lwd = 1
+    lwd = 1
   ) +
   tm_shape(read_sf(file.path(ex_loc, "sites.shp"))) +
   tm_dots(
@@ -411,11 +428,11 @@ tm_shape(rast(hydro_out$dem_final.tif)) +
     size = 0.35,
     col = "black",
     col_alpha = 1,
-    border.lwd = 1
+    lwd = 1
   )
 ```
 
-<img src="man/figures/README-unnamed-chunk-7-1.png" alt="" width="100%" />
+<img src="man/figures/README-unnamed-chunk-8-1.png" alt="" width="100%" />
 
 [Back to top](#1-introduction)
 
@@ -436,26 +453,28 @@ hydro_out <- trace_flowpaths(
 
 ihydro_layers(hydro_out)
 #>            layer_name data_type    data_group
-#> 1           dem_final    Raster         hydro
-#> 2              dem_d8    Raster         hydro
-#> 3        dem_accum_d8    Raster         hydro
-#> 4    dem_accum_d8_sca    Raster         hydro
-#> 5      dem_streams_d8    Raster         hydro
-#> 6           Elevation    Raster           loi
-#> 7        ds_flowpaths     Table     flow_path
-#> 8        us_flowpaths     Table     flow_path
-#> 9   stream_links_attr     Table         hydro
-#> 10 stream_points_attr     Table         hydro
-#> 11        site_id_col     Table          meta
-#> 12    fcon_pwise_dist     Table    pwise_dist
-#> 13  funcon_pwise_dist     Table    pwise_dist
-#> 14     Subbasins_poly    Vector         hydro
-#> 15       stream_lines    Vector         hydro
-#> 16       stream_links    Vector         hydro
-#> 17      stream_points    Vector         hydro
-#> 18         DEM_Extent    Vector          meta
-#> 19    original_points    Vector sample_points
-#> 20     snapped_points    Vector sample_points
+#> 1           Elevation    Raster         hydro
+#> 2           dem_final    Raster         hydro
+#> 3              dem_d8    Raster         hydro
+#> 4        dem_accum_d8    Raster         hydro
+#> 5    dem_accum_d8_sca    Raster         hydro
+#> 6      dem_streams_d8    Raster         hydro
+#> 7  dem_streams_d8_sub    Raster         hydro
+#> 8        ds_flowpaths     Table     flow_path
+#> 9        us_flowpaths     Table     flow_path
+#> 10  stream_links_attr     Table         hydro
+#> 11 stream_points_attr     Table         hydro
+#> 12        site_id_col     Table          meta
+#> 13   unnest_catchment     Table          meta
+#> 14    fcon_pwise_dist     Table    pwise_dist
+#> 15  funcon_pwise_dist     Table    pwise_dist
+#> 16     Subbasins_poly    Vector         hydro
+#> 17       stream_lines    Vector         hydro
+#> 18       stream_links    Vector         hydro
+#> 19      stream_points    Vector         hydro
+#> 20         DEM_Extent    Vector          meta
+#> 21    original_points    Vector sample_points
+#> 22     snapped_points    Vector sample_points
 
 head(hydro_out$us_flowpaths)
 #> # A tibble: 6 × 2
@@ -464,9 +483,9 @@ head(hydro_out$us_flowpaths)
 #> 1 1             1             
 #> 2 10            10            
 #> 3 100           100           
-#> 4 1000          207           
-#> 5 1000          1000          
-#> 6 1000          233
+#> 4 1000          125           
+#> 5 1000          1096          
+#> 6 1000          1095.1
 
 head(hydro_out$ds_flowpaths %>% arrange(destination_link_id))
 #> # A tibble: 6 × 2
@@ -475,9 +494,9 @@ head(hydro_out$ds_flowpaths %>% arrange(destination_link_id))
 #> 1 1                   1             
 #> 2 10                  10            
 #> 3 100                 100           
-#> 4 1000                207           
-#> 5 1000                1000          
-#> 6 1000                233
+#> 4 1000                125           
+#> 5 1000                1096          
+#> 6 1000                1095.1
 
 # Below we demonstrate how to extract the upstream and downstream flowpaths for specific points
 
@@ -519,12 +538,12 @@ tm_shape(sub_out) +
     size = 0.45,
     col = "black",
     col_alpha = 1,
-    border.lwd = 1
+    lwd = 1
   ) +
   tm_layout(frame = FALSE)
 ```
 
-<img src="man/figures/README-unnamed-chunk-8-1.png" alt="" width="100%" />
+<img src="man/figures/README-unnamed-chunk-9-1.png" alt="" width="100%" />
 
 [Back to top](#1-introduction)
 
@@ -549,7 +568,7 @@ point_catchments <- get_catchment(
 
 tm_shape(bind_rows(subbasin_catchments, point_catchments)) +
   tm_polygons(
-    col = "white",
+    col = "black",
     fill_alpha = 0.2,
     fill.legend = tm_legend_hide(),
     lwd = 4
@@ -563,7 +582,7 @@ tm_shape(bind_rows(subbasin_catchments, point_catchments)) +
   )
 ```
 
-<img src="man/figures/README-unnamed-chunk-9-1.png" alt="" width="100%" />
+<img src="man/figures/README-unnamed-chunk-10-1.png" alt="" width="100%" />
 
 [Back to top](#1-introduction)
 
@@ -598,26 +617,28 @@ hydro_out_sparse <- process_hydrology(
 
 ihydro_layers(hydro_out_sparse)
 #>            layer_name data_type    data_group
-#> 1           dem_final    Raster         hydro
-#> 2              dem_d8    Raster         hydro
-#> 3        dem_accum_d8    Raster         hydro
-#> 4    dem_accum_d8_sca    Raster         hydro
-#> 5      dem_streams_d8    Raster         hydro
-#> 6           Elevation    Raster           loi
-#> 7        ds_flowpaths     Table     flow_path
-#> 8        us_flowpaths     Table     flow_path
-#> 9   stream_links_attr     Table         hydro
-#> 10 stream_points_attr     Table         hydro
-#> 11        site_id_col     Table          meta
-#> 12    fcon_pwise_dist     Table    pwise_dist
-#> 13  funcon_pwise_dist     Table    pwise_dist
-#> 14     Subbasins_poly    Vector         hydro
-#> 15       stream_lines    Vector         hydro
-#> 16       stream_links    Vector         hydro
-#> 17      stream_points    Vector         hydro
-#> 18         DEM_Extent    Vector          meta
-#> 19    original_points    Vector sample_points
-#> 20     snapped_points    Vector sample_points
+#> 1           Elevation    Raster         hydro
+#> 2           dem_final    Raster         hydro
+#> 3              dem_d8    Raster         hydro
+#> 4        dem_accum_d8    Raster         hydro
+#> 5    dem_accum_d8_sca    Raster         hydro
+#> 6      dem_streams_d8    Raster         hydro
+#> 7  dem_streams_d8_sub    Raster         hydro
+#> 8        ds_flowpaths     Table     flow_path
+#> 9        us_flowpaths     Table     flow_path
+#> 10  stream_links_attr     Table         hydro
+#> 11 stream_points_attr     Table         hydro
+#> 12        site_id_col     Table          meta
+#> 13   unnest_catchment     Table          meta
+#> 14    fcon_pwise_dist     Table    pwise_dist
+#> 15  funcon_pwise_dist     Table    pwise_dist
+#> 16     Subbasins_poly    Vector         hydro
+#> 17       stream_lines    Vector         hydro
+#> 18       stream_links    Vector         hydro
+#> 19      stream_points    Vector         hydro
+#> 20         DEM_Extent    Vector          meta
+#> 21    original_points    Vector sample_points
+#> 22     snapped_points    Vector sample_points
 
 # Since we didn't return the products, we'll verify the outputs exist in the gpkg file
 
@@ -636,11 +657,11 @@ tm_shape(read_sf(hydro_out_sparse$outfile, "Subbasins_poly")) +
     size = 0.2,
     col = "black",
     col_alpha = 1,
-    border.lwd = 1
+    lwd = 1
   )
 ```
 
-<img src="man/figures/README-unnamed-chunk-10-1.png" alt="" width="100%" />
+<img src="man/figures/README-unnamed-chunk-11-1.png" alt="" width="100%" />
 
 [Back to top](#1-introduction)
 
@@ -675,27 +696,29 @@ hydro_out <- generate_pdist(
 
 ihydro_layers(hydro_out)
 #>            layer_name data_type    data_group
-#> 1           dem_final    Raster         hydro
-#> 2              dem_d8    Raster         hydro
-#> 3        dem_accum_d8    Raster         hydro
-#> 4    dem_accum_d8_sca    Raster         hydro
-#> 5      dem_streams_d8    Raster         hydro
-#> 6           Elevation    Raster           loi
-#> 7        ds_flowpaths     Table     flow_path
-#> 8        us_flowpaths     Table     flow_path
-#> 9   stream_links_attr     Table         hydro
-#> 10 stream_points_attr     Table         hydro
-#> 11        site_id_col     Table          meta
-#> 12    fcon_pwise_dist     Table    pwise_dist
-#> 13  funcon_pwise_dist     Table    pwise_dist
-#> 14     Catchment_poly    Vector         hydro
-#> 15     Subbasins_poly    Vector         hydro
-#> 16       stream_lines    Vector         hydro
-#> 17       stream_links    Vector         hydro
-#> 18      stream_points    Vector         hydro
-#> 19         DEM_Extent    Vector          meta
-#> 20    original_points    Vector sample_points
-#> 21     snapped_points    Vector sample_points
+#> 1           Elevation    Raster         hydro
+#> 2           dem_final    Raster         hydro
+#> 3              dem_d8    Raster         hydro
+#> 4        dem_accum_d8    Raster         hydro
+#> 5    dem_accum_d8_sca    Raster         hydro
+#> 6      dem_streams_d8    Raster         hydro
+#> 7  dem_streams_d8_sub    Raster         hydro
+#> 8        ds_flowpaths     Table     flow_path
+#> 9        us_flowpaths     Table     flow_path
+#> 10  stream_links_attr     Table         hydro
+#> 11 stream_points_attr     Table         hydro
+#> 12        site_id_col     Table          meta
+#> 13   unnest_catchment     Table          meta
+#> 14    fcon_pwise_dist     Table    pwise_dist
+#> 15  funcon_pwise_dist     Table    pwise_dist
+#> 16     Catchment_poly    Vector         hydro
+#> 17     Subbasins_poly    Vector         hydro
+#> 18       stream_lines    Vector         hydro
+#> 19       stream_links    Vector         hydro
+#> 20      stream_points    Vector         hydro
+#> 21         DEM_Extent    Vector          meta
+#> 22    original_points    Vector sample_points
+#> 23     snapped_points    Vector sample_points
 
 # funcon_pwise_dist is only available if pwise_all_links==T
 
@@ -710,12 +733,12 @@ head(hydro_out$pwise_dist)
 #> # A tibble: 6 × 7
 #>   origin destination directed_path_length prop_shared_catchment
 #>   <chr>  <chr>                      <dbl>                 <dbl>
-#> 1 1      1                           84.9                 1    
-#> 2 10     10                         447.                  1    
-#> 3 100    100                        392.                  1    
-#> 4 100    1115                       639.                  0.546
-#> 5 100    1105                      1009.                  0.324
-#> 6 100    1129                      1154.                  0.177
+#> 1 1      1                           205.                 1    
+#> 2 10     10                          415.                 1    
+#> 3 10     1189                        989.                 0.129
+#> 4 100    100                        1159.                 1    
+#> 5 100    1119                       1436.                 0.433
+#> 6 100    1124                       1781.                 0.312
 #> # ℹ 3 more variables: prop_shared_logcatchment <dbl>,
 #> #   undirected_path_length <dbl>, dist_type <chr>
 
@@ -740,7 +763,7 @@ p1 <- hydro_out$stream_lines %>%
     size = 0.45,
     col = "black",
     col_alpha = 1,
-    border.lwd = 1
+    lwd = 1
   ) +
   tm_title("Flow connected path log-length from 200") +
   tm_layout(legend.outside = TRUE)
@@ -767,7 +790,7 @@ p2 <- hydro_out$stream_lines %>%
     size = 0.45,
     col = "black",
     col_alpha = 1,
-    border.lwd = 1
+    lwd = 1
   ) +
   tm_title("Flow Unconnected path log-length from 99") +
   tm_layout(legend.outside = TRUE)
@@ -775,7 +798,7 @@ p2 <- hydro_out$stream_lines %>%
 tmap_arrange(p1, p2, ncol = 1)
 ```
 
-<img src="man/figures/README-unnamed-chunk-11-1.png" alt="" width="100%" />
+<img src="man/figures/README-unnamed-chunk-12-1.png" alt="" width="100%" />
 
 Below. we take these distances and visualize them as heatmaps to
 illustrate how pairwise distance matrices can be used to represent
@@ -822,27 +845,27 @@ dmat <- hydro_out$pwise_dist %>%
   log1p()
 
 head(dmat)
-#>         1077.1   1034.1    999.1    945.1    1048.1    997.1   1045.2   1045.1
-#> 101.1  8.15971 8.684756 9.033572 9.366995  9.719346 0.000000 0.000000 0.000000
-#> 1022.1 0.00000 8.267308 8.758113 9.177639  9.590057 7.776448 0.000000 0.000000
-#> 1032.1 0.00000 0.000000 0.000000 0.000000  8.827211 0.000000 7.915997 8.240093
-#> 1033.1 0.00000 0.000000 8.133272 8.813156  9.364137 0.000000 0.000000 0.000000
-#> 1034.1 0.00000 0.000000 7.988078 8.742223  9.323869 0.000000 0.000000 0.000000
-#> 1042.1 0.00000 9.575440 9.733542 9.912962 10.131851 9.464666 0.000000 0.000000
-#>          1047.1   1069.1    996.1 1068.1    971.1 1033.1 1022.1 1051.1 1072.1
-#> 101.1  0.000000 0.000000 0.000000 0.0000 0.000000      0      0      0      0
-#> 1022.1 0.000000 0.000000 0.000000 0.0000 0.000000      0      0      0      0
-#> 1032.1 0.000000 0.000000 0.000000 0.0000 0.000000      0      0      0      0
-#> 1033.1 0.000000 0.000000 0.000000 0.0000 0.000000      0      0      0      0
-#> 1034.1 0.000000 0.000000 0.000000 0.0000 0.000000      0      0      0      0
-#> 1042.1 7.495116 7.954495 8.687005 8.8755 9.270075      0      0      0      0
-#>        1065.1 1090.1 1088.1 924.1 785.1 700.1 868.1 904.1 936.1 889.1
-#> 101.1       0      0      0     0     0     0     0     0     0     0
-#> 1022.1      0      0      0     0     0     0     0     0     0     0
-#> 1032.1      0      0      0     0     0     0     0     0     0     0
-#> 1033.1      0      0      0     0     0     0     0     0     0     0
-#> 1034.1      0      0      0     0     0     0     0     0     0     0
-#> 1042.1      0      0      0     0     0     0     0     0     0     0
+#>          1030.1    994.1    962.1   1045.1   1007.1    965.1   1037.1    971.1
+#> 1007.1 7.606569 8.451879 8.926812 9.439054 0.000000 0.000000 0.000000 0.000000
+#> 1015.1 0.000000 0.000000 0.000000 8.551261 0.000000 0.000000 0.000000 0.000000
+#> 1018.1 8.251782 8.780626 9.143592 9.574490 7.766871 0.000000 0.000000 0.000000
+#> 1023.1 8.844967 9.170755 9.430217 9.769832 8.606302 8.055311 0.000000 0.000000
+#> 1027.1 0.000000 0.000000 0.000000 8.541779 0.000000 0.000000 7.723854 8.048355
+#> 1028.1 0.000000 8.138418 8.743667 9.333394 0.000000 0.000000 0.000000 0.000000
+#>        1028.1 1049.1 1066.1 1063.1 1023.1 1018.1 1048.1 1069.1 1080.1 1086.1
+#> 1007.1      0      0      0      0      0      0      0      0      0      0
+#> 1015.1      0      0      0      0      0      0      0      0      0      0
+#> 1018.1      0      0      0      0      0      0      0      0      0      0
+#> 1023.1      0      0      0      0      0      0      0      0      0      0
+#> 1027.1      0      0      0      0      0      0      0      0      0      0
+#> 1028.1      0      0      0      0      0      0      0      0      0      0
+#>        1084.1 900.1 793.1 710.1 856.1 901.1 929.1 881.1
+#> 1007.1      0     0     0     0     0     0     0     0
+#> 1015.1      0     0     0     0     0     0     0     0
+#> 1018.1      0     0     0     0     0     0     0     0
+#> 1023.1      0     0     0     0     0     0     0     0
+#> 1027.1      0     0     0     0     0     0     0     0
+#> 1028.1      0     0     0     0     0     0     0     0
 
 # This table describes the proportions of shared catchments at destination points (rows)
 # from upstream origin points (columns)
@@ -876,34 +899,27 @@ dmat2 <- hydro_out$pwise_dist %>%
   tibble::column_to_rownames("link_id")
 
 head(dmat2)
-#>           1077.1    1034.1     999.1     945.1    1048.1     997.1    1045.2
-#> 101.1  0.8858744 0.7676318 0.7585807 0.7486138 0.7316749 0.0000000 0.0000000
-#> 1022.1 0.0000000 0.8714326 0.8611575 0.8498429 0.8306134 0.8827067 0.0000000
-#> 1032.1 0.0000000 0.0000000 0.0000000 0.0000000 0.7380410 0.0000000 0.9014871
-#> 1033.1 0.0000000 0.0000000 0.8148296 0.8041237 0.7859287 0.0000000 0.0000000
-#> 1034.1 0.0000000 0.0000000 0.9882090 0.9752250 0.9531586 0.0000000 0.0000000
-#> 1042.1 0.0000000 0.7807891 0.7715828 0.7614451 0.7442158 0.7908905 0.0000000
-#>           1045.1    1047.1    1069.1     996.1    1068.1     971.1 1033.1
-#> 101.1  0.0000000 0.0000000 0.0000000 0.0000000 0.0000000 0.0000000      0
-#> 1022.1 0.0000000 0.0000000 0.0000000 0.0000000 0.0000000 0.0000000      0
-#> 1032.1 0.8933912 0.0000000 0.0000000 0.0000000 0.0000000 0.0000000      0
-#> 1033.1 0.0000000 0.0000000 0.0000000 0.0000000 0.0000000 0.0000000      0
-#> 1034.1 0.0000000 0.0000000 0.0000000 0.0000000 0.0000000 0.0000000      0
-#> 1042.1 0.0000000 0.9531981 0.8823503 0.8387889 0.8220535 0.8050773      0
-#>        1022.1 1051.1 1072.1 1065.1 1090.1 1088.1 924.1 785.1 700.1 868.1 904.1
-#> 101.1       0      0      0      0      0      0     0     0     0     0     0
-#> 1022.1      0      0      0      0      0      0     0     0     0     0     0
-#> 1032.1      0      0      0      0      0      0     0     0     0     0     0
-#> 1033.1      0      0      0      0      0      0     0     0     0     0     0
-#> 1034.1      0      0      0      0      0      0     0     0     0     0     0
-#> 1042.1      0      0      0      0      0      0     0     0     0     0     0
-#>        936.1 889.1
-#> 101.1      0     0
-#> 1022.1     0     0
-#> 1032.1     0     0
-#> 1033.1     0     0
-#> 1034.1     0     0
-#> 1042.1     0     0
+#>           1030.1     994.1     962.1    1045.1    1007.1    965.1    1037.1
+#> 1007.1 0.9872758 0.9755367 0.9667159 0.9409705 0.0000000 0.000000 0.0000000
+#> 1015.1 0.0000000 0.0000000 0.0000000 0.7106289 0.0000000 0.000000 0.0000000
+#> 1018.1 0.8724134 0.8620400 0.8542455 0.8314954 0.8836572 0.000000 0.0000000
+#> 1023.1 0.9474450 0.9361795 0.9277146 0.9030079 0.9596559 0.976592 0.0000000
+#> 1027.1 0.0000000 0.0000000 0.0000000 0.7334999 0.0000000 0.000000 0.8974317
+#> 1028.1 0.0000000 0.8139152 0.8065558 0.7850757 0.0000000 0.000000 0.0000000
+#>            971.1 1028.1 1049.1 1066.1 1063.1 1023.1 1018.1 1048.1 1069.1 1080.1
+#> 1007.1 0.0000000      0      0      0      0      0      0      0      0      0
+#> 1015.1 0.0000000      0      0      0      0      0      0      0      0      0
+#> 1018.1 0.0000000      0      0      0      0      0      0      0      0      0
+#> 1023.1 0.0000000      0      0      0      0      0      0      0      0      0
+#> 1027.1 0.8881695      0      0      0      0      0      0      0      0      0
+#> 1028.1 0.0000000      0      0      0      0      0      0      0      0      0
+#>        1086.1 1084.1 900.1 793.1 710.1 856.1 901.1 929.1 881.1
+#> 1007.1      0      0     0     0     0     0     0     0     0
+#> 1015.1      0      0     0     0     0     0     0     0     0
+#> 1018.1      0      0     0     0     0     0     0     0     0
+#> 1023.1      0      0     0     0     0     0     0     0     0
+#> 1027.1      0      0     0     0     0     0     0     0     0
+#> 1028.1      0      0     0     0     0     0     0     0     0
 
 # Here we multiply the matrices (using the proportions of shared catchments as a rough weighting scheme)
 # calculate manhattan distances and generate a heatmap
@@ -913,7 +929,7 @@ head(dmat2)
   heatmap()
 ```
 
-<img src="man/figures/README-unnamed-chunk-12-1.png" alt="" width="100%" />
+<img src="man/figures/README-unnamed-chunk-13-1.png" alt="" width="100%" />
 
 Using these relationships, we can perform a clustering analysis to
 identify groups of sites with potentially high spatial autocorrelation.
@@ -939,26 +955,27 @@ point_groups <- hydro_out$snapped_points %>%
 tm_shape(hydro_out$subbasins) +
   tm_polygons(
     fill = "white",
-    fill_alpha = 0.2,
+    col_alpha = 0.5,
     fill.legend = tm_legend_hide()
   ) +
   tm_shape(hydro_out$stream_lines) +
   tm_lines(
     col = "blue",
-    col_alpha = 0.3,
+    col_alpha = 1,
     col.legend = tm_legend_hide(),
-    lwd = 2
+    lwd = 1
   ) +
   tm_shape(point_groups) +
   tm_dots(
+    col_alpha = 1,
     fill = "group",
-    fill.scale = tm_scale(values = "hcl.dark2"),
-    size = 0.45
+    fill.scale = tm_scale_categorical(values = "hcl.dark2"),
+    size = 0.75
   ) +
   tm_layout(legend.outside = TRUE)
 ```
 
-<img src="man/figures/README-unnamed-chunk-13-1.png" alt="" width="100%" />
+<img src="man/figures/README-unnamed-chunk-14-1.png" alt="" width="100%" />
 
 Finally, we’ll examine relationships among our response variable in
 terms of in-stream distances, contrasting flow connected sites vs, flow
@@ -1025,20 +1042,20 @@ dmat <- hydro_out$pwise_dist %>%
   distinct()
 
 dmat
-#> # A tibble: 7,968 × 6
+#> # A tibble: 7,980 × 6
 #>    origin destination value_diff dist_type                  dist `Distance Type`
 #>    <chr>  <chr>            <dbl> <chr>                     <dbl> <chr>          
-#>  1 101.1  1077.1               1 directed_path_length    3.50e+3 Flow Connected 
-#>  2 101.1  1077.1               1 undirected_path_length  3.50e+3 Flow Unconnect…
-#>  3 101.1  1077.1               1 prop_shared_catchment   1.84e-1 Shared Catchme…
-#>  4 101.1  1077.1               1 prop_shared_logcatchme… 8.86e-1 Shared log-Cat…
-#>  5 101.1  1034.1               2 directed_path_length    5.91e+3 Flow Connected 
-#>  6 101.1  1034.1               2 undirected_path_length  5.91e+3 Flow Unconnect…
-#>  7 101.1  1034.1               2 prop_shared_catchment   1.86e-2 Shared Catchme…
-#>  8 101.1  1034.1               2 prop_shared_logcatchme… 7.68e-1 Shared log-Cat…
-#>  9 101.1  999.1                2 directed_path_length    8.38e+3 Flow Connected 
-#> 10 101.1  999.1                2 undirected_path_length  8.38e+3 Flow Unconnect…
-#> # ℹ 7,958 more rows
+#>  1 1007.1 1030.1               1 directed_path_length    2.01e+3 Flow Connected 
+#>  2 1007.1 1030.1               1 undirected_path_length  2.01e+3 Flow Unconnect…
+#>  3 1007.1 1030.1               1 prop_shared_catchment   8.04e-1 Shared Catchme…
+#>  4 1007.1 1030.1               1 prop_shared_logcatchme… 9.87e-1 Shared log-Cat…
+#>  5 1007.1 994.1                1 directed_path_length    4.68e+3 Flow Connected 
+#>  6 1007.1 994.1                1 undirected_path_length  4.68e+3 Flow Unconnect…
+#>  7 1007.1 994.1                1 prop_shared_catchment   6.54e-1 Shared Catchme…
+#>  8 1007.1 994.1                1 prop_shared_logcatchme… 9.76e-1 Shared log-Cat…
+#>  9 1007.1 962.1                3 directed_path_length    7.53e+3 Flow Connected 
+#> 10 1007.1 962.1                3 undirected_path_length  7.53e+3 Flow Unconnect…
+#> # ℹ 7,970 more rows
 
 require(ggplot2)
 ggplot(
@@ -1059,7 +1076,7 @@ ggplot(
   facet_wrap(~`Distance Type`)
 ```
 
-<img src="man/figures/README-unnamed-chunk-14-1.png" alt="" width="100%" />
+<img src="man/figures/README-unnamed-chunk-15-1.png" alt="" width="100%" />
 
 Finally, we’ll do a similar comparison but using percent of shared
 catchments. Here we expect pairwise differences to decrease as the
@@ -1084,7 +1101,7 @@ ggplot(
   facet_wrap(~`Distance Type`, scales = "free_x")
 ```
 
-<img src="man/figures/README-unnamed-chunk-15-1.png" alt="" width="100%" />
+<img src="man/figures/README-unnamed-chunk-16-1.png" alt="" width="100%" />
 
 [Back to top](#1-introduction)
 
@@ -1131,6 +1148,7 @@ wbt_slope(
   dem = file.path(ex_loc, "toy_dem.tif"),
   output = file.path(ex_loc, "slope.tif")
 )
+#> slope - Elapsed Time (excluding I/O): 0.28s
 
 # Combine loi layers
 output_filename_loi <- file.path(ex_loc, "Processed_loi.gpkg")
@@ -1162,14 +1180,14 @@ loi_combined <- process_loi(
 
 ihydro_layers(loi_combined)
 #>         layer_name data_type data_group
-#> 1    GEO_NAME.CZam    Raster        loi
-#> 2    GEO_NAME.CZbg    Raster        loi
-#> 3    GEO_NAME.CZfg    Raster        loi
-#> 4     GEO_NAME.CZg    Raster        loi
-#> 5    GEO_NAME.CZig    Raster        loi
-#> 6    GEO_NAME.CZlg    Raster        loi
-#> 7    GEO_NAME.CZve    Raster        loi
-#> 8      GEO_NAME.Km    Raster        loi
+#> 1    GEO_NAME_CZam    Raster        loi
+#> 2    GEO_NAME_CZbg    Raster        loi
+#> 3    GEO_NAME_CZfg    Raster        loi
+#> 4     GEO_NAME_CZg    Raster        loi
+#> 5    GEO_NAME_CZig    Raster        loi
+#> 6    GEO_NAME_CZlg    Raster        loi
+#> 7    GEO_NAME_CZve    Raster        loi
+#> 8      GEO_NAME_Km    Raster        loi
 #> 9             LC_1    Raster        loi
 #> 10            LC_2    Raster        loi
 #> 11            LC_3    Raster        loi
@@ -1191,7 +1209,7 @@ and projected to match the DEM
 plot(loi_combined$cat_inputs, type = "classes", col = "darkgreen")
 ```
 
-<img src="man/figures/README-unnamed-chunk-17-1.png" alt="" width="100%" />
+<img src="man/figures/README-unnamed-chunk-18-1.png" alt="" width="100%" />
 
 All numeric layers have been rescaled and projected to match the DEM.
 
@@ -1199,7 +1217,7 @@ All numeric layers have been rescaled and projected to match the DEM.
 plot(loi_combined$num_inputs, type = "continuous")
 ```
 
-<img src="man/figures/README-unnamed-chunk-18-1.png" alt="" width="100%" />
+<img src="man/figures/README-unnamed-chunk-19-1.png" alt="" width="100%" />
 
 [Back to top](#1-introduction)
 
@@ -1238,44 +1256,46 @@ hydro_out_sparse <- process_loi(
 
 ihydro_layers(hydro_out_sparse)
 #>            layer_name data_type    data_group
-#> 1           dem_final    Raster         hydro
-#> 2              dem_d8    Raster         hydro
-#> 3        dem_accum_d8    Raster         hydro
-#> 4    dem_accum_d8_sca    Raster         hydro
-#> 5      dem_streams_d8    Raster         hydro
-#> 6           Elevation    Raster           loi
-#> 7       GEO_NAME.CZam    Raster           loi
-#> 8       GEO_NAME.CZbg    Raster           loi
-#> 9       GEO_NAME.CZfg    Raster           loi
-#> 10       GEO_NAME.CZg    Raster           loi
-#> 11      GEO_NAME.CZig    Raster           loi
-#> 12      GEO_NAME.CZlg    Raster           loi
-#> 13      GEO_NAME.CZve    Raster           loi
-#> 14        GEO_NAME.Km    Raster           loi
-#> 15               LC_1    Raster           loi
-#> 16               LC_2    Raster           loi
-#> 17               LC_3    Raster           loi
-#> 18               LC_4    Raster           loi
-#> 19               LC_5    Raster           loi
-#> 20               LC_6    Raster           loi
-#> 21               LC_7    Raster           loi
-#> 22    pontsrc_pontsrc    Raster           loi
-#> 23              slope    Raster           loi
-#> 24       ds_flowpaths     Table     flow_path
-#> 25       us_flowpaths     Table     flow_path
-#> 26  stream_links_attr     Table         hydro
-#> 27 stream_points_attr     Table         hydro
-#> 28           loi_meta     Table          meta
-#> 29        site_id_col     Table          meta
-#> 30    fcon_pwise_dist     Table    pwise_dist
-#> 31  funcon_pwise_dist     Table    pwise_dist
-#> 32     Subbasins_poly    Vector         hydro
-#> 33       stream_lines    Vector         hydro
-#> 34       stream_links    Vector         hydro
-#> 35      stream_points    Vector         hydro
-#> 36         DEM_Extent    Vector          meta
-#> 37    original_points    Vector sample_points
-#> 38     snapped_points    Vector sample_points
+#> 1           Elevation    Raster         hydro
+#> 2           dem_final    Raster         hydro
+#> 3              dem_d8    Raster         hydro
+#> 4        dem_accum_d8    Raster         hydro
+#> 5    dem_accum_d8_sca    Raster         hydro
+#> 6      dem_streams_d8    Raster         hydro
+#> 7  dem_streams_d8_sub    Raster         hydro
+#> 8       GEO_NAME_CZam    Raster           loi
+#> 9       GEO_NAME_CZbg    Raster           loi
+#> 10      GEO_NAME_CZfg    Raster           loi
+#> 11       GEO_NAME_CZg    Raster           loi
+#> 12      GEO_NAME_CZig    Raster           loi
+#> 13      GEO_NAME_CZlg    Raster           loi
+#> 14      GEO_NAME_CZve    Raster           loi
+#> 15        GEO_NAME_Km    Raster           loi
+#> 16               LC_1    Raster           loi
+#> 17               LC_2    Raster           loi
+#> 18               LC_3    Raster           loi
+#> 19               LC_4    Raster           loi
+#> 20               LC_5    Raster           loi
+#> 21               LC_6    Raster           loi
+#> 22               LC_7    Raster           loi
+#> 23    pontsrc_pontsrc    Raster           loi
+#> 24              slope    Raster           loi
+#> 25       ds_flowpaths     Table     flow_path
+#> 26       us_flowpaths     Table     flow_path
+#> 27  stream_links_attr     Table         hydro
+#> 28 stream_points_attr     Table         hydro
+#> 29           loi_meta     Table          meta
+#> 30        site_id_col     Table          meta
+#> 31   unnest_catchment     Table          meta
+#> 32    fcon_pwise_dist     Table    pwise_dist
+#> 33  funcon_pwise_dist     Table    pwise_dist
+#> 34     Subbasins_poly    Vector         hydro
+#> 35       stream_lines    Vector         hydro
+#> 36       stream_links    Vector         hydro
+#> 37      stream_points    Vector         hydro
+#> 38         DEM_Extent    Vector          meta
+#> 39    original_points    Vector sample_points
+#> 40     snapped_points    Vector sample_points
 ```
 
 [Back to top](#1-introduction)
@@ -1288,182 +1308,57 @@ those features, and the location of those features relative to the
 locations of streams and areas of higher flow accumulation is very
 important (Peterson ***et al.*** 2011).
 
-***ihydro*** provides two functions for calculating weighted spatial
-summaries: `attrib_points()` and `fasttrib_points()`. `attrib_points()`
-uses the [hydroweight](https://github.com/GLFC-WET/hydroweight) package
-to calculate weighted spatial summaries of supplied loi layers. It can
-be used to examine the resulting distance-weighted rasters and
-distance-weighted loi layers. However, `attrib_points()` is slow, so
-`fasttrib_points()` is available for improved performance for larger
-datasets.
+***ihydro*** provides functions for calculating weighted spatial
+summaries: `prep_weights()` and `fasttrib_points()`. The weighting
+schemes follow ***hydroweight*** (Kielstra ***et al.*** 2021), with
+distances measured along the flow path and `inv()` the `inv_function`:
+
+- **lumped**: every cell of the catchment counts equally.
+- **iFLS**: `inv(flow distance to the nearest stream)`.
+- **HAiFLS**: `iFLS * (flow accumulation + 1)`, excluding stream cells.
+- **iFLO**: `inv(flow distance to the sampling point or reach outlet)`.
+- **HAiFLO**: `iFLO * (flow accumulation + 1)`, excluding the outlet
+  cell.
+
+Distance-weighted means are `sum(w x) / sum(w)`, and distance-weighted
+SDs follow `hydroweight::hydroweight_attributes()` (see
+`?fasttrib_points`).
 
 ### 6.1 At specific sampling points
 
-The `attrib_points()` function uses the
-[hydroweight](https://github.com/GLFC-WET/hydroweight) package and can
-calculate and return weighted attributes for any points identified
-either through supplied sampling points and/or arbitrary link_ids. The
-returned products can be helpful in visualizing how the final weighted
-attributes are derived.
-
 ``` r
-attrib_points_time_small <- system.time(
-  final_attributes_sub_slow <- attrib_points(
-    input = hydro_out,
-    out_filename = file.path(tempdir(), "attrib_points1.csv"),
-    loi_file = output_filename_loi,
-    loi_cols = NULL,
-    sample_points = c("1", "25", "80"),
-    link_id = NULL,
-    clip_region = NULL,
-    target_o_type = c("point"),
-    weighting_scheme = c("lumped", "iFLO", "iFLS", "HAiFLO", "HAiFLS"),
-    loi_numeric_stats = c(
-      "distwtd_mean",
-      "distwtd_sd",
-      "mean",
-      "sd",
-      "median",
-      "min",
-      "max",
-      "sum"
-    ),
-    inv_function = function(x) {
-      (x * 0.001 + 1)^-1
-    },
-    temp_dir = NULL,
-    return_products = T,
-    verbose = T
-  )
+final_attributes_sub <- fasttrib_points(
+  input = hydro_out,
+  out_filename = file.path(tempdir(), "sample_points_wgtattr.csv"),
+  loi_file = output_filename_loi, # specify loi file, if NULL, function will look for loi in 'input'
+  loi_cols = NULL, # Specify loi columns to use, if NULL, all will be used
+  iDW_file = NULL, # NULL: weights are computed for these targets in a temporary file (see prep_weights())
+  sample_points = c("1", "25", "80"),
+  link_id = NULL,
+  weighting_scheme = c("lumped", "iFLS", "HAiFLS", "iFLO", "HAiFLO"),
+  loi_numeric_stats = c("mean", "sd", "median", "min", "max", "sum"),
+  quantiles = c(0.25, 0.5, 0.75), # lumped medians/quantiles use the catchment polygons
+  inv_function = function(x) { # used when iDW_file = NULL
+    (x * 0.001 + 1)^-1
+  },
+  # temp_dir=NULL,
+  verbose = T
 )
-
-
-final_attributes_sub_slow
-#> # A tibble: 3 × 98
-#>   link_id site_id status   products          slope_lumped_mean slope_lumped_sd
-#>   <chr>   <chr>   <chr>    <list>                        <dbl>           <dbl>
-#> 1 1099.1  1       Complete <named list [15]>              3.06           1.45 
-#> 2 1048.1  25      Complete <named list [15]>              3.52           2.24 
-#> 3 555.1   80      Complete <named list [15]>              2.38           0.962
-#> # ℹ 92 more variables: slope_lumped_median <dbl>, slope_lumped_min <dbl>,
-#> #   slope_lumped_max <dbl>, slope_lumped_sum <dbl>, slope_iFLO_mean <dbl>,
-#> #   slope_iFLO_sd <dbl>, slope_iFLS_mean <dbl>, slope_iFLS_sd <dbl>,
-#> #   slope_HAiFLO_mean <dbl>, slope_HAiFLO_sd <dbl>, slope_HAiFLS_mean <dbl>,
-#> #   slope_HAiFLS_sd <dbl>, LC_1_lumped_prop <dbl>, LC_2_lumped_prop <dbl>,
-#> #   LC_3_lumped_prop <dbl>, LC_4_lumped_prop <dbl>, LC_5_lumped_prop <dbl>,
-#> #   LC_6_lumped_prop <dbl>, LC_7_lumped_prop <dbl>, …
-```
-
-We can access the weighting layers and weighted attribute layers (if
-return_products==T) of the `attrib_points()` output.
-
-``` r
-plot(
-  rast(
-    list(
-      rast(final_attributes_sub_slow$products[[2]]$iFLS) %>%
-        setNames("iFLS Weighting"),
-      log10(rast(final_attributes_sub_slow$products[[2]]$HAiFLO)) %>%
-        setNames("log10-HAiFLO Weighting"),
-      rast(final_attributes_sub_slow$products[[2]]$iFLS.loi_dist_rast_num) %>%
-        setNames("iFLS Weighted Slope"),
-      log10(rast(
-        final_attributes_sub_slow$products[[2]]$HAiFLO.loi_dist_rast_cat
-      )[[1]]) %>%
-        setNames("log10-HAiFLO Weighted Landcover Class 1")
-    )
-  ),
-  col = viridis::viridis(101),
-  axes = F
-)
-```
-
-<img src="man/figures/README-unnamed-chunk-21-1.png" alt="" width="100%" />
-
-The `fasttrib_points()` function is faster for larger data sets, more
-loi, and more sampling points. For very small datasets `attrib_points()`
-may be faster.
-
-``` r
-fasttrib_points_time_small <- system.time(
-  final_attributes_sub <- fasttrib_points(
-    input = hydro_out,
-    out_filename = file.path(tempdir(), "sample_points_wgtattr.csv"),
-    loi_file = output_filename_loi, # specify loi file, if NULL, function will look for loi in 'input'
-    loi_cols = NULL, # Specify loi columns to use, if NULL, all will be used
-    iDW_file = NULL, # Leaving this as NULL will look for iDW in 'input' and calculate any not available
-    store_iDW = T, # This will save the distance weights to the input or iDW_file if it is specified
-    sample_points = c("1", "25", "80"),
-    link_id = NULL,
-    target_o_type = c("point"),
-    weighting_scheme = c("lumped", "iFLS", "HAiFLS", "iFLO", "HAiFLO"), #
-    loi_numeric_stats = c("mean", "sd", "median", "min", "max", "sum"),
-    inv_function = function(x) {
-      (x * 0.001 + 1)^-1
-    },
-    # temp_dir=NULL,
-    verbose = T
-  )
-)
-
-ihydro_layers(hydro_out)
-#>                      layer_name data_type    data_group
-#> 1                     dem_final    Raster         hydro
-#> 2                        dem_d8    Raster         hydro
-#> 3                  dem_accum_d8    Raster         hydro
-#> 4              dem_accum_d8_sca    Raster         hydro
-#> 5                dem_streams_d8    Raster         hydro
-#> 6                          iFLS    Raster           iDW
-#> 7                        HAiFLS    Raster           iDW
-#> 8  HAiFLO_unn_group6JYyR87N7Gtc    Raster           iDW
-#> 9  HAiFLO_unn_groupkkcqlRUD3oKk    Raster           iDW
-#> 10   iFLO_unn_group6JYyR87N7Gtc    Raster           iDW
-#> 11   iFLO_unn_groupkkcqlRUD3oKk    Raster           iDW
-#> 12                    Elevation    Raster           loi
-#> 13                 ds_flowpaths     Table     flow_path
-#> 14                 us_flowpaths     Table     flow_path
-#> 15            stream_links_attr     Table         hydro
-#> 16           stream_points_attr     Table         hydro
-#> 17                  site_id_col     Table          meta
-#> 18                unnest_catchment     Table          meta
-#> 19              fcon_pwise_dist     Table    pwise_dist
-#> 20            funcon_pwise_dist     Table    pwise_dist
-#> 21               Catchment_poly    Vector         hydro
-#> 22               Subbasins_poly    Vector         hydro
-#> 23                 stream_lines    Vector         hydro
-#> 24                 stream_links    Vector         hydro
-#> 25                stream_points    Vector         hydro
-#> 26                   DEM_Extent    Vector          meta
-#> 27              original_points    Vector sample_points
-#> 28               snapped_points    Vector sample_points
-
-attr1 <- final_attributes_sub_slow %>%
-  dplyr::select(any_of(colnames(final_attributes_sub)), -link_id, -site_id)
-
-attr2 <- final_attributes_sub %>%
-  dplyr::select(
-    any_of(colnames(final_attributes_sub_slow)),
-    -link_id,
-    -site_id
-  ) %>%
-  dplyr::select(any_of(colnames(final_attributes_sub)))
-
-stopifnot(all.equal(attr1, attr2))
 
 final_attributes_sub
-#> # A tibble: 3 × 97
-#>   link_id site_id status   slope_lumped_mean slope_lumped_sd slope_lumped_min
-#>   <chr>   <chr>   <chr>                <dbl>           <dbl>            <dbl>
-#> 1 1099.1  1       Complete              3.06           1.45           0.213  
-#> 2 1048.1  25      Complete              3.52           2.24           0.00216
-#> 3 555.1   80      Complete              2.38           0.962          0.400  
-#> # ℹ 91 more variables: slope_lumped_max <dbl>, slope_lumped_median <dbl>,
-#> #   slope_lumped_sum <dbl>, slope_iFLS_mean <dbl>, slope_HAiFLS_mean <dbl>,
-#> #   slope_iFLO_mean <dbl>, slope_HAiFLO_mean <dbl>, slope_HAiFLO_sd <dbl>,
-#> #   slope_HAiFLS_sd <dbl>, slope_iFLO_sd <dbl>, slope_iFLS_sd <dbl>,
-#> #   LC_1_lumped_prop <dbl>, LC_1_iFLS_prop <dbl>, LC_1_HAiFLS_prop <dbl>,
-#> #   LC_1_iFLO_prop <dbl>, LC_1_HAiFLO_prop <dbl>, LC_2_lumped_prop <dbl>,
-#> #   LC_2_iFLS_prop <dbl>, LC_2_HAiFLS_prop <dbl>, LC_2_iFLO_prop <dbl>, …
+#> # A tibble: 3 × 103
+#>   link_id site_id slope_lumped_median slope_lumped_q25 slope_lumped_q50
+#>   <chr>   <chr>                 <dbl>            <dbl>            <dbl>
+#> 1 1095.1  1                      2.88             2.03             2.88
+#> 2 1045.1  25                     3.15             1.90             3.15
+#> 3 546.1   80                     2.24             1.62             2.24
+#> # ℹ 98 more variables: slope_lumped_q75 <dbl>, slope_lumped_mean <dbl>,
+#> #   slope_lumped_sd <dbl>, slope_lumped_min <dbl>, slope_lumped_max <dbl>,
+#> #   slope_lumped_sum <dbl>, LC_1_lumped_prop <dbl>, LC_2_lumped_prop <dbl>,
+#> #   LC_3_lumped_prop <dbl>, LC_4_lumped_prop <dbl>, LC_5_lumped_prop <dbl>,
+#> #   LC_6_lumped_prop <dbl>, LC_7_lumped_prop <dbl>,
+#> #   GEO_NAME_CZfg_lumped_prop <dbl>, GEO_NAME_CZbg_lumped_prop <dbl>,
+#> #   GEO_NAME_CZam_lumped_prop <dbl>, GEO_NAME_Km_lumped_prop <dbl>, …
 ```
 
 [Back to top](#1-introduction)
@@ -1477,10 +1372,8 @@ final_attributes <- fasttrib_points(
   loi_file = output_filename_loi,
   loi_cols = NULL,
   iDW_file = NULL,
-  store_iDW = T,
   sample_points = hydro_out$snapped_points$site_id, # here we specify all sampling points
   link_id = NULL,
-  target_o_type = c("point"),
   weighting_scheme = c("lumped", "iFLS", "iFLO", "HAiFLO", "HAiFLS"),
   loi_numeric_stats = c("mean", "sd", "min", "max"),
   inv_function = function(x) {
@@ -1492,26 +1385,26 @@ final_attributes <- fasttrib_points(
 
 
 final_attributes
-#> # A tibble: 60 × 95
-#>    link_id site_id status   slope_lumped_mean slope_lumped_sd slope_lumped_min
-#>    <chr>   <chr>   <chr>                <dbl>           <dbl>            <dbl>
-#>  1 1114.1  41      Complete              2.43            1.58          0.00253
-#>  2 1099.1  1       Complete              3.06            1.45          0.213  
-#>  3 101.1   62      Complete              3.09            1.81          0.0364 
-#>  4 143.1   26      Complete              2.78            1.37          0.152  
-#>  5 1083.1  32      Complete              2.60            1.49          0.0404 
-#>  6 1065.1  4       Complete              3.40            1.74          0.105  
-#>  7 1090.1  43      Complete              2.95            1.66          0.00253
-#>  8 1077.1  63      Complete              3.65            2.13          0.0364 
-#>  9 1047.1  7       Complete              2.77            1.76          0.0323 
-#> 10 1042.1  5       Complete              2.56            1.61          0.0323 
+#> # A tibble: 60 × 94
+#>    link_id site_id slope_lumped_mean slope_lumped_sd slope_lumped_min
+#>    <chr>   <chr>               <dbl>           <dbl>            <dbl>
+#>  1 1110.1  41                   2.41            1.56          0.00253
+#>  2 1095.1  1                    3.02            1.45          0.213  
+#>  3 98.1    62                   3.04            1.81          0.0667 
+#>  4 138.1   26                   2.82            1.36          0.152  
+#>  5 1079.1  32                   2.63            1.50          0.0404 
+#>  6 1080.1  4                    3.37            1.74          0.105  
+#>  7 1086.1  43                   2.95            1.66          0.00253
+#>  8 170.1   63                   4.96            2.26          0.778  
+#>  9 1049.1  7                    2.77            1.76          0.0323 
+#> 10 1042.1  5                    2.55            1.60          0.0323 
 #> # ℹ 50 more rows
-#> # ℹ 89 more variables: slope_lumped_max <dbl>, slope_iFLS_mean <dbl>,
-#> #   slope_HAiFLS_mean <dbl>, slope_iFLO_mean <dbl>, slope_HAiFLO_mean <dbl>,
-#> #   slope_HAiFLO_sd <dbl>, slope_HAiFLS_sd <dbl>, slope_iFLO_sd <dbl>,
-#> #   slope_iFLS_sd <dbl>, LC_1_lumped_prop <dbl>, LC_1_iFLS_prop <dbl>,
-#> #   LC_1_HAiFLS_prop <dbl>, LC_1_iFLO_prop <dbl>, LC_1_HAiFLO_prop <dbl>,
-#> #   LC_2_lumped_prop <dbl>, LC_2_iFLS_prop <dbl>, LC_2_HAiFLS_prop <dbl>, …
+#> # ℹ 89 more variables: slope_lumped_max <dbl>, LC_1_lumped_prop <dbl>,
+#> #   LC_2_lumped_prop <dbl>, LC_3_lumped_prop <dbl>, LC_4_lumped_prop <dbl>,
+#> #   LC_5_lumped_prop <dbl>, LC_6_lumped_prop <dbl>, LC_7_lumped_prop <dbl>,
+#> #   GEO_NAME_CZfg_lumped_prop <dbl>, GEO_NAME_CZbg_lumped_prop <dbl>,
+#> #   GEO_NAME_CZam_lumped_prop <dbl>, GEO_NAME_Km_lumped_prop <dbl>,
+#> #   GEO_NAME_CZg_lumped_prop <dbl>, GEO_NAME_CZve_lumped_prop <dbl>, …
 ```
 
 [Back to top](#1-introduction)
@@ -1520,206 +1413,62 @@ final_attributes
 
 In order to make predictions across the landscape, we will need to
 calculate our attributes across the landscape as well. We leave
-`sample_points` and `link_id` as NULL to predict across all reaches. At
-this point, we may also consider switching our target_o parameter from
-the sampling point (as was done above) to the entire reach by setting
-`target_o_type`=“segment_whole”. This will calculate all target_o
-weighting schemes to be the entire reach. This may be more conservative
-for predicting beyond sampling points as it integrates landscape factors
-across the length of the whole reach.
+`sample_points` and `link_id` as NULL to predict across all reaches. For
+iFLO and HAiFLO, each reach is then weighted by the flow distance to its
+own outlet (the downstream end of the reach).
+
+Here the weighting layers are first saved with `prep_weights()`, so they
+can be reused by later `fasttrib_points()` calls (e.g., with other
+layers of interest). Outlet-targeted layers (iFLO, HAiFLO) are stored
+per group of non-overlapping catchments (`iFLO_unn_group<id>`).
 
 ``` r
-# This function is optional. It will save the hydroweight rasters in either a separate gpkp,
-# or the input pkg.
-
-# These can be large and take up a lot of room, so consider whether they are needed before storing.
-# Having the raster available does decrease the computation time of fasttrib_points().
+# This step is optional: it saves the inverse-distance weighting rasters in a separate
+# GeoPackage. They can be large, so consider whether they are needed before storing.
+# Without it (iDW_file = NULL), fasttrib_points() computes the weights it needs on the fly.
 
 dw_time <- system.time(
   Processed_HW <- prep_weights(
     input = hydro_out,
-    output_filename = file.path(tempfile(), "Processed_HW_out.gpkg"),
+    output_filename = file.path(tempdir(), "Processed_HW_out.gpkg"),
     weighting_scheme = c("iFLS", "iFLO", "HAiFLO", "HAiFLS"),
-    target_o_type = c("point"),
-    write_strategy = "batched"
+    verbose = T
   )
 )
 
-
-fasttrib_points_time_big <- system.time(
+fasttrib_points_time <- system.time(
   final_attributes_all <- fasttrib_points(
     input = hydro_out,
-    out_filename = "sample_points_wgtattr.csv",
+    out_filename = file.path(tempdir(), "all_reaches_wgtattr.csv"),
     loi_file = output_filename_loi,
     loi_cols = NULL,
-    iDW_file = file.path(tempfile(), "iDW_temp.gpkg"), # to use previously calculated weights file.path(tempfile(),"Processed_HW_out.gpkg")
-    store_iDW = T,
+    iDW_file = Processed_HW, # use previously calculated weights
     sample_points = NULL, # by specifying neither sample_points nor link_id
     link_id = NULL, #   we get all reaches
-    target_o_type = c("segment_point"),
     weighting_scheme = c("lumped", "iFLS", "iFLO", "HAiFLO", "HAiFLS"),
     loi_numeric_stats = c("mean", "sd", "min", "max"),
-    inv_function = function(x) {
-      (x * 0.001 + 1)^-1
-    },
     temp_dir = NULL,
-    verbose = F
+    verbose = T
   )
 )
 
-final_attributes_all
-#> # A tibble: 1,251 × 95
-#>    link_id site_id status   slope_lumped_mean slope_lumped_sd slope_lumped_min
-#>    <chr>   <chr>   <chr>                <dbl>           <dbl>            <dbl>
-#>  1 7       <NA>    Complete              3.97            1.88           0.178 
-#>  2 5       <NA>    Complete              4.81            2.39           0.385 
-#>  3 1196    <NA>    Complete              3.94            1.92           0.0656
-#>  4 1200    <NA>    Complete              4.11            2.39           0.119 
-#>  5 1203    <NA>    Complete              3.59            2.21           0.0577
-#>  6 1       <NA>    Complete              4.34            2.32           0.330 
-#>  7 1195    <NA>    Complete              3.60            2.18           0.117 
-#>  8 2       <NA>    Complete              3.55            1.70           0.317 
-#>  9 1197    <NA>    Complete              4.29            2.59           0.162 
-#> 10 32      <NA>    Complete              4.71            2.79           0.277 
-#> # ℹ 1,241 more rows
-#> # ℹ 89 more variables: slope_lumped_max <dbl>, slope_iFLS_mean <dbl>,
-#> #   slope_HAiFLS_mean <dbl>, slope_iFLO_mean <dbl>, slope_HAiFLO_mean <dbl>,
-#> #   slope_HAiFLO_sd <dbl>, slope_HAiFLS_sd <dbl>, slope_iFLO_sd <dbl>,
-#> #   slope_iFLS_sd <dbl>, LC_1_lumped_prop <dbl>, LC_1_iFLS_prop <dbl>,
-#> #   LC_1_HAiFLS_prop <dbl>, LC_1_iFLO_prop <dbl>, LC_1_HAiFLO_prop <dbl>,
-#> #   LC_2_lumped_prop <dbl>, LC_2_iFLS_prop <dbl>, LC_2_HAiFLS_prop <dbl>, …
+paste0("prep_weights() took ",
+       round(dw_time[3] / 60, 2),
+       " minutes with ",
+       future::nbrOfWorkers(),
+       " cores.")
+#> [1] "prep_weights() took 4.07 minutes with 4 cores."
 
-attrib_points_time_big <- system.time(
-  final_attributes_slow <- attrib_points(
-    input = hydro_out,
-    out_filename = file.path(tempdir(), "attrib_points1.csv"),
-    loi_file = output_filename_loi,
-    loi_cols = NULL,
-    sample_points = NULL,
-    link_id = NULL,
-    clip_region = NULL,
-    target_o_type = c("segment_point"),
-    weighting_scheme = c("lumped", "iFLO", "iFLS", "HAiFLO", "HAiFLS"),
-    loi_numeric_stats = c(
-      "distwtd_mean",
-      "distwtd_sd",
-      "mean",
-      "sd",
-      "min",
-      "max"
-    ),
-    inv_function = function(x) {
-      (x * 0.001 + 1)^-1
-    },
-    temp_dir = NULL,
-    return_products = F,
-    verbose = F
-  )
-)
-
-final_attributes_slow
-#> # A tibble: 1,251 × 96
-#>    link_id site_id status   products slope_lumped_mean slope_lumped_sd
-#>    <chr>   <chr>   <chr>    <list>               <dbl>           <dbl>
-#>  1 7       <NA>    Complete <NULL>                3.97            1.88
-#>  2 5       <NA>    Complete <NULL>                4.81            2.39
-#>  3 1196    <NA>    Complete <NULL>                3.94            1.92
-#>  4 1200    <NA>    Complete <NULL>                4.11            2.39
-#>  5 1203    <NA>    Complete <NULL>                3.59            2.21
-#>  6 1       <NA>    Complete <NULL>                4.34            2.32
-#>  7 1195    <NA>    Complete <NULL>                3.60            2.18
-#>  8 2       <NA>    Complete <NULL>                3.55            1.70
-#>  9 1197    <NA>    Complete <NULL>                4.29            2.59
-#> 10 32      <NA>    Complete <NULL>                4.71            2.79
-#> # ℹ 1,241 more rows
-#> # ℹ 90 more variables: slope_lumped_min <dbl>, slope_lumped_max <dbl>,
-#> #   slope_iFLO_mean <dbl>, slope_iFLO_sd <dbl>, slope_iFLS_mean <dbl>,
-#> #   slope_iFLS_sd <dbl>, slope_HAiFLO_mean <dbl>, slope_HAiFLO_sd <dbl>,
-#> #   slope_HAiFLS_mean <dbl>, slope_HAiFLS_sd <dbl>, LC_1_lumped_prop <dbl>,
-#> #   LC_2_lumped_prop <dbl>, LC_3_lumped_prop <dbl>, LC_4_lumped_prop <dbl>,
-#> #   LC_5_lumped_prop <dbl>, LC_6_lumped_prop <dbl>, LC_7_lumped_prop <dbl>, …
-
-pmap(
-  list(
-    list(
-      "attrib_points()",
-      "fasttrib_points()",
-      "attrib_points()",
-      "fasttrib_points()"
-    ),
-    list(
-      attrib_points_time_small,
-      fasttrib_points_time_small,
-      attrib_points_time_big,
-      fasttrib_points_time_big
-    ),
-    list(
-      final_attributes_sub_slow %>%
-        select(
-          -any_of("products"),
-          -any_of("link_id"),
-          -any_of("site_id"),
-          -any_of("status")
-        ),
-      final_attributes_sub %>%
-        select(
-          -any_of("products"),
-          -any_of("link_id"),
-          -any_of("site_id"),
-          -any_of("status")
-        ),
-      final_attributes_slow %>%
-        select(
-          -any_of("products"),
-          -any_of("link_id"),
-          -any_of("site_id"),
-          -any_of("status")
-        ),
-      final_attributes_all %>%
-        select(
-          -any_of("products"),
-          -any_of("link_id"),
-          -any_of("site_id"),
-          -any_of("status")
-        )
-    )
-  ),
-  function(.z, .x, .y) {
-    paste0(
-      .z,
-      " took ",
-      round(.x[[3]] / 60, 2),
-      " min to calculate for ",
-      nrow(.y),
-      " reaches with ",
-      ncol(.y),
-      " attributes using ",
-      nbrOfWorkers(),
-      " cores."
-    )
-  }
-)
-#> [[1]]
-#> [1] "attrib_points() took 0.39 min to calculate for 3 reaches with 94 attributes using 4 cores."
-#> 
-#> [[2]]
-#> [1] "fasttrib_points() took 0.35 min to calculate for 3 reaches with 94 attributes using 4 cores."
-#> 
-#> [[3]]
-#> [1] "attrib_points() took 37.02 min to calculate for 1251 reaches with 92 attributes using 4 cores."
-#> 
-#> [[4]]
-#> [1] "fasttrib_points() took 9.98 min to calculate for 1251 reaches with 92 attributes using 4 cores."
-
-paste0(
-  round(dw_time[[3]] / 60, 2),
-  " min to calculate distance weights for ",
-  nrow(final_attributes_all),
-  " reaches using ",
-  nbrOfWorkers(),
-  " cores."
-)
-#> [1] "4.9 min to calculate distance weights for 1251 reaches using 4 cores."
+paste0("fasttrib_points() took ",
+       round(fasttrib_points_time[3] / 60, 2),
+       " minutes to calculate ",
+       ncol(final_attributes_all) - 1,
+       " attributes across ",
+       nrow(final_attributes_all),
+       " reaches with ",
+       future::nbrOfWorkers(),
+       " cores.")
+#> [1] "fasttrib_points() took 0.31 minutes to calculate 93 attributes across 1247 reaches with 4 cores."
 ```
 
 [Back to top](#1-introduction)
@@ -1755,12 +1504,12 @@ head(response_table)
 #> # A tibble: 6 × 3
 #>   site_id value link_id
 #>   <chr>   <dbl> <chr>  
-#> 1 1           1 1099.1 
-#> 2 4           1 1065.1 
+#> 1 1           1 1095.1 
+#> 2 4           1 1080.1 
 #> 3 5           1 1042.1 
-#> 4 7           1 1047.1 
-#> 5 8           1 1069.1 
-#> 6 11          2 996.1
+#> 4 7           1 1049.1 
+#> 5 8           1 1066.1 
+#> 6 11          2 1063.1
 
 # Columns for spatial cross-validation
 # Here we will use a matrix of directed path lengths to perform the
@@ -1797,22 +1546,22 @@ clust_data <- hydro_out$pwise_dist %>%
   rename_with(.cols = c(everything(), -link_id), .fn = ~ paste0("CLUST_", .))
 
 head(clust_data)
-#> # A tibble: 6 × 238
-#>   link_id CLUST_101 CLUST_1128 CLUST_1087 CLUST_1063 CLUST_1077.1 CLUST_1077
-#>   <chr>       <dbl>      <dbl>      <dbl>      <dbl>        <dbl>      <dbl>
-#> 1 101.1        7.71       7.76       7.98       8.02         8.16       8.28
-#> 2 1022.1       0          0          0          0            0          0   
-#> 3 1032.1       0          0          0          0            0          0   
-#> 4 1033.1       0          0          0          0            0          0   
-#> 5 1034.1       0          0          0          0            0          0   
-#> 6 1042.1       0          0          0          0            0          0   
-#> # ℹ 231 more variables: CLUST_1041 <dbl>, CLUST_1094 <dbl>, CLUST_1059 <dbl>,
-#> #   CLUST_1119 <dbl>, CLUST_1034.1 <dbl>, CLUST_1034 <dbl>, CLUST_989 <dbl>,
-#> #   CLUST_1073 <dbl>, CLUST_1009 <dbl>, CLUST_969 <dbl>, CLUST_1036 <dbl>,
-#> #   CLUST_977 <dbl>, CLUST_999.1 <dbl>, CLUST_999 <dbl>, CLUST_1014 <dbl>,
-#> #   CLUST_963 <dbl>, CLUST_944 <dbl>, CLUST_1025 <dbl>, CLUST_988 <dbl>,
-#> #   CLUST_941 <dbl>, CLUST_968 <dbl>, CLUST_945.1 <dbl>, CLUST_945 <dbl>,
-#> #   CLUST_974 <dbl>, CLUST_1140 <dbl>, CLUST_949 <dbl>, CLUST_992 <dbl>, …
+#> # A tibble: 6 × 234
+#>   link_id CLUST_1007 CLUST_1117 CLUST_1030.1 CLUST_1030 CLUST_985 CLUST_1070
+#>   <chr>        <dbl>      <dbl>        <dbl>      <dbl>     <dbl>      <dbl>
+#> 1 1007.1        6.98       7.17         7.61       7.91      8.06       8.19
+#> 2 1015.1        0          0            0          0         0          0   
+#> 3 1018.1        7.97       8.05         8.25       8.42      8.51       8.60
+#> 4 1023.1        8.70       8.74         8.84       8.94      9.00       9.05
+#> 5 1027.1        0          0            0          0         0          0   
+#> 6 1028.1        0          0            0          0         0          7.77
+#> # ℹ 227 more variables: CLUST_1006 <dbl>, CLUST_961 <dbl>, CLUST_1032 <dbl>,
+#> #   CLUST_972 <dbl>, CLUST_994.1 <dbl>, CLUST_994 <dbl>, CLUST_1011 <dbl>,
+#> #   CLUST_960 <dbl>, CLUST_937 <dbl>, CLUST_1022 <dbl>, CLUST_984 <dbl>,
+#> #   CLUST_964 <dbl>, CLUST_930 <dbl>, CLUST_962.1 <dbl>, CLUST_962 <dbl>,
+#> #   CLUST_936 <dbl>, CLUST_969 <dbl>, CLUST_1135 <dbl>, CLUST_949 <dbl>,
+#> #   CLUST_968 <dbl>, CLUST_992 <dbl>, CLUST_974 <dbl>, CLUST_905 <dbl>,
+#> #   CLUST_1055 <dbl>, CLUST_952 <dbl>, CLUST_959 <dbl>, CLUST_990 <dbl>, …
 
 # Combine the data into a single dataset.
 comb_data <- response_table %>%
@@ -1846,22 +1595,22 @@ comb_data <- response_table %>%
   mutate(across(starts_with("Prop_catch_"), ~ ifelse(is.na(.), 0, .)))
 
 head(comb_data)
-#> # A tibble: 6 × 393
-#>   site_id value link_id status   slope_lumped_mean slope_lumped_sd
-#>   <chr>   <dbl> <chr>   <chr>                <dbl>           <dbl>
-#> 1 1           1 1099.1  Complete              3.06            1.45
-#> 2 4           1 1065.1  Complete              3.40            1.74
-#> 3 5           1 1042.1  Complete              2.56            1.61
-#> 4 7           1 1047.1  Complete              2.77            1.76
-#> 5 8           1 1069.1  Complete              3.25            1.90
-#> 6 11          2 996.1   Complete              3.32            2.24
-#> # ℹ 387 more variables: slope_lumped_min <dbl>, slope_lumped_max <dbl>,
-#> #   slope_iFLS_mean <dbl>, slope_HAiFLS_mean <dbl>, slope_iFLO_mean <dbl>,
-#> #   slope_HAiFLO_mean <dbl>, slope_HAiFLO_sd <dbl>, slope_HAiFLS_sd <dbl>,
-#> #   slope_iFLO_sd <dbl>, slope_iFLS_sd <dbl>, LC_1_lumped_prop <dbl>,
-#> #   LC_1_iFLS_prop <dbl>, LC_1_HAiFLS_prop <dbl>, LC_1_iFLO_prop <dbl>,
-#> #   LC_1_HAiFLO_prop <dbl>, LC_2_lumped_prop <dbl>, LC_2_iFLS_prop <dbl>,
-#> #   LC_2_HAiFLS_prop <dbl>, LC_2_iFLO_prop <dbl>, LC_2_HAiFLO_prop <dbl>, …
+#> # A tibble: 6 × 388
+#>   site_id value link_id slope_lumped_mean slope_lumped_sd slope_lumped_min
+#>   <chr>   <dbl> <chr>               <dbl>           <dbl>            <dbl>
+#> 1 1           1 1095.1               3.02            1.45           0.213 
+#> 2 4           1 1080.1               3.37            1.74           0.105 
+#> 3 5           1 1042.1               2.55            1.60           0.0323
+#> 4 7           1 1049.1               2.77            1.76           0.0323
+#> 5 8           1 1066.1               3.24            1.89           0.0323
+#> 6 11          2 1063.1               3.41            2.22           0.0323
+#> # ℹ 382 more variables: slope_lumped_max <dbl>, LC_1_lumped_prop <dbl>,
+#> #   LC_2_lumped_prop <dbl>, LC_3_lumped_prop <dbl>, LC_4_lumped_prop <dbl>,
+#> #   LC_5_lumped_prop <dbl>, LC_6_lumped_prop <dbl>, LC_7_lumped_prop <dbl>,
+#> #   GEO_NAME_CZfg_lumped_prop <dbl>, GEO_NAME_CZbg_lumped_prop <dbl>,
+#> #   GEO_NAME_CZam_lumped_prop <dbl>, GEO_NAME_Km_lumped_prop <dbl>,
+#> #   GEO_NAME_CZg_lumped_prop <dbl>, GEO_NAME_CZve_lumped_prop <dbl>,
+#> #   GEO_NAME_CZig_lumped_prop <dbl>, GEO_NAME_CZlg_lumped_prop <dbl>, …
 ```
 
 Then, we’ll follow the tidymodels workflow from here:
@@ -1942,7 +1691,7 @@ spatial_cv <- map2(
         size = 0.3,
         col = "black",
         col_alpha = 1,
-        border.lwd = 1
+        lwd = 1
       ) +
       tm_title(paste0("Spatial CV", y)) +
       tm_layout()
@@ -1968,7 +1717,7 @@ standard_cv <- map2(
         size = 0.3,
         col = "black",
         col_alpha = 1,
-        border.lwd = 1
+        lwd = 1
       ) +
       tm_title(paste0("Standard CV", y)) +
       tm_layout()
@@ -1978,7 +1727,7 @@ standard_cv <- map2(
 tmap_arrange(c(spatial_cv, standard_cv), ncol = 5)
 ```
 
-<img src="man/figures/README-unnamed-chunk-26-1.png" alt="" width="100%" />
+<img src="man/figures/README-unnamed-chunk-25-1.png" alt="" width="100%" />
 
 We see the spatial cross-validation hold-out sites cluster nicely
 together, whereas the standard cross-validation are randomly distributed
@@ -2034,16 +1783,16 @@ map_dfr(
 #> # A tibble: 10 × 10
 #>    `Cross-validation strategy`  mtry trees min_n .metric .estimator  mean     n
 #>    <chr>                       <int> <int> <int> <chr>   <chr>      <dbl> <int>
-#>  1 standard                       18   145     5 mae     standard    2.23     5
-#>  2 standard                       66   231     5 mae     standard    2.25     5
-#>  3 standard                       91   271     8 mae     standard    2.25     5
-#>  4 standard                       59   574     3 mae     standard    2.25     5
-#>  5 standard                       83   339     3 mae     standard    2.25     5
-#>  6 spatial                       107   136    22 mae     standard    2.51     5
-#>  7 spatial                       112   656    11 mae     standard    2.52     5
-#>  8 spatial                       104   724     5 mae     standard    2.53     5
-#>  9 spatial                       106   932    16 mae     standard    2.53     5
-#> 10 spatial                       113   760    17 mae     standard    2.53     5
+#>  1 standard                       59   574     3 mae     standard    2.17     5
+#>  2 standard                      111   552     5 mae     standard    2.17     5
+#>  3 standard                       56   746     3 mae     standard    2.18     5
+#>  4 standard                       53   122     7 mae     standard    2.19     5
+#>  5 standard                       77   615     7 mae     standard    2.20     5
+#>  6 spatial                        40   118    15 mae     standard    2.43     5
+#>  7 spatial                        85   547    13 mae     standard    2.44     5
+#>  8 spatial                       124   104     2 mae     standard    2.44     5
+#>  9 spatial                        70   163    11 mae     standard    2.44     5
+#> 10 spatial                        70   959     5 mae     standard    2.45     5
 #> # ℹ 2 more variables: std_err <dbl>, .config <chr>
 
 map_dfr(
@@ -2056,16 +1805,16 @@ map_dfr(
 #> # A tibble: 10 × 10
 #>    `Cross-validation strategy`  mtry trees min_n .metric .estimator  mean     n
 #>    <chr>                       <int> <int> <int> <chr>   <chr>      <dbl> <int>
-#>  1 standard                      113   760    17 rsq     standard   0.327     5
-#>  2 standard                      119   484    12 rsq     standard   0.326     5
-#>  3 standard                       91   271     8 rsq     standard   0.326     5
-#>  4 standard                      120   588    17 rsq     standard   0.324     5
-#>  5 standard                       99   204    15 rsq     standard   0.322     5
-#>  6 spatial                         1   208     7 rsq     standard   0.160     5
-#>  7 spatial                       120   588    17 rsq     standard   0.142     5
-#>  8 spatial                        90   167     3 rsq     standard   0.138     5
-#>  9 spatial                       119   484    12 rsq     standard   0.134     5
-#> 10 spatial                       121   692    23 rsq     standard   0.133     5
+#>  1 standard                      111   552     5 rsq     standard   0.350     5
+#>  2 standard                       99   204    15 rsq     standard   0.348     5
+#>  3 standard                      118   380     6 rsq     standard   0.348     5
+#>  4 standard                      119   484    12 rsq     standard   0.340     5
+#>  5 standard                      105   828    10 rsq     standard   0.339     5
+#>  6 spatial                        53   122     7 rsq     standard   0.228     5
+#>  7 spatial                        31   149    36 rsq     standard   0.226     5
+#>  8 spatial                         1   100     2 rsq     standard   0.218     5
+#>  9 spatial                         2   416    18 rsq     standard   0.214     5
+#> 10 spatial                        41   326    27 rsq     standard   0.213     5
 #> # ℹ 2 more variables: std_err <dbl>, .config <chr>
 ```
 
@@ -2087,13 +1836,13 @@ best_tunes
 #> # A tibble: 1 × 4
 #>    mtry trees min_n .config          
 #>   <int> <int> <int> <chr>            
-#> 1    18   145     5 pre0_mod035_post0
+#> 1    59   574     3 pre0_mod118_post0
 #> 
 #> $spatial
 #> # A tibble: 1 × 4
 #>    mtry trees min_n .config          
 #>   <int> <int> <int> <chr>            
-#> 1   107   136    22 pre0_mod183_post0
+#> 1    40   118    15 pre0_mod079_post0
 
 # Final ranger results
 final_model <- finalize_workflow(wf, best_tunes$standard) %>%
@@ -2118,7 +1867,7 @@ tibble(
   theme_bw()
 ```
 
-<img src="man/figures/README-unnamed-chunk-28-1.png" alt="" width="100%" />
+<img src="man/figures/README-unnamed-chunk-27-1.png" alt="" width="100%" />
 
 Finally, we will use the model to predict across the whole landscape.
 First we’ll assemble a table to predict from:
@@ -2153,26 +1902,26 @@ prediction_data <- final_attributes_all %>%
   tidyr::drop_na(c(everything(), -site_id))
 
 prediction_data
-#> # A tibble: 1,251 × 155
-#>    link_id site_id status   slope_lumped_mean slope_lumped_sd slope_lumped_min
-#>    <chr>   <chr>   <chr>                <dbl>           <dbl>            <dbl>
-#>  1 7       <NA>    Complete              3.97            1.88           0.178 
-#>  2 5       <NA>    Complete              4.81            2.39           0.385 
-#>  3 1196    <NA>    Complete              3.94            1.92           0.0656
-#>  4 1200    <NA>    Complete              4.11            2.39           0.119 
-#>  5 1203    <NA>    Complete              3.59            2.21           0.0577
-#>  6 1       <NA>    Complete              4.34            2.32           0.330 
-#>  7 1195    <NA>    Complete              3.60            2.18           0.117 
-#>  8 2       <NA>    Complete              3.55            1.70           0.317 
-#>  9 1197    <NA>    Complete              4.29            2.59           0.162 
-#> 10 32      <NA>    Complete              4.71            2.79           0.277 
-#> # ℹ 1,241 more rows
-#> # ℹ 149 more variables: slope_lumped_max <dbl>, slope_iFLS_mean <dbl>,
-#> #   slope_HAiFLS_mean <dbl>, slope_iFLO_mean <dbl>, slope_HAiFLO_mean <dbl>,
-#> #   slope_HAiFLO_sd <dbl>, slope_HAiFLS_sd <dbl>, slope_iFLO_sd <dbl>,
-#> #   slope_iFLS_sd <dbl>, LC_1_lumped_prop <dbl>, LC_1_iFLS_prop <dbl>,
-#> #   LC_1_HAiFLS_prop <dbl>, LC_1_iFLO_prop <dbl>, LC_1_HAiFLO_prop <dbl>,
-#> #   LC_2_lumped_prop <dbl>, LC_2_iFLS_prop <dbl>, LC_2_HAiFLS_prop <dbl>, …
+#> # A tibble: 1,247 × 154
+#>    link_id site_id slope_lumped_mean slope_lumped_sd slope_lumped_min
+#>    <chr>   <chr>               <dbl>           <dbl>            <dbl>
+#>  1 5       <NA>                 3.97            1.88           0.178 
+#>  2 4       <NA>                 4.81            2.39           0.385 
+#>  3 1191    <NA>                 3.94            1.92           0.0656
+#>  4 1193    <NA>                 4.06            2.29           0.119 
+#>  5 1194    <NA>                 3.64            2.24           0.0577
+#>  6 1196    <NA>                 3.62            2.26           0.117 
+#>  7 1       <NA>                 3.51            1.71           0.317 
+#>  8 1189    <NA>                 4.33            2.58           0.162 
+#>  9 30      <NA>                 4.86            2.82           0.277 
+#> 10 8       <NA>                 4.56            1.76           0.173 
+#> # ℹ 1,237 more rows
+#> # ℹ 149 more variables: slope_lumped_max <dbl>, LC_1_lumped_prop <dbl>,
+#> #   LC_2_lumped_prop <dbl>, LC_3_lumped_prop <dbl>, LC_4_lumped_prop <dbl>,
+#> #   LC_5_lumped_prop <dbl>, LC_6_lumped_prop <dbl>, LC_7_lumped_prop <dbl>,
+#> #   GEO_NAME_CZfg_lumped_prop <dbl>, GEO_NAME_CZbg_lumped_prop <dbl>,
+#> #   GEO_NAME_CZam_lumped_prop <dbl>, GEO_NAME_Km_lumped_prop <dbl>,
+#> #   GEO_NAME_CZg_lumped_prop <dbl>, GEO_NAME_CZve_lumped_prop <dbl>, …
 ```
 
 And finally, we can predict across the landscape. We’ll use the range of
@@ -2202,20 +1951,20 @@ prediction_tbl <- tibble(
   )
 
 prediction_tbl
-#> # A tibble: 1,251 × 6
+#> # A tibble: 1,247 × 6
 #>    link_id   p25   p50   p75 Uncertainty Predicted
 #>    <chr>   <dbl> <dbl> <dbl>       <dbl>     <dbl>
-#>  1 7           2     3     5           3         3
-#>  2 5           3     4     5           2         4
-#>  3 1196        1     3     4           3         3
-#>  4 1200        1     3     4           3         3
-#>  5 1203        2     4     7           5         4
-#>  6 1           3     6     8           5         6
-#>  7 1195        2     4     8           6         4
-#>  8 2           1     4     8           7         4
-#>  9 1197        4     7     8           4         7
-#> 10 32          3     4     8           5         4
-#> # ℹ 1,241 more rows
+#>  1 5           1   4    7           6          4  
+#>  2 4           3   4    6.75        3.75       4  
+#>  3 1191        1   2    4           3          2  
+#>  4 1193        1   2.5  4           3          2.5
+#>  5 1194        2   3    6           4          3  
+#>  6 1196        2   3    8           6          3  
+#>  7 1           1   3    8           7          3  
+#>  8 1189        4   7    9           5          7  
+#>  9 30          3   4    8           5          4  
+#> 10 8           2   4    7           5          4  
+#> # ℹ 1,237 more rows
 
 # Since we only have predictions for entire stream segments
 # This will merge and breaks in stream lines
@@ -2257,7 +2006,7 @@ tm_shape(Streams) +
   tm_layout(legend.outside = TRUE)
 ```
 
-<img src="man/figures/README-unnamed-chunk-30-1.png" alt="" width="100%" />
+<img src="man/figures/README-unnamed-chunk-29-1.png" alt="" width="100%" />
 
 We can also summarize the percent of stream lengths that fall within
 predicted value classes:
@@ -2291,7 +2040,7 @@ Streams %>%
   theme_bw()
 ```
 
-<img src="man/figures/README-unnamed-chunk-31-1.png" alt="" width="100%" />
+<img src="man/figures/README-unnamed-chunk-30-1.png" alt="" width="100%" />
 
 Next we will explore the final model in more detail. The
 [DALEX](https://github.com/ModelOriented/DALEX) package is a great tool
@@ -2335,9 +2084,9 @@ explainer_full <- explain(
 #>   -> predict function  :  yhat.ranger  will be used (  default  )
 #>   -> predicted values  :  No value for predict function target column. (  default  )
 #>   -> model_info        :  package ranger , ver. 0.18.0 , task regression (  default  ) 
-#>   -> predicted values  :  numerical, min =  1.285862 , mean =  4.560791 , max =  8.224023  
+#>   -> predicted values  :  numerical, min =  1.295006 , mean =  4.55618 , max =  8.541812  
 #>   -> residual function :  difference between y and yhat (  default  )
-#>   -> residuals         :  numerical, min =  -2.901839 , mean =  0.005875479 , max =  2.586552  
+#>   -> residuals         :  numerical, min =  -2.208769 , mean =  0.01048684 , max =  2.214866  
 #>   A new explainer has been created!
 
 explainer_sub1 <- explain(
@@ -2355,9 +2104,9 @@ explainer_sub1 <- explain(
 #>   -> predict function  :  yhat.ranger  will be used (  default  )
 #>   -> predicted values  :  No value for predict function target column. (  default  )
 #>   -> model_info        :  package ranger , ver. 0.18.0 , task regression (  default  ) 
-#>   -> predicted values  :  numerical, min =  1.285862 , mean =  2.90092 , max =  6.272874  
+#>   -> predicted values  :  numerical, min =  1.295006 , mean =  2.954155 , max =  6.173635  
 #>   -> residual function :  difference between y and yhat (  default  )
-#>   -> residuals         :  numerical, min =  -1.276092 , mean =  -0.01203065 , max =  2.194828  
+#>   -> residuals         :  numerical, min =  -1.08043 , mean =  -0.06526649 , max =  2.068815  
 #>   A new explainer has been created!
 
 explainer_sub2 <- explain(
@@ -2368,16 +2117,16 @@ explainer_sub2 <- explain(
 )
 #> Preparation of a new explainer is initiated
 #>   -> model label       :  Subset 2 
-#>   -> data              :  22  rows  123  cols 
+#>   -> data              :  21  rows  123  cols 
 #>   -> data              :  tibble converted into a data.frame 
 #>   -> target variable   :  Argument 'y' was a data frame. Converted to a vector. (  WARNING  )
-#>   -> target variable   :  22  values 
+#>   -> target variable   :  21  values 
 #>   -> predict function  :  yhat.ranger  will be used (  default  )
 #>   -> predicted values  :  No value for predict function target column. (  default  )
 #>   -> model_info        :  package ranger , ver. 0.18.0 , task regression (  default  ) 
-#>   -> predicted values  :  numerical, min =  1.819195 , mean =  5.633678 , max =  8.224023  
+#>   -> predicted values  :  numerical, min =  1.804297 , mean =  5.519233 , max =  8.081591  
 #>   -> residual function :  difference between y and yhat (  default  )
-#>   -> residuals         :  numerical, min =  -2.901839 , mean =  0.2754127 , max =  2.167701  
+#>   -> residuals         :  numerical, min =  -2.208769 , mean =  0.1950528 , max =  2.126597  
 #>   A new explainer has been created!
 
 explainer_list <- list(
@@ -2396,7 +2145,7 @@ plot(
 )
 ```
 
-<img src="man/figures/README-unnamed-chunk-32-1.png" alt="" width="100%" />
+<img src="man/figures/README-unnamed-chunk-31-1.png" alt="" width="100%" />
 
 The above plots show the relative importance of individual predictor
 variables expressed as a percent loss in model accuracy (measured as
@@ -2453,7 +2202,7 @@ imp_weighting_gp <- map(
   )
 )
 
-# install.packages("cowplot)
+# install.packages("cowplot")
 
 cowplot::plot_grid(
   plot(imp_pred_gp, bar_width = 7, title = NULL, subtitle = ""),
@@ -2462,13 +2211,262 @@ cowplot::plot_grid(
 )
 ```
 
-<img src="man/figures/README-unnamed-chunk-33-1.png" alt="" width="100%" />
+<img src="man/figures/README-unnamed-chunk-32-1.png" alt="" width="100%" />
 
 These plots show the relative importance of different predictors and
 weighting schemes for the three subsets of data.
 
 There are many more ways to explore model results with the DALEX
 package, but we’ll leave that for you to explore.
+
+[Back to top](#1-introduction)
+
+### 7.2 Spatial stream network model with SSN2
+
+Spatial stream network (SSN) models (Ver Hoef and Peterson 2010) account
+for the autocorrelation of sites along the stream network directly,
+through covariances that follow flow (tail-up) and in-stream distance
+(tail-down). `ihydro_to_ssn()` converts an ***ihydro*** stream network
+into an `SSN` object with the ***SSNbler*** workflow (Peterson ***et
+al.*** 2024), ready for the ***SSN2*** package (Dumelle ***et al.***
+2024).
+
+Observed and prediction sites are given as tables with a `link_id`
+column (e.g. the output of `fasttrib_points()`). They are placed at the
+downstream end of their stream link. Tail-up weights are based on
+upstream catchment area (`afvArea`).
+
+``` r
+# install.packages("SSN2")
+library(SSN2)
+
+# Observed sites: the response joined to the attributes of the sampling points
+obs <- response_table %>%
+  left_join(
+    final_attributes %>% mutate(site_id = as.character(site_id)),
+    by = c("site_id", "link_id")
+  )
+
+# Prediction sites: every other reach, with the attributes from section 6.3
+pred <- final_attributes_all %>%
+  filter(is.na(site_id))
+
+ssn_obj <- ihydro_to_ssn(
+  ihydro_obj = hydro_out,
+  obs = obs,
+  pred = pred,
+  lsn_path = file.path(ex_loc, "lsn"), # SSNbler working files
+  ssn_path = file.path(ex_loc, "ihydro.ssn"),
+  verbose = FALSE
+)
+
+ssn_obj
+#> Object of class SSN
+#> 
+#> Object includes observations on 105 variables across 60 sites within the bounding box
+#>   xmin   ymin   xmax   ymax 
+#> 630030 215000 645000 228470 
+#> 
+#> Object also includes 1 set of prediction points with 1187 locations
+#> 
+#> Variable names are (found using ssn_names(object)):
+#> $obs
+#>   [1] "rid"                         "pid"                        
+#>   [3] "link_id"                     "site_id"                    
+#>   [5] "value"                       "slope_lumped_mean"          
+#>   [7] "slope_lumped_sd"             "slope_lumped_min"           
+#>   [9] "slope_lumped_max"            "LC_1_lumped_prop"           
+#>  [11] "LC_2_lumped_prop"            "LC_3_lumped_prop"           
+#>  [13] "LC_4_lumped_prop"            "LC_5_lumped_prop"           
+#>  [15] "LC_6_lumped_prop"            "LC_7_lumped_prop"           
+#>  [17] "GEO_NAME_CZfg_lumped_prop"   "GEO_NAME_CZbg_lumped_prop"  
+#>  [19] "GEO_NAME_CZam_lumped_prop"   "GEO_NAME_Km_lumped_prop"    
+#>  [21] "GEO_NAME_CZg_lumped_prop"    "GEO_NAME_CZve_lumped_prop"  
+#>  [23] "GEO_NAME_CZig_lumped_prop"   "GEO_NAME_CZlg_lumped_prop"  
+#>  [25] "pontsrc_pontsrc_lumped_prop" "slope_iFLS_mean"            
+#>  [27] "slope_iFLS_sd"               "LC_1_iFLS_prop"             
+#>  [29] "LC_2_iFLS_prop"              "LC_3_iFLS_prop"             
+#>  [31] "LC_4_iFLS_prop"              "LC_5_iFLS_prop"             
+#>  [33] "LC_6_iFLS_prop"              "LC_7_iFLS_prop"             
+#>  [35] "GEO_NAME_CZfg_iFLS_prop"     "GEO_NAME_CZbg_iFLS_prop"    
+#>  [37] "GEO_NAME_CZam_iFLS_prop"     "GEO_NAME_Km_iFLS_prop"      
+#>  [39] "GEO_NAME_CZg_iFLS_prop"      "GEO_NAME_CZve_iFLS_prop"    
+#>  [41] "GEO_NAME_CZig_iFLS_prop"     "GEO_NAME_CZlg_iFLS_prop"    
+#>  [43] "pontsrc_pontsrc_iFLS_prop"   "slope_iFLO_mean"            
+#>  [45] "slope_iFLO_sd"               "LC_1_iFLO_prop"             
+#>  [47] "LC_2_iFLO_prop"              "LC_3_iFLO_prop"             
+#>  [49] "LC_4_iFLO_prop"              "LC_5_iFLO_prop"             
+#>  [51] "LC_6_iFLO_prop"              "LC_7_iFLO_prop"             
+#>  [53] "GEO_NAME_CZfg_iFLO_prop"     "GEO_NAME_CZbg_iFLO_prop"    
+#>  [55] "GEO_NAME_CZam_iFLO_prop"     "GEO_NAME_Km_iFLO_prop"      
+#>  [57] "GEO_NAME_CZg_iFLO_prop"      "GEO_NAME_CZve_iFLO_prop"    
+#>  [59] "GEO_NAME_CZig_iFLO_prop"     "GEO_NAME_CZlg_iFLO_prop"    
+#>  [61] "pontsrc_pontsrc_iFLO_prop"   "slope_HAiFLO_mean"          
+#>  [63] "slope_HAiFLO_sd"             "LC_1_HAiFLO_prop"           
+#>  [65] "LC_2_HAiFLO_prop"            "LC_3_HAiFLO_prop"           
+#>  [67] "LC_4_HAiFLO_prop"            "LC_5_HAiFLO_prop"           
+#>  [69] "LC_6_HAiFLO_prop"            "LC_7_HAiFLO_prop"           
+#>  [71] "GEO_NAME_CZfg_HAiFLO_prop"   "GEO_NAME_CZbg_HAiFLO_prop"  
+#>  [73] "GEO_NAME_CZam_HAiFLO_prop"   "GEO_NAME_Km_HAiFLO_prop"    
+#>  [75] "GEO_NAME_CZg_HAiFLO_prop"    "GEO_NAME_CZve_HAiFLO_prop"  
+#>  [77] "GEO_NAME_CZig_HAiFLO_prop"   "GEO_NAME_CZlg_HAiFLO_prop"  
+#>  [79] "pontsrc_pontsrc_HAiFLO_prop" "slope_HAiFLS_mean"          
+#>  [81] "slope_HAiFLS_sd"             "LC_1_HAiFLS_prop"           
+#>  [83] "LC_2_HAiFLS_prop"            "LC_3_HAiFLS_prop"           
+#>  [85] "LC_4_HAiFLS_prop"            "LC_5_HAiFLS_prop"           
+#>  [87] "LC_6_HAiFLS_prop"            "LC_7_HAiFLS_prop"           
+#>  [89] "GEO_NAME_CZfg_HAiFLS_prop"   "GEO_NAME_CZbg_HAiFLS_prop"  
+#>  [91] "GEO_NAME_CZam_HAiFLS_prop"   "GEO_NAME_Km_HAiFLS_prop"    
+#>  [93] "GEO_NAME_CZg_HAiFLS_prop"    "GEO_NAME_CZve_HAiFLS_prop"  
+#>  [95] "GEO_NAME_CZig_HAiFLS_prop"   "GEO_NAME_CZlg_HAiFLS_prop"  
+#>  [97] "pontsrc_pontsrc_HAiFLS_prop" "ratio"                      
+#>  [99] "snapdist"                    "upDist"                     
+#> [101] "afvArea"                     "locID"                      
+#> [103] "netID"                       "geom"                       
+#> [105] "netgeom"                    
+#> 
+#> $pred
+#>   [1] "rid"                         "pid"                        
+#>   [3] "link_id"                     "site_id"                    
+#>   [5] "slope_lumped_mean"           "slope_lumped_sd"            
+#>   [7] "slope_lumped_min"            "slope_lumped_max"           
+#>   [9] "LC_1_lumped_prop"            "LC_2_lumped_prop"           
+#>  [11] "LC_3_lumped_prop"            "LC_4_lumped_prop"           
+#>  [13] "LC_5_lumped_prop"            "LC_6_lumped_prop"           
+#>  [15] "LC_7_lumped_prop"            "GEO_NAME_CZfg_lumped_prop"  
+#>  [17] "GEO_NAME_CZbg_lumped_prop"   "GEO_NAME_CZam_lumped_prop"  
+#>  [19] "GEO_NAME_Km_lumped_prop"     "GEO_NAME_CZg_lumped_prop"   
+#>  [21] "GEO_NAME_CZve_lumped_prop"   "GEO_NAME_CZig_lumped_prop"  
+#>  [23] "GEO_NAME_CZlg_lumped_prop"   "pontsrc_pontsrc_lumped_prop"
+#>  [25] "slope_iFLS_mean"             "slope_iFLS_sd"              
+#>  [27] "LC_1_iFLS_prop"              "LC_2_iFLS_prop"             
+#>  [29] "LC_3_iFLS_prop"              "LC_4_iFLS_prop"             
+#>  [31] "LC_5_iFLS_prop"              "LC_6_iFLS_prop"             
+#>  [33] "LC_7_iFLS_prop"              "GEO_NAME_CZfg_iFLS_prop"    
+#>  [35] "GEO_NAME_CZbg_iFLS_prop"     "GEO_NAME_CZam_iFLS_prop"    
+#>  [37] "GEO_NAME_Km_iFLS_prop"       "GEO_NAME_CZg_iFLS_prop"     
+#>  [39] "GEO_NAME_CZve_iFLS_prop"     "GEO_NAME_CZig_iFLS_prop"    
+#>  [41] "GEO_NAME_CZlg_iFLS_prop"     "pontsrc_pontsrc_iFLS_prop"  
+#>  [43] "slope_iFLO_mean"             "slope_iFLO_sd"              
+#>  [45] "LC_1_iFLO_prop"              "LC_2_iFLO_prop"             
+#>  [47] "LC_3_iFLO_prop"              "LC_4_iFLO_prop"             
+#>  [49] "LC_5_iFLO_prop"              "LC_6_iFLO_prop"             
+#>  [51] "LC_7_iFLO_prop"              "GEO_NAME_CZfg_iFLO_prop"    
+#>  [53] "GEO_NAME_CZbg_iFLO_prop"     "GEO_NAME_CZam_iFLO_prop"    
+#>  [55] "GEO_NAME_Km_iFLO_prop"       "GEO_NAME_CZg_iFLO_prop"     
+#>  [57] "GEO_NAME_CZve_iFLO_prop"     "GEO_NAME_CZig_iFLO_prop"    
+#>  [59] "GEO_NAME_CZlg_iFLO_prop"     "pontsrc_pontsrc_iFLO_prop"  
+#>  [61] "slope_HAiFLO_mean"           "slope_HAiFLO_sd"            
+#>  [63] "LC_1_HAiFLO_prop"            "LC_2_HAiFLO_prop"           
+#>  [65] "LC_3_HAiFLO_prop"            "LC_4_HAiFLO_prop"           
+#>  [67] "LC_5_HAiFLO_prop"            "LC_6_HAiFLO_prop"           
+#>  [69] "LC_7_HAiFLO_prop"            "GEO_NAME_CZfg_HAiFLO_prop"  
+#>  [71] "GEO_NAME_CZbg_HAiFLO_prop"   "GEO_NAME_CZam_HAiFLO_prop"  
+#>  [73] "GEO_NAME_Km_HAiFLO_prop"     "GEO_NAME_CZg_HAiFLO_prop"   
+#>  [75] "GEO_NAME_CZve_HAiFLO_prop"   "GEO_NAME_CZig_HAiFLO_prop"  
+#>  [77] "GEO_NAME_CZlg_HAiFLO_prop"   "pontsrc_pontsrc_HAiFLO_prop"
+#>  [79] "slope_HAiFLS_mean"           "slope_HAiFLS_sd"            
+#>  [81] "LC_1_HAiFLS_prop"            "LC_2_HAiFLS_prop"           
+#>  [83] "LC_3_HAiFLS_prop"            "LC_4_HAiFLS_prop"           
+#>  [85] "LC_5_HAiFLS_prop"            "LC_6_HAiFLS_prop"           
+#>  [87] "LC_7_HAiFLS_prop"            "GEO_NAME_CZfg_HAiFLS_prop"  
+#>  [89] "GEO_NAME_CZbg_HAiFLS_prop"   "GEO_NAME_CZam_HAiFLS_prop"  
+#>  [91] "GEO_NAME_Km_HAiFLS_prop"     "GEO_NAME_CZg_HAiFLS_prop"   
+#>  [93] "GEO_NAME_CZve_HAiFLS_prop"   "GEO_NAME_CZig_HAiFLS_prop"  
+#>  [95] "GEO_NAME_CZlg_HAiFLS_prop"   "pontsrc_pontsrc_HAiFLS_prop"
+#>  [97] "ratio"                       "snapdist"                   
+#>  [99] "upDist"                      "afvArea"                    
+#> [101] "locID"                       "netID"                      
+#> [103] "geom"                        "netgeom"
+
+# Hydrologic distance matrices between observed and prediction sites
+ssn_create_distmat(ssn_obj, predpts = "pred", overwrite = TRUE)
+
+# A tail-up (flow-connected) and Euclidean covariance, weighted by catchment area
+ssn_mod <- ssn_lm(
+  value ~ slope_lumped_mean + LC_5_HAiFLO_prop,
+  ssn.object = ssn_obj,
+  tailup_type = "exponential",
+  taildown_type = "none",
+  euclid_type = "exponential",
+  additive = "afvArea"
+)
+
+summary(ssn_mod)
+#> 
+#> Call:
+#> ssn_lm(formula = value ~ slope_lumped_mean + LC_5_HAiFLO_prop, 
+#>     ssn.object = ssn_obj, tailup_type = "exponential", taildown_type = "none", 
+#>     euclid_type = "exponential", additive = "afvArea")
+#> 
+#> Residuals:
+#>      Min       1Q   Median       3Q      Max 
+#> -4.96709 -2.22807 -0.09634  2.32682  5.91795 
+#> 
+#> Coefficients (fixed):
+#>                   Estimate Std. Error z value Pr(>|z|)   
+#> (Intercept)         4.0813     1.6464   2.479  0.01318 * 
+#> slope_lumped_mean   0.6785     0.3992   1.699  0.08923 . 
+#> LC_5_HAiFLO_prop   -3.4474     1.2869  -2.679  0.00739 **
+#> ---
+#> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+#> 
+#> Pseudo R-squared: 0.1566
+#> 
+#> Coefficients (covariance):
+#>               Effect     Parameter   Estimate
+#>   tailup exponential  de (parsill)  4.072e+00
+#>   tailup exponential         range  8.106e+03
+#>   euclid exponential  de (parsill)  4.648e-01
+#>   euclid exponential         range  1.069e+04
+#>               nugget        nugget  3.890e+00
+
+# Share of the variance explained by the covariates and each covariance
+varcomp(ssn_mod)
+#> # A tibble: 5 × 2
+#>   varcomp            proportion
+#>   <chr>                   <dbl>
+#> 1 Covariates (PR-sq)     0.157 
+#> 2 tailup_de              0.408 
+#> 3 taildown_de            0     
+#> 4 euclid_de              0.0465
+#> 5 nugget                 0.389
+
+# Leave-one-out cross-validation
+loocv(ssn_mod)
+#> # A tibble: 1 × 10
+#>      bias std.bias  MSPE RMSPE std.MSPE   RAV  cor2 cover.80 cover.90 cover.95
+#>     <dbl>    <dbl> <dbl> <dbl>    <dbl> <dbl> <dbl>    <dbl>    <dbl>    <dbl>
+#> 1 -0.0553  -0.0246  7.32  2.71    0.983  2.76 0.221    0.783    0.917    0.967
+```
+
+Predictions to every reach without a sampling point:
+
+``` r
+ssn_pred <- augment(ssn_mod, newdata = "pred")
+
+tm_shape(ssn_obj$edges) +
+  tm_lines(col = "grey60", lwd = 1) +
+  tm_shape(ssn_pred) +
+  tm_dots(
+    fill = ".fitted",
+    fill.scale = tm_scale_continuous(values = "viridis"),
+    fill.legend = tm_legend(title = "Predicted value"),
+    size = 0.3
+  ) +
+  tm_shape(ssn_obj$obs) +
+  tm_dots(
+    fill = "value",
+    fill.scale = tm_scale_continuous(values = "viridis"),
+    fill.legend = tm_legend_hide(),
+    shape = 24,
+    size = 0.6
+  )
+```
+
+<img src="man/figures/README-unnamed-chunk-34-1.png" alt="" width="100%" />
+
+[Back to top](#1-introduction)
 
 ## 8 Future Plans
 
@@ -2483,6 +2481,11 @@ functions may still change as the package develops and matures.
 
 ## 9 References
 
+Dumelle, M., Peterson, E., Ver Hoef, J.M., Pearse, A., & Isaak, D.
+(2024). SSN2: The next generation of spatial stream network modeling in
+R. Journal of Open Source Software, 9(99), 6389.
+<https://doi.org/10.21105/joss.06389>
+
 Kielstra, B., Mackereth, R., Melles, S., & Emilson E. (2021).
 hydroweight: Inverse distance-weighted rasters and landscape attributes
 (v1.0.0). Zenodo. <https://doi.org/10.5281/zenodo.4728559>
@@ -2496,12 +2499,21 @@ Peterson, E. E., Sheldon, F., Darnell, R., Bunn, S. E., & Harch, B. D.
 methods and their relationship to stream condition. Freshwater Biology,
 56(3), 590–610. <https://doi.org/10.1111/j.1365-2427.2010.02507.x>
 
+Peterson, E., Dumelle, M., Pearse, A., Teleki, D., & Ver Hoef, J.M.
+(2024). SSNbler: Assemble SSN objects in R. R package.
+<https://CRAN.R-project.org/package=SSNbler>
+
 Przemyslaw Biecek and Tomasz Burzykowski. (2020). Explanatory Model
 Analysis. <https://pbiecek.github.io/ema/>
 
 R Core Team (2022). R: A language and environment for statistical
 computing. R Foundation for Statistical Computing, Vienna, Austria.
 <https://www.R-project.org/>
+
+Ver Hoef, J.M., & Peterson, E.E. (2010). A moving average approach for
+spatial statistical models of stream networks. Journal of the American
+Statistical Association, 105(489), 6–18.
+<https://doi.org/10.1198/jasa.2009.ap08248>
 
 Wickham, H., Bryan, J. (2021). R Packages. 2nd edition.
 <https://r-pkgs.org/>.
