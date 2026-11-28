@@ -1,4 +1,4 @@
-#' Attribute sampling points with distance-weighted landscape summaries
+#' Fast attribution of sampling points with distance-weighted landscape summaries
 #'
 #' Extracts weighted summaries of layers of interest (LOI) from upstream
 #' catchments and returns a table of attributes per sampling point.

@@ -9,9 +9,14 @@ skip_on_cran()
 .reg_env <- new.env()
 
 .tool_opts <- function() {
+  opts <- options()
   list(
     terra_tmp = terra::terraOptions(print = FALSE)$tempdir,
-    wbt = whitebox::wbt_options()
+    wbt = whitebox::wbt_options(),
+    # raw options too: wbt_options() shows an unset option as "", but
+    # setting it to "" changes behaviour (wbt_verbose() becomes TRUE)
+    wbt_raw = opts[grepl("^whitebox\\.", names(opts))],
+    wbt_verbose = whitebox::wbt_verbose()
   )
 }
 

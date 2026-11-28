@@ -36,8 +36,7 @@ ihydro: Integrated hydrology tools for environmental science
     - [7.1 Train a Random Forest Model](#71-train-a-random-forest-model)
     - [7.2 Spatial stream network model with
       SSN2](#72-spatial-stream-network-model-with-ssn2)
-  - [8 Future Plans](#8-future-plans)
-  - [9 References](#9-references)
+  - [8 References](#8-references)
 
 <!-- README.md is generated from README.Rmd. Please edit that file -->
 
@@ -500,11 +499,13 @@ head(hydro_out$ds_flowpaths %>% arrange(destination_link_id))
 
 # Below we demonstrate how to extract the upstream and downstream flowpaths for specific points
 
+# get all upstream link_ids from link_id 800
 us_800 <- hydro_out$us_flowpaths %>%
-  filter(pour_point_id == "800") # get all upstream link_ids from link_id 800
+  filter(pour_point_id == "800") 
+
+# get all downstream link_ids from the link_id that corresponds with site_id = 62
 ds_101.1 <- hydro_out$ds_flowpaths %>%
-  filter(origin_link_id == "101.1") # get all downstream link_ids from
-#                                   # link_id 101.1 (this corresponds with site_id = 62)
+  filter(origin_link_id == hydro_out$snapped_points$link_id[hydro_out$snapped_points$site_id == "62"])
 
 lines_out <- hydro_out$stream_lines %>%
   filter(
@@ -1148,7 +1149,6 @@ wbt_slope(
   dem = file.path(ex_loc, "toy_dem.tif"),
   output = file.path(ex_loc, "slope.tif")
 )
-#> slope - Elapsed Time (excluding I/O): 0.28s
 
 # Combine loi layers
 output_filename_loi <- file.path(ex_loc, "Processed_loi.gpkg")
@@ -1457,7 +1457,7 @@ paste0("prep_weights() took ",
        " minutes with ",
        future::nbrOfWorkers(),
        " cores.")
-#> [1] "prep_weights() took 4.07 minutes with 4 cores."
+#> [1] "prep_weights() took 4.44 minutes with 4 cores."
 
 paste0("fasttrib_points() took ",
        round(fasttrib_points_time[3] / 60, 2),
@@ -1468,7 +1468,7 @@ paste0("fasttrib_points() took ",
        " reaches with ",
        future::nbrOfWorkers(),
        " cores.")
-#> [1] "fasttrib_points() took 0.31 minutes to calculate 93 attributes across 1247 reaches with 4 cores."
+#> [1] "fasttrib_points() took 0.3 minutes to calculate 93 attributes across 1247 reaches with 4 cores."
 ```
 
 [Back to top](#1-introduction)
@@ -2400,44 +2400,44 @@ summary(ssn_mod)
 #>     euclid_type = "exponential", additive = "afvArea")
 #> 
 #> Residuals:
-#>      Min       1Q   Median       3Q      Max 
-#> -4.96709 -2.22807 -0.09634  2.32682  5.91795 
+#>     Min      1Q  Median      3Q     Max 
+#> -5.0489 -2.2965 -0.1805  2.2601  5.8436 
 #> 
 #> Coefficients (fixed):
-#>                   Estimate Std. Error z value Pr(>|z|)   
-#> (Intercept)         4.0813     1.6464   2.479  0.01318 * 
-#> slope_lumped_mean   0.6785     0.3992   1.699  0.08923 . 
-#> LC_5_HAiFLO_prop   -3.4474     1.2869  -2.679  0.00739 **
+#>                     Estimate Std. Error         df t value Pr(>|t|)  
+#> (Intercept)        4.0945587 21.9720853  0.0004128   0.186   0.9988  
+#> slope_lumped_mean  0.6980617  0.3970874 47.6862358   1.758   0.0852 .
+#> LC_5_HAiFLO_prop  -3.4587292  1.2972992 43.8370241  -2.666   0.0107 *
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 #> 
-#> Pseudo R-squared: 0.1566
+#> Pseudo R-squared: 0.1574
 #> 
 #> Coefficients (covariance):
 #>               Effect     Parameter   Estimate
-#>   tailup exponential  de (parsill)  4.072e+00
-#>   tailup exponential         range  8.106e+03
-#>   euclid exponential  de (parsill)  4.648e-01
-#>   euclid exponential         range  1.069e+04
-#>               nugget        nugget  3.890e+00
+#>   tailup exponential  de (parsill)  3.870e+00
+#>   tailup exponential         range  6.889e+03
+#>   euclid exponential  de (parsill)  4.808e+02
+#>   euclid exponential         range  7.800e+06
+#>               nugget        nugget  3.880e+00
 
 # Share of the variance explained by the covariates and each covariance
 varcomp(ssn_mod)
 #> # A tibble: 5 × 2
 #>   varcomp            proportion
 #>   <chr>                   <dbl>
-#> 1 Covariates (PR-sq)     0.157 
-#> 2 tailup_de              0.408 
-#> 3 taildown_de            0     
-#> 4 euclid_de              0.0465
-#> 5 nugget                 0.389
+#> 1 Covariates (PR-sq)    0.157  
+#> 2 tailup_de             0.00667
+#> 3 taildown_de           0      
+#> 4 euclid_de             0.829  
+#> 5 nugget                0.00669
 
 # Leave-one-out cross-validation
 loocv(ssn_mod)
 #> # A tibble: 1 × 10
-#>      bias std.bias  MSPE RMSPE std.MSPE   RAV  cor2 cover.80 cover.90 cover.95
-#>     <dbl>    <dbl> <dbl> <dbl>    <dbl> <dbl> <dbl>    <dbl>    <dbl>    <dbl>
-#> 1 -0.0553  -0.0246  7.32  2.71    0.983  2.76 0.221    0.783    0.917    0.967
+#>     bias std.bias  MSPE RMSPE std.MSPE   RAV  cor2 cover.80 cover.90 cover.95
+#>    <dbl>    <dbl> <dbl> <dbl>    <dbl> <dbl> <dbl>    <dbl>    <dbl>    <dbl>
+#> 1 0.0541  0.00956  7.29  2.70    0.984  2.75 0.224    0.783    0.917    0.967
 ```
 
 Predictions to every reach without a sampling point:
@@ -2468,18 +2468,7 @@ tm_shape(ssn_obj$edges) +
 
 [Back to top](#1-introduction)
 
-## 8 Future Plans
-
-This package is considered in early alpha, and bugs are expected. There
-is lots of room for improvements in many of the functions. The core
-functions may still change as the package develops and matures.
-
-- One big area of improvement will be the handling of the output gpkg
-  file structure.
-- output gpkg may be replaced by a spatialite/rasterlite database file.
-- Many functions can be cleaned and optimized further.
-
-## 9 References
+## 8 References
 
 Dumelle, M., Peterson, E., Ver Hoef, J.M., Pearse, A., & Isaak, D.
 (2024). SSN2: The next generation of spatial stream network modeling in

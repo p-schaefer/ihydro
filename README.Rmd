@@ -329,11 +329,13 @@ head(hydro_out$ds_flowpaths %>% arrange(destination_link_id))
 
 # Below we demonstrate how to extract the upstream and downstream flowpaths for specific points
 
+# get all upstream link_ids from link_id 800
 us_800 <- hydro_out$us_flowpaths %>%
-  filter(pour_point_id == "800") # get all upstream link_ids from link_id 800
+  filter(pour_point_id == "800") 
+
+# get all downstream link_ids from the link_id that corresponds with site_id = 62
 ds_101.1 <- hydro_out$ds_flowpaths %>%
-  filter(origin_link_id == "101.1") # get all downstream link_ids from
-#                                   # link_id 101.1 (this corresponds with site_id = 62)
+  filter(origin_link_id == hydro_out$snapped_points$link_id[hydro_out$snapped_points$site_id == "62"])
 
 lines_out <- hydro_out$stream_lines %>%
   filter(
@@ -1663,15 +1665,7 @@ tm_shape(ssn_obj$edges) +
 
 [Back to top](#1-introduction)
 
-## 8 Future Plans
-
-This package is considered in early alpha, and bugs are expected. There is lots of room for improvements in many of the functions. The core functions may still change as the package develops and matures.
-
--   One big area of improvement will be the handling of the output gpkg file structure.
--   output gpkg may be replaced by a spatialite/rasterlite database file.
--   Many functions can be cleaned and optimized further.
-
-## 9 References
+## 8 References
 
 Dumelle, M., Peterson, E., Ver Hoef, J.M., Pearse, A., & Isaak, D. (2024). SSN2: The next generation of spatial stream network modeling in R. Journal of Open Source Software, 9(99), 6389. <https://doi.org/10.21105/joss.06389>
 

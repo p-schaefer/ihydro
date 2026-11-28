@@ -1,7 +1,9 @@
-library(testthat)
-library(terra)
-library(sf)
-library(exactextractr)
+suppressPackageStartupMessages({
+  library(testthat)
+  library(terra)
+  library(sf)
+  library(exactextractr)
+})
 
 # These tests focus on verifying that the weighted SD calculation in exactextractr
 # matches manual calculations, including handling of NAs and pooling across chunks.
