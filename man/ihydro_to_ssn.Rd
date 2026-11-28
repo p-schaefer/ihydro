@@ -2,34 +2,142 @@
 % Please edit documentation in R/ihydro_to_SSN.R
 \name{ihydro_to_ssn}
 \alias{ihydro_to_ssn}
-\title{Convert iHydro stream data to SSN format}
+\title{Convert an ihydro stream network to an SSN object}
 \usage{
 ihydro_to_ssn(
   ihydro_obj,
   obs = NULL,
   pred = NULL,
   lsn_path = NULL,
+  ssn_path = NULL,
   verbose = FALSE
 )
 }
 \arguments{
-\item{ihydro_obj}{An iHydro object}
+\item{ihydro_obj}{An \code{ihydro} object (from \code{\link[=process_hydrology]{process_hydrology()}} or
+\code{\link[=generate_vectors]{generate_vectors()}} followed by \code{\link[=trace_flowpaths]{trace_flowpaths()}}).}
 
-\item{obs}{A data frame of observed site data with a link_id column}
+\item{obs}{Observed sites: a data frame with a \code{link_id} column (e.g. the
+output of \code{\link[=fasttrib_points]{fasttrib_points()}} joined to response data). All other columns
+are kept as site attributes. Sites are placed at their link's outlet. An
+\code{sf} point object is used as given (its own geometry is snapped to the
+network). \code{NULL} for none.}
 
-\item{pred}{A data frame of predicted site data with a link_id column}
+\item{pred}{Prediction sites, in the same form as \code{obs} (e.g.
+\code{\link[=fasttrib_points]{fasttrib_points()}} for all links). Stored in the SSN object as the
+prediction set \code{"pred"}. \code{NULL} for none.}
 
-\item{lsn_path}{Pathname to a directory in character format specifying where to store the outputs. The directory will be created if it does not already exist..}
+\item{lsn_path}{Directory for the SSNbler landscape network files. It is
+created if it does not exist. Defaults to a new temporary directory.}
 
-\item{verbose}{Logical.}
+\item{ssn_path}{Path of the \code{.ssn} directory to write. Defaults to
+\code{file.path(lsn_path, "ihydro.ssn")}. Overwritten if it exists.}
+
+\item{verbose}{Logical. Passed to the SSNbler functions.}
 }
 \value{
-An SSN object containing the stream network and site data
+An \code{SSN} object (see \code{\link[SSN2:ssn_import]{SSN2::ssn_import()}}) with
+\itemize{
+\item \code{edges}: the stream lines with the ihydro link attributes, \code{rid},
+\code{Length}, \code{upDist}, \code{area}, \code{areaPI} and \code{afvArea};
+\item \code{obs}: the observed sites (if \code{obs} was given), with \code{upDist} and
+\code{afvArea};
+\item \code{preds$pred}: the prediction sites (if \code{pred} was given);
+\item \code{path}: \code{ssn_path}.
+}
 }
 \description{
-This function converts stream network data from an iHydro object into a format
-compatible with the Spatial Stream Network (SSN) modeling framework. It processes
-the stream lines, prepares site data for observed and predicted locations, and assembles
-the SSN object with the appropriate attributes for edges and sites. The function also
-handles topology errors that may arise during the conversion process.
+Builds a spatial stream network (SSN) object from the stream lines of an
+\code{ihydro} object with the 'SSNbler' workflow, ready for spatial stream
+network models in 'SSN2' (e.g. \code{\link[SSN2:ssn_lm]{SSN2::ssn_lm()}} with tail-up covariances).
+Observed and prediction sites are placed at the downstream end (outlet) of
+their stream link.
+}
+\details{
+The steps follow the SSNbler workflow
+(\url{https://pet221.github.io/SSNbler/articles/introduction.html}):
+\enumerate{
+\item \strong{Edges.} \code{stream_lines} are joined to the link attributes
+(\code{stream_links_attr}) and to \code{area}, the upstream catchment area of each
+link (sum of \code{sbbsn_area} over its upstream subbasins). They are then
+converted with \code{\link[SSNbler:lines_to_lsn]{SSNbler::lines_to_lsn()}}. \code{snap_tolerance} and
+\code{topo_tolerance} are both \verb{sqrt(cell size) / 8}, well below the length
+of a stream link.
+\item \strong{Topology.} If \code{lines_to_lsn()} reports topology errors
+(\code{node_errors.gpkg}), the function tries once to repair them: it moves the
+end of the offending tributary onto the nearest line and splits that line
+there. It then rebuilds the network, and stops if any errors remain.
+\item \strong{Upstream distance and additive function values of edges} with
+\code{\link[SSNbler:updist_edges]{SSNbler::updist_edges()}} (\code{calc_length = TRUE}, giving \code{Length} and
+\code{upDist}) and \code{\link[SSNbler:afv_edges]{SSNbler::afv_edges()}}. The influence column is \code{area}, so
+tail-up weights are proportional to catchment area (\code{areaPI},
+\code{afvArea}).
+\item \strong{Sites.} \code{obs} and \code{pred} are placed at their link outlets
+(\code{stream_links}) and snapped to the edges with \code{\link[SSNbler:sites_to_lsn]{SSNbler::sites_to_lsn()}}.
+Then \code{\link[SSNbler:updist_sites]{SSNbler::updist_sites()}} and \code{\link[SSNbler:afv_sites]{SSNbler::afv_sites()}} add \code{upDist}
+and \code{afvArea}.
+\item \strong{Assembly} with \code{\link[SSNbler:ssn_assemble]{SSNbler::ssn_assemble()}} into \code{ssn_path}, imported as
+an \code{SSN} object and validated with \code{\link[SSNbler:ssn_check]{SSNbler::ssn_check()}} (a warning is
+given if the object is not valid).
+}
+
+The steps are equivalent to running the SSNbler functions in the order of
+the SSNbler introduction (sites added before the edge upstream distances
+and AFVs). This is checked in \code{tests/testthat/test-ihydro_to_ssn.R}.
+
+All intermediate files (\code{edges.gpkg}, \code{nodes.gpkg}, \code{obs.gpkg},
+\code{pred.gpkg}, ...) are written to \code{lsn_path}.
+}
+\examples{
+\dontrun{
+library(ihydro)
+library(SSN2)
+
+# hydrology with sampling points, and attributes for every link
+sites <- ex_data("sites_nc.shp")
+sites_fp <- file.path(tempdir(), "sites.shp")
+terra::writeVector(sites, sites_fp, overwrite = TRUE)
+
+hy <- process_hydrology(
+  dem = ex_data("elev_ned_30m.tif"),
+  threshold = 1000L,
+  burn_streams = ex_data("streams.shp"),
+  burn_depth = 5,
+  depression_corr = "breach",
+  points = sites_fp,
+  site_id_col = "site_id",
+  snap_distance = 250L,
+  break_on_noSnap = FALSE,
+  output_filename = file.path(tempdir(), "hydro.gpkg"),
+  return_products = FALSE
+)
+lc_fp <- file.path(tempdir(), "LC.tif")
+terra::writeRaster(ex_data("landuse_r.tif"), lc_fp, overwrite = TRUE)
+loi <- process_loi(input = hy, cat_inputs = list(landcover = lc_fp))
+attr <- fasttrib_points(hy, weighting_scheme = c("lumped", "HAiFLO"))
+
+# observed sites: links with a sampling point and a response
+resp <- sf::st_drop_geometry(sf::read_sf(sites_fp))
+resp$site_id <- as.character(resp$site_id)
+obs <- merge(attr[!is.na(attr$site_id), ], resp[, c("site_id", "value")])
+# prediction sites: all other links
+pred <- attr[is.na(attr$site_id), ]
+
+ssn <- ihydro_to_ssn(hy, obs = obs, pred = pred)
+
+ssn_create_distmat(ssn, predpts = "pred", overwrite = TRUE)
+mod <- ssn_lm(
+  value ~ LC_5_HAiFLO_prop,
+  ssn.object = ssn,
+  tailup_type = "exponential",
+  euclid_type = "exponential",
+  additive = "afvArea"
+)
+summary(mod)
+predict(mod, newdata = "pred")
+}
+}
+\seealso{
+\code{\link[SSN2:ssn_create_distmat]{SSN2::ssn_create_distmat()}}, \code{\link[SSN2:ssn_lm]{SSN2::ssn_lm()}},
+\code{\link[SSN2:ssn_glm]{SSN2::ssn_glm()}}
 }

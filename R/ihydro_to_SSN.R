@@ -1,39 +1,141 @@
-#' Convert iHydro stream data to SSN format
+#' Convert an ihydro stream network to an SSN object
 #'
-#' This function converts stream network data from an iHydro object into a format
-#' compatible with the Spatial Stream Network (SSN) modeling framework. It processes
-#' the stream lines, prepares site data for observed and predicted locations, and assembles
-#' the SSN object with the appropriate attributes for edges and sites. The function also
-#' handles topology errors that may arise during the conversion process.
+#' Builds a spatial stream network (SSN) object from the stream lines of an
+#' `ihydro` object with the 'SSNbler' workflow, ready for spatial stream
+#' network models in 'SSN2' (e.g. [SSN2::ssn_lm()] with tail-up covariances).
+#' Observed and prediction sites are placed at the downstream end (outlet) of
+#' their stream link.
 #'
-#' @param ihydro_obj An iHydro object
-#' @param obs A data frame of observed site data with a link_id column
-#' @param pred A data frame of predicted site data with a link_id column
-#' @param lsn_path Pathname to a directory in character format specifying where to store the outputs. The directory will be created if it does not already exist..
-#' @param verbose Logical.
+#' @details
+#' The steps follow the SSNbler workflow
+#' (<https://pet221.github.io/SSNbler/articles/introduction.html>):
+#' 1. **Edges.** `stream_lines` are joined to the link attributes
+#'    (`stream_links_attr`) and to `area`, the upstream catchment area of each
+#'    link (sum of `sbbsn_area` over its upstream subbasins). They are then
+#'    converted with [SSNbler::lines_to_lsn()]. `snap_tolerance` and
+#'    `topo_tolerance` are both `sqrt(cell size) / 8`, well below the length
+#'    of a stream link.
+#' 2. **Topology.** If `lines_to_lsn()` reports topology errors
+#'    (`node_errors.gpkg`), the function tries once to repair them: it moves the
+#'    end of the offending tributary onto the nearest line and splits that line
+#'    there. It then rebuilds the network, and stops if any errors remain.
+#' 3. **Upstream distance and additive function values of edges** with
+#'    [SSNbler::updist_edges()] (`calc_length = TRUE`, giving `Length` and
+#'    `upDist`) and [SSNbler::afv_edges()]. The influence column is `area`, so
+#'    tail-up weights are proportional to catchment area (`areaPI`,
+#'    `afvArea`).
+#' 4. **Sites.** `obs` and `pred` are placed at their link outlets
+#'    (`stream_links`) and snapped to the edges with [SSNbler::sites_to_lsn()].
+#'    Then [SSNbler::updist_sites()] and [SSNbler::afv_sites()] add `upDist`
+#'    and `afvArea`.
+#' 5. **Assembly** with [SSNbler::ssn_assemble()] into `ssn_path`, imported as
+#'    an `SSN` object and validated with [SSNbler::ssn_check()] (a warning is
+#'    given if the object is not valid).
 #'
-#' @return An SSN object containing the stream network and site data
+#' The steps are equivalent to running the SSNbler functions in the order of
+#' the SSNbler introduction (sites added before the edge upstream distances
+#' and AFVs). This is checked in `tests/testthat/test-ihydro_to_ssn.R`.
+#'
+#' All intermediate files (`edges.gpkg`, `nodes.gpkg`, `obs.gpkg`,
+#' `pred.gpkg`, ...) are written to `lsn_path`.
+#'
+#' @param ihydro_obj An `ihydro` object (from [process_hydrology()] or
+#'   [generate_vectors()] followed by [trace_flowpaths()]).
+#' @param obs Observed sites: a data frame with a `link_id` column (e.g. the
+#'   output of [fasttrib_points()] joined to response data). All other columns
+#'   are kept as site attributes. Sites are placed at their link's outlet. An
+#'   `sf` point object is used as given (its own geometry is snapped to the
+#'   network). `NULL` for none.
+#' @param pred Prediction sites, in the same form as `obs` (e.g.
+#'   [fasttrib_points()] for all links). Stored in the SSN object as the
+#'   prediction set `"pred"`. `NULL` for none.
+#' @param lsn_path Directory for the SSNbler landscape network files. It is
+#'   created if it does not exist. Defaults to a new temporary directory.
+#' @param ssn_path Path of the `.ssn` directory to write. Defaults to
+#'   `file.path(lsn_path, "ihydro.ssn")`. Overwritten if it exists.
+#' @param verbose Logical. Passed to the SSNbler functions.
+#'
+#' @return An `SSN` object (see [SSN2::ssn_import()]) with
+#' - `edges`: the stream lines with the ihydro link attributes, `rid`,
+#'   `Length`, `upDist`, `area`, `areaPI` and `afvArea`;
+#' - `obs`: the observed sites (if `obs` was given), with `upDist` and
+#'   `afvArea`;
+#' - `preds$pred`: the prediction sites (if `pred` was given);
+#' - `path`: `ssn_path`.
+#'
+#' @seealso [SSN2::ssn_create_distmat()], [SSN2::ssn_lm()],
+#'   [SSN2::ssn_glm()]
 #' @export
 #'
-
+#' @examples
+#' \dontrun{
+#' library(ihydro)
+#' library(SSN2)
+#'
+#' # hydrology with sampling points, and attributes for every link
+#' sites <- ex_data("sites_nc.shp")
+#' sites_fp <- file.path(tempdir(), "sites.shp")
+#' terra::writeVector(sites, sites_fp, overwrite = TRUE)
+#'
+#' hy <- process_hydrology(
+#'   dem = ex_data("elev_ned_30m.tif"),
+#'   threshold = 1000L,
+#'   burn_streams = ex_data("streams.shp"),
+#'   burn_depth = 5,
+#'   depression_corr = "breach",
+#'   points = sites_fp,
+#'   site_id_col = "site_id",
+#'   snap_distance = 250L,
+#'   break_on_noSnap = FALSE,
+#'   output_filename = file.path(tempdir(), "hydro.gpkg"),
+#'   return_products = FALSE
+#' )
+#' lc_fp <- file.path(tempdir(), "LC.tif")
+#' terra::writeRaster(ex_data("landuse_r.tif"), lc_fp, overwrite = TRUE)
+#' loi <- process_loi(input = hy, cat_inputs = list(landcover = lc_fp))
+#' attr <- fasttrib_points(hy, weighting_scheme = c("lumped", "HAiFLO"))
+#'
+#' # observed sites: links with a sampling point and a response
+#' resp <- sf::st_drop_geometry(sf::read_sf(sites_fp))
+#' resp$site_id <- as.character(resp$site_id)
+#' obs <- merge(attr[!is.na(attr$site_id), ], resp[, c("site_id", "value")])
+#' # prediction sites: all other links
+#' pred <- attr[is.na(attr$site_id), ]
+#'
+#' ssn <- ihydro_to_ssn(hy, obs = obs, pred = pred)
+#'
+#' ssn_create_distmat(ssn, predpts = "pred", overwrite = TRUE)
+#' mod <- ssn_lm(
+#'   value ~ LC_5_HAiFLO_prop,
+#'   ssn.object = ssn,
+#'   tailup_type = "exponential",
+#'   euclid_type = "exponential",
+#'   additive = "afvArea"
+#' )
+#' summary(mod)
+#' predict(mod, newdata = "pred")
+#' }
 ihydro_to_ssn <- function(
     ihydro_obj,
     obs = NULL,
     pred = NULL,
     lsn_path = NULL,
+    ssn_path = NULL,
     verbose = FALSE
 ) {
   .check_ihydro(ihydro_obj)
 
   n_cores <- .n_workers()
   site_list <- .prep_sites(ihydro_obj, obs, pred)
+  site_list <- site_list[!vapply(site_list, is.null, logical(1))]
 
   if (is.null(lsn_path)) {
-    lsn_path <- tempdir()
+    lsn_path <- tempfile("ihydro_lsn_")
   }
-
-  lsn.path <- file.path(lsn_path, "lsn_files")
-  dir.create(lsn.path, showWarnings = FALSE)
+  dir.create(lsn_path, showWarnings = FALSE, recursive = TRUE)
+  if (is.null(ssn_path)) {
+    ssn_path <- file.path(lsn_path, "ihydro.ssn")
+  }
 
   edges <- .prep_edges(
     ihydro_obj,
@@ -42,12 +144,12 @@ ihydro_to_ssn <- function(
     verbose = verbose
   )
 
-  if (!is.null(site_list$pred)) {
-    site_list[["pred"]] <- SSNbler::sites_to_lsn(
-      sites = site_list[["pred"]],
+  for (nm in names(site_list)) {
+    site_list[[nm]] <- SSNbler::sites_to_lsn(
+      sites = site_list[[nm]],
       edges = edges,
       lsn_path = lsn_path,
-      file_name = "pred.gpkg",
+      file_name = paste0(nm, ".gpkg"),
       snap_tolerance = Inf,
       save_local = TRUE,
       overwrite = TRUE,
@@ -55,48 +157,52 @@ ihydro_to_ssn <- function(
     )
   }
 
-  if (!is.null(site_list$obs)) {
-    site_list[["obs"]] <- SSNbler::sites_to_lsn(
-      sites = site_list[["obs"]],
+  if (length(site_list) > 0L) {
+    site_list <- SSNbler::updist_sites(
+      sites = site_list,
       edges = edges,
-      lsn_path = lsn_path,
-      file_name = "obs.gpkg",
-      snap_tolerance = Inf,
+      length_col = "Length",
       save_local = TRUE,
-      overwrite = TRUE,
-      verbose = verbose
+      lsn_path = lsn_path
+    )
+
+    site_list <- SSNbler::afv_sites(
+      sites = site_list,
+      edges = edges,
+      afv_col = "afvArea",
+      save_local = TRUE,
+      lsn_path = lsn_path
     )
   }
 
-  snn_site_list <- SSNbler::updist_sites(
-    sites = site_list,
-    edges = edges,
-    length_col = "Length",
-    save_local = TRUE,
-    lsn_path = lsn_path
-  )
+  preds <- site_list[names(site_list) != "obs"]
 
-  snn_site_list <- SSNbler::afv_sites(
-    sites = snn_site_list,
-    edges = edges,
-    afv_col = "afvArea",
-    save_local = TRUE,
-    lsn_path = lsn_path
-  )
-
-  # Assemble SSN object
+  # Assemble SSN object (checked below: ssn_assemble() only checks when verbose)
   ssn_obj <- SSNbler::ssn_assemble(
     edges = edges,
     lsn_path = lsn_path,
-    obs_sites = snn_site_list$obs,
-    preds_list = snn_site_list[names(snn_site_list) != "obs"],
-    ssn_path = paste0(lsn_path, "/ihydro.ssn"),
+    obs_sites = site_list$obs,
+    preds_list = if (length(preds) > 0L) preds else NULL,
+    ssn_path = ssn_path,
     import = TRUE,
-    check = TRUE,
+    check = FALSE,
     afv_col = "afvArea",
     overwrite = TRUE,
     verbose = verbose
   )
+
+  valid <- SSNbler::ssn_check(
+    ssn_obj,
+    check_obs = !is.null(site_list$obs),
+    afv_col = "afvArea",
+    verbose = FALSE
+  )
+  if (!isTRUE(valid)) {
+    cli::cli_warn(c(
+      "The assembled SSN object is not valid.",
+      "i" = "Run {.code SSNbler::ssn_check(ssn, verbose = TRUE)} for details."
+    ))
+  }
 
   return(ssn_obj)
 }
