@@ -251,7 +251,7 @@
 #' Ensure a temporary directory exists, return its normalised path
 #'
 #' The result carries `attr(, "created")`: `TRUE` if this call created the
-#' folder. Only such folders are removed by [.cleanup_temp_dir()], so a
+#' folder. Only such folders are removed by `.cleanup_temp_dir()`, so a
 #' `temp_dir` the caller passes in (or one created by an outer ihydro call) is
 #' never deleted.
 #' @noRd
@@ -269,7 +269,7 @@
   out
 }
 
-#' Remove a temporary folder if [.ensure_temp_dir()] created it
+#' Remove a temporary folder if `.ensure_temp_dir()` created it
 #' @noRd
 .cleanup_temp_dir <- function(temp_dir) {
   if (isTRUE(attr(temp_dir, "created"))) {

@@ -135,7 +135,7 @@
 
 #' Additive sums per subbasin over the cells of `stack`
 #'
-#' `stack` holds a `.sb` layer (subbasin index, see [.rasterize_subbasins()]),
+#' `stack` holds a `.sb` layer (subbasin index, see `.rasterize_subbasins()`),
 #' the LOI layers and the weight layers (named by scheme). Rows are read in
 #' blocks of about `block_cells` cells. If `need_w`, only cells with at least
 #' one weight are used (outlet weights: the group's footprint).
@@ -301,8 +301,10 @@
     return(stats::setNames(numeric(0), character(0)))
   }
   r <- terra::subset(terra::rast(loi_path), numb)
-  s <- terra::spatSample(r, size = 1e4, method = "regular", na.rm = FALSE)
-  s <- vapply(numb, function(v) mean(s[[v]], na.rm = TRUE), numeric(1))
+  # As a raster, so values come back as a matrix in layer order: a data.frame
+  # would rename layers such as "landuse@PERMANENT"
+  s <- terra::spatSample(r, size = 1e4, method = "regular", as.raster = TRUE)
+  s <- colMeans(terra::values(s, mat = TRUE), na.rm = TRUE)
   s[!is.finite(s)] <- 0
   stats::setNames(as.numeric(s), numb)
 }

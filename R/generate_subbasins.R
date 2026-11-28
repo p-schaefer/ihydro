@@ -277,13 +277,23 @@ split_subbasin_worker <- carrier::crate(
       overwrite = TRUE
     )
 
+    # Absolute paths: a parallel worker does not see the parent's
+    # whitebox working directory (wbt_options(wd = ...)), so relative paths
+    # would resolve against whatever directory the worker inherited.
     whitebox::wbt_unnest_basins(
-      d8_pntr = paste0("d8_", link_id, ".tif"),
-      pour_pts = paste0("Tempsite_", link_id, ".shp"),
-      output = paste0("Catch_", link_id, ".tif")
+      d8_pntr = file.path(temp_dir, paste0("d8_", link_id, ".tif")),
+      pour_pts = pnt_file,
+      output = file.path(temp_dir, paste0("Catch_", link_id, ".tif"))
     )
 
-    catch_fls <- list.files(temp_dir, pattern = paste0("Catch_", link_id, "_"))
+    catch_fls <- list.files(temp_dir)
+    catch_fls <- catch_fls[
+      startsWith(catch_fls, paste0("Catch_", link_id, "_")) &
+        grepl("[.]tif$", catch_fls)
+    ]
+    if (length(catch_fls) == 0L) {
+      stop("whitebox::wbt_unnest_basins() wrote no output for link ", link_id)
+    }
     catch_rast <- terra::rast(file.path(temp_dir, catch_fls))
     catch_rast[is.na(catch_rast)] <- 0
     catch_rast[catch_rast > 0] <- 1
