@@ -56,6 +56,7 @@ attrib_streamline <- function(
   }
 
   temp_dir <- .ensure_temp_dir(temp_dir)
+  on.exit(.cleanup_temp_dir(temp_dir), add = TRUE)
   db_fp <- input$outfile
 
   # Configure tools
@@ -241,6 +242,7 @@ attrib_streamline <- function(
       )
     }
   }
+  .index_link_id(db_fp, "stream_links")
 
   # ── Build return object ─────────────────────────────────────────────────
   output <- input[

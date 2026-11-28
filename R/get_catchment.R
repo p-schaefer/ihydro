@@ -8,8 +8,11 @@
 #' @param link_id Character vector of link IDs, or `NULL`.
 #' @param temp_dir Temporary file directory.
 #' @param verbose Logical.
+#' @param return Logical. If `FALSE`, the catchments are only computed and
+#'   cached in `Catchment_poly`, and `NULL` is returned invisibly.
 #'
-#' @return An `sf` polygon object of upstream catchments.
+#' @return An `sf` object of upstream catchments: one `MULTIPOLYGON` row per
+#'   link, the exact union of the link's upstream subbasins.
 #'
 #' @export
 #' @examples
@@ -22,7 +25,7 @@
 #' ex_points <- ex_data("sites_nc.shp")
 #' output_gpkg <- file.path(tdir, "output.gpkg")
 #'
-#' ihydro_obj <- ihydro::process_flowdir(
+#' ihydro_obj <- ihydro::process_hydrology(
 #'    dem = ex_dem,
 #'    threshold = 1000,
 #'    burn_streams = ex_streams,
@@ -66,8 +69,21 @@ get_catchment <- function(
 
   db_fp <- input$outfile
   temp_dir <- .ensure_temp_dir(temp_dir)
+  on.exit(.cleanup_temp_dir(temp_dir), add = TRUE)
 
   ihydro_tbl <- ihydro_layers(input)
+
+  # Catchments cached by ihydro <= 0.0.3 are round-buffered, hole-filled
+  # POLYGONs; rebuild them as exact MULTIPOLYGONs.
+  if ("Catchment_poly" %in% ihydro_tbl$layer_name &&
+      !identical(.gpkg_geom_type(db_fp, "Catchment_poly"), "MULTIPOLYGON")) {
+    cli::cli_inform(c(
+      "i" = "Rebuilding the {.val Catchment_poly} cache: it was made by an older ihydro version."
+    ))
+    sf::st_delete(db_fp, layer = "Catchment_poly", quiet = TRUE)
+    ihydro_tbl <- ihydro_layers(input)
+  }
+  .index_link_id(db_fp, c("Subbasins_poly", "Catchment_poly"))
 
   # Check for existing catchments (IDs only; no geometry is read)
   site_id_col <- .read_site_id_col(db_fp)
@@ -144,6 +160,7 @@ get_catchment <- function(
             delete_layer = FALSE,
             append = TRUE
           )
+          .index_link_id(db_fp, "Catchment_poly")
         }
       }
     })
@@ -239,13 +256,16 @@ compute_single_catchment <- carrier::crate(
 
     s1 <- suppressWarnings(sf::read_sf(db_loc, query = query))
 
-    out_geom <- s1 %>%
-      dplyr::select(-link_id, link_id = pour_point_id) %>%
-      sf::st_buffer(units::as_units(0.1, "m")) %>%
-      sf::st_union() %>%
-      sfheaders::sf_remove_holes() %>%
-      sf::st_cast("POLYGON") %>%
-      sf::st_buffer(-units::as_units(0.1, "m"))
+    # The exact union of the upstream subbasins, one MULTIPOLYGON per link.
+    # Parts that touch only at a corner (D8 flow passes diagonally) stay
+    # separate parts of the same feature, and cells that drain elsewhere stay
+    # out as holes. No buffering: buffers leave slivers in outside cells and
+    # fill pockets. Always MULTIPOLYGON, so every row of the GeoPackage layer
+    # has the same geometry type.
+    out_geom <- sf::st_cast(
+      sf::st_union(sf::st_geometry(s1)),
+      "MULTIPOLYGON"
+    )
 
     out_sf <- sf::st_sf(
       link_id = link_id,

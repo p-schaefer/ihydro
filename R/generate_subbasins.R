@@ -19,6 +19,7 @@ generate_subbasins <- function(
   }
 
   temp_dir <- .ensure_temp_dir(temp_dir)
+  on.exit(.cleanup_temp_dir(temp_dir), add = TRUE)
   db_fp <- input$outfile
 
   old_tool_opts <- .snapshot_tool_options()
@@ -218,6 +219,8 @@ generate_subbasins <- function(
       )
     }
   }
+  # write_sf(delete_layer = TRUE) drops any index; lookups are by link_id
+  .index_link_id(db_fp, c("Subbasins_poly", "stream_links"))
 
   # ── Return ──────────────────────────────────────────────────────────────
   output <- input[!names(input) %in% c("subbasins", "links")]

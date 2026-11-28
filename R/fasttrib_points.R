@@ -3,16 +3,33 @@
 #' Extracts weighted summaries of layers of interest (LOI) from upstream
 #' catchments and returns a table of attributes per sampling point.
 #' Supports numeric and categorical rasters, multiple inverse-distance
-#' weighting schemes, and automatic retry on memory errors.
+#' weighting schemes.
 #'
 #' @details
 #' The function performs the following steps:
 #' 1. Normalizes all file inputs to `ihydro` objects for consistent handling.
 #' 2. Validates the presence of LOI data and resolves target sampling points or link IDs.
 #' 3. Validates the presence of or prepares inverse distance weights if specified in the weighting scheme.
-#' 4. Retrieves upstream catchments for the target points.
-#' 5. Extracts raster attributes for each catchment polygon, applying the specified weighting schemes.
-#' 6. Joins the extracted attributes with the target IDs and writes the final output to a CSV file.
+#' 4. Sums cell values (and weighted values) per subbasin, and adds them up
+#'    over each target's upstream subbasins. Outlet-targeted weights (iFLO,
+#'    HAiFLO) are processed one unnested group at a time, on the group's extent.
+#' 5. Only for lumped medians/quantiles: retrieves the upstream catchment
+#'    polygons and summarises them with [exactextractr::exact_extract()].
+#' 6. Joins the attributes with the target IDs and writes the final output to a CSV file.
+#'
+#' **Statistics.** Only cells where both the layer and the weight are present
+#' are used.
+#' - Lumped mean, min, max and sum are over the catchment's cells; lumped
+#'   SD and variance are sample statistics (denominator `n - 1`).
+#' - Distance-weighted means are `sum(w x) / sum(w)`. Distance-weighted SDs
+#'   follow `distwtd_sd` of `hydroweight::hydroweight_attributes()`:
+#'   `sqrt(sum(w (x - mu)^2) / (sum(w) (M - 1) / M))`, with `M` the number of
+#'   cells with a non-zero weight. With equal weights this is the sample SD.
+#'   SDs are `NA` with fewer than two such cells, and 0 for a constant layer.
+#' - Categorical proportions are the share of the catchment's cells in each
+#'   class (lumped), or `sum(w x) / sum(w)` over the cells with a weight.
+#'
+#' The weighting layers are defined in [prep_weights()].
 #'
 #' @param input An `ihydro` object (from [process_hydrology()]).
 #' @param out_filename Character. CSV output path.
@@ -20,9 +37,8 @@
 #'   Defaults to the layers inside `input`.
 #' @param loi_cols Character vector of LOI column names, or `NULL` for all.
 #' @param iDW_file Optional `ihydro` object or `.gpkg` path for pre-computed
-#'   inverse-distance weights. If `NULL`, weights are computed on the fly.
-#' @param store_iDW Logical. If `TRUE` and `iDW_file` is `NULL`, weights are
-#'   written into the `input` GeoPackage.
+#'   inverse-distance weights (from [prep_weights()]). If `NULL`, the weights
+#'   needed for the targets are computed in a temporary file.
 #' @param sample_points Character vector of site IDs, or `NULL` for all.
 #' @param link_id Character vector of link IDs, or `NULL`.
 #' @param weighting_scheme Character vector. Any of `"lumped"`, `"iFLS"`,
@@ -51,8 +67,14 @@
 #'   named `<var>_lumped_q<100 * p>`, e.g. `slope_lumped_q25`,
 #'   `slope_lumped_q2.5`. Computed the same way as `*_lumped_median` (see
 #'   `loi_numeric_stats`).
-#' @param temp_dir Temporary directory for intermediate files.
+#' @param n_batches Number of tasks the lumped medians/quantiles are split
+#'   into (`NULL`: the number of target links divided by the number of
+#'   workers).
+#' @param temp_dir Temporary directory for intermediate files. Removed at the
+#'   end only if this call created it.
 #' @param verbose Logical.
+#' @param ... `inv_function`: the inverse-distance function used when
+#'   `iDW_file` is `NULL` (default `function(x) (x * 0.001 + 1)^-1`).
 #'
 #' @return A data.frame of weighted attributes, also written to `out_filename`.
 #' @export
@@ -165,10 +187,8 @@
 #'  loi_file = ihydro::as_ihydro(output_filename_loi),
 #'  loi_cols = NULL,
 #'  iDW_file = NULL,
-#'  store_iDW = FALSE,
 #'  sample_points = c("1", "25", "80"),
 #'  link_id = c("100", "200", "800"),
-#'  target_o_type = "segment_point",
 #'  weighting_scheme = c("lumped", "iFLS", "HAiFLS", "iFLO", "HAiFLO"),
 #'  loi_numeric_stats = c("mean", "sd", "median", "min", "max", "sum"),
 #'  inv_function = function(x) (x * 0.001 + 1)^-1,
@@ -232,6 +252,7 @@ fasttrib_points <- function(
 
   input_path <- input$outfile
   temp_dir <- .ensure_temp_dir(temp_dir)
+  on.exit(.cleanup_temp_dir(temp_dir), add = TRUE)
   n_cores <- .n_workers()
 
   # ─ Resolve LOI file ──────────────────────────
@@ -376,225 +397,95 @@ fasttrib_points <- function(
     ))
   }
 
-  # Ensure catchments exist
-  catch <- get_catchment(
-    input = input,
-    link_id = subb_ids$link_id,
-    temp_dir = temp_dir,
-    verbose = verbose,
-    return = FALSE
-  )
-
   # Identify numeric and categorical rasters from LOI metadata
   numb_rast <- loi_meta$loi_var_nms[loi_meta$loi_type == "num_rast"]
   cat_rast <- loi_meta$loi_var_nms[loi_meta$loi_type == "cat_rast"]
 
-  # Setup and execute parallel extraction of attributes for each subbasin
-  fun_sel <- unique(c("sum", loi_numeric_stats))
+  # ─ Lumped medians and quantiles: catchment polygons + exactextractr ───────
+  ws_lump <- NULL
+  want_quant <- length(numb_rast) > 0L &&
+    ("median" %in% loi_numeric_stats || !is.null(quantiles))
 
-  if (is.null(n_batches)) {
-    n_batches <- ceiling(length(unique(subb_lookup$link_id)) / n_cores)
-  } else {
-    if (!is.numeric(n_batches)) {
-      cli::cli_abort("{.arg n_batches} must be numeric.")
+  if (want_quant) {
+    if (verbose) {
+      cli::cli_alert_info("Extracting lumped medians/quantiles over catchments.")
     }
-    n_batches <- round(n_batches)
+    get_catchment(
+      input = input,
+      link_id = subb_ids$link_id,
+      temp_dir = temp_dir,
+      verbose = verbose,
+      return = FALSE
+    )
+
+    if (is.null(n_batches)) {
+      n_batches <- ceiling(nrow(subb_ids) / n_cores)
+    } else {
+      if (!is.numeric(n_batches)) {
+        cli::cli_abort("{.arg n_batches} must be numeric.")
+      }
+      n_batches <- round(n_batches)
+    }
+    n_jobs <- max(1L, min(n_batches, nrow(subb_ids)))
+    tl <- dplyr::arrange(subb_ids, USChnLn_To)$link_id
+    tasks <- split(tl, rep(seq_len(n_jobs), length.out = length(tl)))
+    q_args <- lapply(unname(tasks), function(x) {
+      list(
+        input_file = input_path,
+        link_id = x,
+        loi_path = loi_rast_src,
+        numb_rast = numb_rast,
+        median = "median" %in% loi_numeric_stats,
+        quantiles = quantiles,
+        mem_fraction = mem_fraction,
+        n_cores = n_cores
+      )
+    })
+    q_vals <- list()
+    .run_rolling(
+      q_args,
+      fun = .extract_lumped_quantiles,
+      n_workers = n_cores,
+      on_value = function(v) q_vals[[length(q_vals) + 1L]] <<- v,
+      packages = c("sf", "terra", "exactextractr", "ihydro")
+    )
+    ws_lump <- dplyr::bind_rows(q_vals)
   }
 
-  sub_summ <- .extract_planner(
-    input = input,
-    subb_ids = subb_ids,
-    loi_rast_input = loi_file,
-    numb_rast = numb_rast,
-    cat_rast = cat_rast,
-    iDW_rast_input = iDW_file,
-    iDW_cols = weighting_scheme,
-    mem_fraction = mem_fraction,
-    n_cores = n_cores,
-    chunks_per_worker = n_batches,
-    fun = fun_sel,
-    quantiles = quantiles,
-    temp_dir = temp_dir,
-    verbose = verbose
-  )
-  sub_summ <- unlist(sub_summ, recursive = FALSE)
-
+  # ─ All other statistics: additive sums per subbasin ───────────────────────
   if (verbose) {
     cli::cli_alert_info("Extracting attributes for each subbasin.")
   }
-
-  subbs <- read_ihydro(input, "Subbasins_poly")
-  subbs$link_id <- as.numeric(subbs$link_id) * 1000
-  subbs <- terra::rasterize(
-    terra::vect(subbs),
-    read_ihydro(input, "dem_final"),
-    field = "link_id"
-  )
-  subbs <- terra::wrap(subbs)
-
-  loi_rasts <- terra::rast(loi_rast_src)
-
-  iDW_rasts <- NULL
-  iDW_cols <- unique(unlist(lapply(sub_summ, function(x) x$iDW_cols)))
-  if (!is.null(iDW_file) & length(iDW_cols) > 0) {
-    iDW_rasts <- lapply(iDW_cols, function(x) terra::rast(iDW_file$outfile, x))
-    iDW_rasts <- terra::rast(iDW_rasts)
-  }
-
-  all_rasts <- list(loi_rasts, iDW_rasts)
-  all_rasts <- all_rasts[!sapply(all_rasts, is.null)]
-  all_rasts <- terra::rast(all_rasts)
-  all_rasts <- terra::wrap(all_rasts)
-
-  gg <- gc(verbose = FALSE)
-
-  progressr::handlers(progressr::handler_cli(
-    format = "{cli::pb_bar} {cli::pb_percent} | {cli::pb_eta_str}"
-  ))
-  progressr::with_progress(enable = verbose, {
-    total_tasks <- length(sub_summ)
-    p <- progressr::progressor(steps = total_tasks)
-
-    sub_summ <- lapply(sub_summ, function(args) {
-      args$progressor <- p
-      args$subbsn_rast <- subbs
-      args$all_rasts <- all_rasts
-      args
-    })
-
-    extract_execute <- lapply(sub_summ, function(args) {
-      future::futureCall(
-        .extract_subbasins,
-        args = args,
-        seed = NULL,
-        globals = c("args"),
-        packages = c(
-          "stats",
-          "sf",
-          "terra",
-          "exactextractr",
-          "dplyr",
-          "tidyr",
-          "purrr",
-          "Hmisc",
-          "tibble",
-          "ihydro"
-        )
-      )
-    })
-    extract_value <- lapply(extract_execute, future::value)
-  })
-
-  if (verbose) {
-    cli::cli_alert_info("Combining subbasin attributes across catchments.")
-  }
-
-  # Combine extracted attributes into a single table
-  extract_value_comb <- list()
-  extract_value_nms <- names(extract_value)
-  ws_s_nms <- extract_value_nms[grepl("^ws_s\\.", extract_value_nms)]
-  ws_lump_nms <- extract_value_nms[grepl("^ws_lump\\.", extract_value_nms)]
-
-  extract_value_comb$ws_s <- tibble::tibble()
-  extract_value_comb$ws_o <- tibble::tibble()
-  extract_value_comb$ws_lump <- dplyr::bind_rows(extract_value[ws_lump_nms])
-
-  if (length(ws_s_nms) > 0) {
-    temp_comb <- list()
-    ws_comb <- dplyr::bind_rows(extract_value[ws_s_nms])
-
-    if (any(grepl("iFLO", weighting_scheme))) {
-      o_targ <- dplyr::select(
-        ws_comb,
-        tidyselect::contains(c("iFLO", "HAiFLO")),
-        subbasin_link_id,
-        batch,
-        -link_id_otarget
-      )
-
-      wo_comb <- tidyr::pivot_longer(
-        o_targ,
-        tidyselect::contains(c("iFLO", "HAiFLO"))
-      ) |>
-        dplyr::mutate(
-          type = dplyr::case_when(
-            grepl("HAiFLO", name) ~ "HAiFLO",
-            T ~ "iFLO"
-          ),
-          unn_group = strsplit(name, "iFLO_unn_group"),
-          unn_group = purrr::map_chr(unn_group, ~ .x[[2]])
-        ) |>
-        dplyr::mutate(
-          name2 = gsub("_unn_group.*\\.", ".", name),
-          unn_group = gsub("\\..*$", "", unn_group),
-          name = dplyr::case_when(
-            name2 == name ~ gsub("_unn_group.*", "", name),
-            T ~ name2
-          )
-        ) |>
-        dplyr::select(unn_group, tidyselect::everything(), -name2, -type) |>
-        tidyr::pivot_wider()
-
-      unn_group_lookup <- dplyr::rename(
-        subb_lookup,
-        subbasin_link_id = link_id,
-        link_id_otarget = final_link_id
-      )
-
-      unn_group_lookup <- dplyr::left_join(
-        unn_group_lookup,
-        dplyr::select(subb_ids, link_id_otarget = link_id, unn_group),
-        by = "link_id_otarget"
-      )
-
-      temp_comb$ws_o <- dplyr::left_join(
-        unn_group_lookup,
-        wo_comb,
-        by = c("subbasin_link_id", "unn_group")
-      )
-    }
-
-    # Non-iFLO columns (lumped and iFLS statistics) are attached per subbasin.
-    if (any(grepl("iFLS", weighting_scheme)) || "lumped" %in% weighting_scheme) {
-      temp_comb$ws_s <- dplyr::left_join(
-        dplyr::rename(
-          subb_lookup,
-          subbasin_link_id = link_id,
-          link_id_otarget = final_link_id
-        ),
-        dplyr::select(
-          ws_comb,
-          -tidyselect::contains(c(".iFLO", ".HAiFLO")),
-          subbasin_link_id,
-          -link_id_otarget
-        ),
-        by = "subbasin_link_id"
-      )
-    }
-
-    extract_value_comb$ws_s <- purrr::reduce(
-      temp_comb,
-      dplyr::left_join,
-      by = c("link_id_otarget", "subbasin_link_id","batch")
-    )
-  }
-
-  # Summarize catchment attributes and join with target IDs
-  result <- .summarize_catchment(
-    extract_value = extract_value_comb,
+  main <- .catchment_attributes(
+    db_fp = input_path,
+    pairs = data.frame(
+      target = as.character(subb_lookup$final_link_id),
+      subbasin = as.character(subb_lookup$link_id)
+    ),
+    targets = data.frame(
+      link_id = as.character(subb_ids$link_id),
+      unn_group = as.character(subb_ids$unn_group)
+    ),
+    loi_path = loi_rast_src,
+    idw_path = if (is.null(iDW_file)) NULL else iDW_file$outfile,
+    numb = numb_rast,
+    cat = cat_rast,
     weighting_scheme = weighting_scheme,
     loi_numeric_stats = loi_numeric_stats,
-    numeric_vars = numb_rast,
-    cat_vars = cat_rast,
-    quantiles = quantiles
+    template = read_ihydro(input, "dem_final"),
+    temp_dir = temp_dir,
+    mem_fraction = mem_fraction,
+    n_cores = n_cores,
+    verbose = verbose
   )
 
   result <- subb_ids |>
-    dplyr::select(link_id, tidyselect::any_of(site_id_col)) |>
-    dplyr::left_join(
-      result,
-      by = "link_id"
-    )
+    dplyr::select(link_id, tidyselect::any_of(site_id_col))
+  result$link_id <- as.character(result$link_id)
+  if (!is.null(ws_lump) && nrow(ws_lump) > 0L) {
+    result <- dplyr::left_join(result, ws_lump, by = "link_id")
+  }
+  result <- dplyr::left_join(result, main, by = "link_id")
 
   if (!is.null(out_filename)) {
     write.csv(
@@ -685,794 +576,85 @@ fasttrib_points <- function(
   out_fp
 }
 
-#' Extract raster attributes for a set of subbassins (for parallel)
+#' Lumped medians and quantiles of numeric LOI layers for a set of targets
+#'
+#' Coverage-weighted quantiles of [exactextractr::exact_extract()] over each
+#' target's catchment polygon (`Catchment_poly`). Medians and quantiles cannot
+#' be pooled from subbasin summaries, so they need a pass over the catchment.
+#' Each row is labelled with the polygon it was computed from.
 #' @noRd
-.extract_subbasins <- carrier::crate(
+.extract_lumped_quantiles <- carrier::crate(
   function(
     input_file,
     link_id,
-    all_rasts,
-    subbsn_rast = NULL,
-    link_id_otarget = NA_character_,
-    loi_rast_input,
-    loi_summary = TRUE,
-    numb_rast = NULL,
-    cat_rast = NULL,
-    iDW_rast_input = NULL,
-    iDW_cols = NULL,
-    catch_source = c("Subbasins_poly", "Catchment_poly"),
-    median = FALSE,
+    loi_path,
+    numb_rast,
+    median = TRUE,
     quantiles = NULL,
     mem_fraction = 0.5,
     n_cores = 1L,
-    include_count = FALSE,
     progressor = NULL
   ) {
-    catch_source <- match.arg(catch_source)
+    rasts <- terra::subset(terra::rast(loi_path), numb_rast)
 
-    extra_out <- NULL
-
-    all_rasts <- terra::unwrap(all_rasts)
-    all_rasts <- terra::subset(all_rasts, c(numb_rast, cat_rast, iDW_cols))
-
-    fun <- c()
-    if (median) {
-      fun <- c(fun, "median")
-    }
-    if (!is.null(quantiles)) {
-      fun <- c(fun, "quantile")
-    }
-
-    if (length(fun) > 0) {
-      subbasins <- sf::read_sf(
-        input_file,
-        query = ihydro:::.build_sql_in(catch_source, "link_id", unique(link_id))
+    catch <- sf::read_sf(
+      input_file,
+      query = ihydro:::.build_sql_in("Catchment_poly", "link_id", unique(link_id))
+    )
+    # A catchment stored as several rows (older caches): one row per link
+    if (anyDuplicated(catch$link_id) > 0L) {
+      catch <- dplyr::summarise(
+        dplyr::group_by(catch, link_id),
+        do_union = TRUE,
+        .groups = "drop"
       )
+    }
 
-      # A catchment can be stored as several polygon rows; dissolve them so
-      # each link yields exactly one row of statistics.
-      if (anyDuplicated(subbasins$link_id) > 0L) {
-        subbasins <- dplyr::summarise(
-          dplyr::group_by(subbasins, link_id),
-          do_union = TRUE,
-          .groups = "drop"
-        )
-      }
-
-      max_cells_in_memory <- ihydro:::.max_cells_in_memory_helper(
+    fun <- c(if (median) "median", if (!is.null(quantiles)) "quantile")
+    ee <- exactextractr::exact_extract(
+      x = rasts,
+      y = catch,
+      fun = fun,
+      quantiles = quantiles,
+      default_value = NA_real_,
+      max_cells_in_memory = ihydro:::.max_cells_in_memory_helper(
         mem_fraction = mem_fraction,
         n_cores = n_cores
-      )
+      ),
+      progress = FALSE,
+      force_df = TRUE,
+      full_colnames = TRUE
+    )
 
-      extra_out <- exactextractr::exact_extract(
-        x = all_rasts,
-        y = subbasins,
-        fun = fun,
-        quantiles = quantiles,
-        default_value = NA_real_,
-        max_cells_in_memory = max_cells_in_memory,
-        progress = FALSE,
-        force_df = TRUE,
-        full_colnames = TRUE
-      )
-
-      # exactextractr truncates quantile labels (0.025 -> "q02", 0.99 and
-      # 0.999 -> "q99"), so name the columns by position: medians first, then
-      # one block per quantile with one column per layer.
-      lyr_nms <- names(all_rasts)
-      new_nms <- c(
-        if (median) paste0("median.", lyr_nms),
-        if (!is.null(quantiles)) {
-          paste0(
-            rep(ihydro:::.quantile_label(quantiles), each = length(lyr_nms)),
-            ".",
-            lyr_nms
-          )
-        }
-      )
-      if (length(new_nms) != ncol(extra_out)) {
-        stop("Unexpected number of columns returned by exact_extract().")
+    # exactextractr truncates quantile labels (0.025 -> "q02"), so name the
+    # columns by position: medians first, then one block per quantile with
+    # one column per layer.
+    lyr <- names(rasts)
+    nms <- c(
+      if (median) paste0(lyr, "_lumped_median"),
+      if (!is.null(quantiles)) {
+        paste0(
+          rep(lyr, times = length(quantiles)),
+          "_lumped_",
+          rep(ihydro:::.quantile_label(quantiles), each = length(lyr))
+        )
       }
-      names(extra_out) <- new_nms
-
-      # SQLite returns `WHERE link_id IN (...)` rows in its own order, and
-      # exact_extract() returns one row per polygon in that order. Label each
-      # result with the polygon it was computed from, not the requested IDs.
-      link_id_otarget <- link_id[match(
-        as.character(subbasins$link_id),
-        as.character(link_id)
-      )]
-      sub_tbl <- tibble::tibble(
-        link_id_otarget = link_id_otarget,
-        subbasin_link_id = NA_character_
-      )
-    } else {
-      subbsn_rast <- terra::unwrap(subbsn_rast)
-      pairs <- tibble::tibble(
-        loi = c(numb_rast, cat_rast),
-        iDW = list(iDW_cols)
-      )
-      pairs <- tidyr::unnest(pairs, iDW)
-      pairs$new_cols <- paste(pairs[[1]], pairs[[2]], sep = ".")
-      pairs$count_col <- paste(pairs[[2]], pairs[[1]], sep = ".")
-      pairs <- tibble::as_tibble(pairs)
-
-      max_cells_in_memory <- ihydro:::.max_cells_in_memory_helper(
-        mem_fraction = mem_fraction,
-        n_cores = n_cores,
-        ncol = terra::nlyr(all_rasts)
-      )
-
-      stat_fns <- list(
-        sum = ~ {
-          if (sum(!is.na(.x)) == 0) {
-            return(NA_real_)
-          }
-          sum(.x, na.rm = TRUE)
-        },
-        mean = ~ {
-          if (sum(!is.na(.x)) == 0) {
-            return(NA_real_)
-          }
-          mean(.x, na.rm = TRUE)
-        },
-        stdev = ~ {
-          if (sum(!is.na(.x)) < 2) {
-            return(NA_real_)
-          }
-          stats::sd(.x, na.rm = TRUE)
-        },
-        variance = ~ {
-          if (sum(!is.na(.x)) < 2) {
-            return(NA_real_)
-          }
-          stats::var(.x, na.rm = TRUE)
-        },
-        count = ~ sum(!is.na(.x)),
-        min = ~ {
-          if (sum(!is.na(.x)) == 0) {
-            return(NA_real_)
-          }
-          min(.x, na.rm = TRUE)
-        },
-        max = ~ {
-          if (sum(!is.na(.x)) == 0) {
-            return(NA_real_)
-          }
-          max(.x, na.rm = TRUE)
-        }
-      )
-
-      sub_sum <- ihydro:::.extract_subbasin_stats(
-        link_id = link_id,
-        subbsn_rast = subbsn_rast,
-        all_rasts = all_rasts,
-        numb_rast = numb_rast,
-        cat_rast = cat_rast,
-        iDW_cols = iDW_cols,
-        pairs = pairs,
-        stat_fns = stat_fns,
-        max_cells_in_memory = max_cells_in_memory
-      )
-
-      extra_out <- sub_sum
-
-      sub_tbl <- tibble::tibble(
-        link_id_otarget = NA_character_,
-        subbasin_link_id = extra_out$link_id
-      )
-
-      extra_out <- dplyr::select(extra_out, -link_id)
+    )
+    if (length(nms) != ncol(ee)) {
+      stop("Unexpected number of columns returned by exact_extract().")
     }
+    names(ee) <- nms
+    # per layer: median, then quantiles
+    ord <- unlist(lapply(lyr, function(v) nms[startsWith(nms, paste0(v, "_lumped_"))]))
+    ee <- ee[, unique(ord), drop = FALSE]
 
     if (!is.null(progressor)) {
       progressor()
     }
 
-    gg <- gc(verbose = FALSE)
-
-    dplyr::bind_cols(
-      sub_tbl,
-      extra_out
-    )
+    tibble::as_tibble(cbind(
+      data.frame(link_id = as.character(catch$link_id)),
+      ee
+    ))
   }
 )
-
-#' Extract raster attributes for a single subbasin (with memory-safe batching)
-#'
-#' @param link_ids  Character vector of subbasin link IDs.
-#' @param subbsn_rast  Unwrapped `SpatRaster` with subbasin IDs (link_id * 1000).
-#' @param all_rasts  Unwrapped `SpatRaster` stack (LOI + iDW layers).
-#' @param numb_rast  Character vector of numeric LOI layer names.
-#' @param cat_rast   Character vector of categorical LOI layer names.
-#' @param pairs      Tibble with columns `loi`, `iDW` (unnested), `new_cols`, `count_col`.
-#' @param stat_fns   Named list of lambda functions passed to `dplyr::across`.
-#' @param max_cells_in_memory  Integer upper bound on cells loaded at once.
-#' @return A tibble with one row per `link_id`.
-#' @noRd
-.proc_batch <- function(
-    link_id,
-    sub_sel = NULL,
-    subbsn_rast,
-    all_rasts,
-    numb_rast,
-    cat_rast,
-    iDW_cols,
-    stat_fns,
-    pairs
-) {
-  # Don't know why round is necessary here
-  cells <- terra::cells(
-    subbsn_rast,
-    round(as.numeric(link_id) * 1000)
-  )
-
-  if (!is.null(sub_sel)) {
-    cells$link_id <- cells$link_id[sub_sel]
-  }
-
-  vals <- terra::extract(
-    all_rasts,
-    cells$link_id
-  )
-
-  vals <- tibble::as_tibble(vals)
-
-  out <- list()
-  out[[length(out) + 1]] <- tibble::tibble(
-    count.count_internal = length(cells$link_id)
-  )
-
-  if (length(numb_rast) > 0) {
-    out[[length(out) + 1]] <- dplyr::summarise(
-      tibble::as_tibble(vals),
-      dplyr::across(
-        dplyr::any_of(numb_rast),
-        .fns = stat_fns,
-        .names = "{.fn}.{.col}"
-      )
-    )
-  }
-
-  if (length(cat_rast) > 0) {
-    out[[length(out) + 1]] <- dplyr::summarise(
-      tibble::as_tibble(vals),
-      dplyr::across(
-        dplyr::any_of(cat_rast),
-        .fns = stat_fns[names(stat_fns) == "sum"],
-        .names = "{.fn}.{.col}"
-      )
-    )
-  }
-
-  if (length(iDW_cols) > 0) {
-    out[[length(out) + 1]] <- dplyr::summarise(
-      tibble::as_tibble(vals),
-      dplyr::across(
-        dplyr::any_of(iDW_cols),
-        .fns = stat_fns[names(stat_fns) == "sum"],
-        .names = "{.fn}.{.col}"
-      )
-    )
-  }
-
-  for (i in seq_len(nrow(pairs))) {
-    v1 <- try(suppressWarnings(Hmisc::wtd.var(
-      vals[[pairs[[1]][i]]],
-      vals[[pairs[[2]][i]]],
-      method = "ML" # This returns population level variance
-    )),
-    silent = TRUE)
-
-    if (inherits(v1,"try-error")) {
-      v1 <- NA_real_
-    }
-
-    out[[length(out) + 1]] <- tibble::tibble(
-      weighted_mean = suppressWarnings(Hmisc::wtd.mean(
-        vals[[pairs[[1]][i]]],
-        vals[[pairs[[2]][i]]]
-      )),
-      weighted_variance = v1,
-      weighted_sum = sum(
-        vals[[pairs[[1]][i]]] * vals[[pairs[[2]][i]]],
-        na.rm = T
-      )
-    )
-    colnames(out[[length(out)]]) <- paste(
-      colnames(out[[length(out)]]),
-      pairs[[3]][[i]],
-      sep = "."
-    )
-
-    out[[length(out) + 1]] <- tibble::tibble(
-      weighted_sum = sum(
-        !is.na(vals[[pairs[[1]][i]]]) * vals[[pairs[[2]][i]]],
-        na.rm = T
-      )
-    )
-    colnames(out[[length(out)]]) <- paste(
-      colnames(out[[length(out)]]),
-      pairs[[4]][[i]],
-      sep = "."
-    )
-  }
-
-  out <- purrr::list_cbind(out)
-  out$link_id <- link_id
-
-  return(out)
-}
-
-
-#' Extract and summarise per-subbasin raster statistics with memory-safe batching
-#'
-#' @param link_ids  Character vector of subbasin link IDs.
-#' @param subbsn_rast  Unwrapped `SpatRaster` with subbasin IDs (link_id * 1000).
-#' @param all_rasts  Unwrapped `SpatRaster` stack (LOI + iDW layers).
-#' @param numb_rast  Character vector of numeric LOI layer names.
-#' @param cat_rast   Character vector of categorical LOI layer names.
-#' @param pairs      Tibble with columns `loi`, `iDW` (unnested), `new_cols`, `count_col`.
-#' @param stat_fns   Named list of lambda functions passed to `dplyr::across`.
-#' @param max_cells_in_memory  Integer upper bound on cells loaded at once.
-#' @return A tibble with one row per `link_id`.
-#' @noRd
-.extract_subbasin_stats <- function(
-    link_ids,
-    subbsn_rast,
-    all_rasts,
-    numb_rast,
-    cat_rast,
-    iDW_cols,
-    pairs,
-    stat_fns,
-    max_cells_in_memory
-) {
-  # Count cells per link_id
-  cell_counts <- lapply(
-    as.numeric(link_ids) * 1000,
-    function(x) {
-      # Don't know why round is necessary here
-      length(terra::cells(subbsn_rast, round(x))$link_id)
-    }
-  )
-  names(cell_counts) <- link_ids
-
-  # Batch link_ids
-  batches <- lapply(
-    cell_counts,
-    function(x) {
-      split(
-        seq_len(x),
-        rep(
-          1:ceiling(x / max_cells_in_memory),
-          each = max_cells_in_memory,
-          length.out = x
-        )
-      )
-    }
-  )
-
-  # Process each batch
-  batch_results <- purrr::map2(
-    names(batches),
-    batches,
-    function(link_id, x) {
-      lapply(x, function(y) {
-        ihydro:::.proc_batch(
-          link_id = link_id,
-          sub_sel = y,
-          subbsn_rast = subbsn_rast,
-          all_rasts = all_rasts,
-          numb_rast = numb_rast,
-          cat_rast = cat_rast,
-          iDW_cols = iDW_cols,
-          stat_fns = stat_fns,
-          pairs = pairs
-        )
-      })
-    }
-  )
-
-  batch_results <- lapply(batch_results, purrr::list_rbind, names_to = "batch" )
-  purrr::list_rbind(batch_results)
-}
-
-#' Create subbasin extraction plan
-#' @noRd
-.extract_planner <- function(
-    input,
-    subb_ids,
-    loi_rast_input,
-    numb_rast,
-    cat_rast,
-    iDW_rast_input,
-    iDW_cols,
-    mem_fraction = 0.5,
-    n_cores = 1L,
-    chunks_per_worker = 1L,
-    fun = c(
-      "mean",
-      "sd",
-      "var",
-      "cv",
-      "min",
-      "max",
-      "sum",
-      "count",
-      "median",
-      "quantile"
-    ),
-    quantiles = NULL,
-    temp_dir = NULL,
-    verbose = FALSE
-) {
-  fun <- match.arg(fun, several.ok = TRUE)
-
-  safe_kmeans <- function(x, centers, ...) {
-    x0 <- x
-    x <- dplyr::group_by(x[, c("link_id", "cent_x", "cent_y")], link_id)
-    x <- dplyr::summarise(
-      x,
-      cent_x = mean(cent_x),
-      cent_y = mean(cent_y),
-      .groups = "drop"
-    )
-    if (nrow(x) <= centers) {
-      if (nrow(x) == nrow(x0)) {
-        return(
-          list(
-            cluster = seq_len(nrow(x))
-          )
-        )
-      } else {
-        tmp <- x0 |>
-          dplyr::group_by(link_id) |>
-          dplyr::mutate(cluster = dplyr::cur_group_id())
-
-        return(
-          list(
-            cluster = tmp$cluster
-          )
-        )
-      }
-    }
-    x$clust <- unlist(kmeans(x[, c("cent_x", "cent_y")], centers, ...)$cluster)
-    x <- dplyr::select(x, link_id, clust)
-    out <- dplyr::left_join(
-      x0,
-      x,
-      by = "link_id"
-    )
-
-    return(
-      list(
-        cluster = out$clust
-      )
-    )
-  }
-
-  ws_lumped <- "lumped" %in% iDW_cols
-  ws_s <- iDW_cols[iDW_cols %in% c("iFLS", "HAiFLS")]
-  ws_o <- iDW_cols[iDW_cols %in% c("iFLO", "HAiFLO")]
-
-  subb_lookup <- ihydro::read_ihydro(
-    input,
-    "us_flowpaths"
-  ) |>
-    dplyr::select(
-      final_link_id = pour_point_id,
-      link_id = origin_link_id #subbasin ID
-    ) |>
-    dplyr::filter(
-      final_link_id %in% subb_ids$link_id
-    )
-
-  subbasins <- sf::read_sf(
-    input$outfile,
-    query = .build_sql_in(
-      "Subbasins_poly",
-      "link_id",
-      as.numeric(unique(subb_lookup$link_id))
-    )
-  )
-
-  n_jobs <- chunks_per_worker
-  n_jobs <- min(n_jobs, nrow(subbasins))
-
-  subbasins$cent <- sf::st_centroid(subbasins$geom)
-  subbasins$cent_x <- sf::st_coordinates(subbasins$cent)[, 1]
-  subbasins$cent_y <- sf::st_coordinates(subbasins$cent)[, 2]
-
-  tasks <- dplyr::select(
-    tibble::as_tibble(subbasins),
-    -geom,
-    -cent
-  )
-  tasks$link_id <- as.character(tasks$link_id)
-
-  tasks <- dplyr::left_join(
-    tasks,
-    dplyr::select(subb_ids, link_id, unn_group),
-    by = "link_id"
-  )
-
-  subb_unn_group <- subb_lookup |>
-    dplyr::left_join(
-      tasks[, c("link_id", "unn_group")],
-      by = c("final_link_id" = "link_id")
-    ) |>
-    dplyr::select(-final_link_id)
-
-  tasks_s <- NULL
-  tasks_o <- NULL
-  tasks_lump <- NULL
-
-  # Subbasin tasks also carry the lumped mean/sd/min/max/sum statistics, so
-  # they are needed whenever "lumped" is requested, not only for iFLS/iFLO.
-  if (ws_lumped || length(ws_s) > 0L || length(ws_o) > 0L) {
-    tasks_s_group <- safe_kmeans(
-      tasks[, c("link_id", "cent_x", "cent_y")],
-      n_jobs
-    )$cluster
-
-    tasks_s <- lapply(
-      split(tasks$link_id, tasks_s_group),
-      function(x) {
-        unn_grp <- c()
-        if (length(ws_o) > 0L) {
-          unn_grp <- unique(subb_unn_group$unn_group[
-            subb_unn_group$link_id %in% x
-          ])
-          unn_grp <- as.vector(sapply(ws_o, function(x) {
-            paste0(x, "_unn_group", unn_grp)
-          }))
-        }
-
-        list(
-          input_file = input$outfile,
-          link_id = x,
-          loi_rast_input = loi_rast_input$outfile,
-          loi_summary = TRUE,
-          numb_rast = numb_rast,
-          cat_rast = cat_rast,
-          iDW_rast_input = iDW_rast_input$outfile,
-          iDW_cols = c(ws_s, unn_grp),
-          mem_fraction = mem_fraction,
-          n_cores = n_cores,
-          include_count = TRUE #!count_with_o #!count_with_o
-        )
-      }
-    )
-  }
-
-  # develop ws_lump tasks
-  if ("median" %in% fun || !is.null(quantiles)) {
-    tasks_lump <- dplyr::arrange(subb_ids, USChnLn_To)
-    tasks_lump <- split(
-      tasks_lump$link_id,
-      rep(1:n_jobs, length.out = nrow(tasks_lump))
-    )
-
-    tasks_lump <- lapply(
-      tasks_lump,
-      function(x) {
-        list(
-          input_file = input$outfile,
-          link_id = x,
-          loi_rast_input = loi_rast_input$outfile,
-          loi_summary = FALSE,
-          numb_rast = numb_rast,
-          cat_rast = NULL,
-          iDW_rast_input = NULL,
-          iDW_cols = NULL,
-          catch_source = "Catchment_poly",
-          median = "median" %in% fun,
-          quantiles = quantiles,
-          mem_fraction = mem_fraction,
-          n_cores = n_cores,
-          include_count = FALSE
-        )
-      }
-    )
-  }
-
-  out <- list(ws_lump = tasks_lump, ws_s = tasks_s, ws_o = tasks_o)
-  return(out)
-}
-
-#' Summarize subbasin extraction results at the catchment scale
-#' @param extract_value List of tibbles from .extract_subbasins()
-#' @param weighting_scheme Character vector, e.g. c("lumped", "iFLS", "HAiFLS", ...)
-#' @param loi_numeric_stats Character vector, e.g. c("mean", "sd", "variance", ...)
-#' @param numeric_vars Character vector of numeric variable names (e.g. c("slope"))
-#' @param cat_vars Character vector of categorical variable names (e.g. c("LC_1", ...))
-#' @return Tibble with one row per catchment (link_id_otarget), columns for each summary
-#' @noRd
-.summarize_catchment <- function(
-    extract_value,
-    weighting_scheme,
-    loi_numeric_stats,
-    numeric_vars,
-    cat_vars,
-    quantiles = NULL
-) {
-  # Helper: Pivot and clean
-  clean_data <- function(df) {
-    df[sapply(df, is.nan)] <- NA_real_
-    df
-  }
-
-  # Summarize ws_lump (medians/quantiles only)
-  q_labels <- if (!is.null(quantiles)) .quantile_label(quantiles) else character(0)
-  summarize_ws_lump <- function(df) {
-    res <- list()
-    for (var in numeric_vars) {
-      if ("median" %in% loi_numeric_stats) {
-        res[[paste0(var, "_lumped_median")]] <- df[[paste0("median.", var)]]
-      }
-      for (ql in q_labels) {
-        res[[paste0(var, "_lumped_", ql)]] <- df[[paste0(ql, ".", var)]]
-      }
-    }
-    tibble::as_tibble(purrr::compact(res))
-  }
-
-  summarize_ws_so <- function(df) {
-    res <- list()
-    # Lumped stats
-    if ("lumped" %in% weighting_scheme) {
-      for (var in numeric_vars) {
-        mean_col <- paste0("mean.", var)
-        var_col <- paste0("variance.", var)
-        n_col <- paste0("count.", var)
-        cnt_col <- "count.count_internal"
-        if (all(c(mean_col, var_col, n_col) %in% names(df))) {
-          sub_mean <- df[[mean_col]]
-          sub_var <- df[[var_col]]
-          sub_n <- df[[n_col]]
-          sub_cnt <- df[[cnt_col]]
-          if ("mean" %in% loi_numeric_stats) {
-            res[[paste0(var, "_lumped_mean")]] <- combine_lumped_mean(
-              sub_mean,
-              sub_n,
-              sub_cnt
-            )
-          }
-          if ("sd" %in% loi_numeric_stats) {
-            res[[paste0(var, "_lumped_sd")]] <- combine_lumped_sample_sd(
-              sub_mean,
-              sub_var,
-              sub_n,
-              sub_cnt
-            )
-          }
-          if ("variance" %in% loi_numeric_stats) {
-            res[[paste0(var, "_lumped_variance")]] <- combine_lumped_sample_var(
-              sub_mean,
-              sub_var,
-              sub_n,
-              sub_cnt
-            )
-          }
-          if ("min" %in% loi_numeric_stats) {
-            res[[paste0(var, "_lumped_min")]] <- min(
-              df[[paste0("min.", var)]],
-              na.rm = TRUE
-            )
-          }
-          if ("max" %in% loi_numeric_stats) {
-            res[[paste0(var, "_lumped_max")]] <- max(
-              df[[paste0("max.", var)]],
-              na.rm = TRUE
-            )
-          }
-          if ("sum" %in% loi_numeric_stats) {
-            res[[paste0(var, "_lumped_sum")]] <- sum(
-              df[[paste0("sum.", var)]],
-              na.rm = TRUE
-            )
-          }
-        }
-      }
-      for (cat in cat_vars) {
-        sum_col <- paste0("sum.", cat)
-        count_col <- "count.count_internal"
-        if (sum_col %in% names(df) && count_col %in% names(df)) {
-          res[[paste0(cat, "_lumped_prop")]] <- sum(
-            df[[sum_col]],
-            na.rm = TRUE
-          ) /
-            sum(df[[count_col]], na.rm = TRUE)
-        }
-      }
-    }
-    # S/O-targeted iDW
-    for (ws in intersect(
-      weighting_scheme,
-      c("iFLS", "HAiFLS", "iFLO", "HAiFLO")
-    )) {
-      for (var in numeric_vars) {
-        mean_col <- paste0("weighted_mean.", var, ".", ws)
-        var_col <- paste0("weighted_variance.", var, ".", ws)
-        sum_col <- paste0("weighted_sum.", var, ".", ws)
-        wt_col <- paste0("weighted_sum.", ws, ".", var)
-        cnt_col <- "count.count_internal"
-        if (all(c(mean_col, var_col, wt_col) %in% names(df))) {
-          sub_mean <- df[[mean_col]]
-          sub_var <- df[[var_col]]
-          sub_wt <- df[[wt_col]]
-          sub_cnt <- df[[cnt_col]]
-          if ("mean" %in% loi_numeric_stats) {
-            res[[paste0(var, "_", ws, "_mean")]] <- combine_weighted_mean(
-              sub_mean,
-              sub_wt,
-              sub_cnt
-            )
-          }
-          if ("sd" %in% loi_numeric_stats) {
-            res[[paste0(var, "_", ws, "_sd")]] <- combine_weighted_sample_sd( #combine_weighted_sample_sd
-              sub_mean,
-              sub_var,
-              sub_wt,
-              sub_cnt
-            )
-          }
-          if ("variance" %in% loi_numeric_stats) {
-            res[[paste0(var, "_", ws, "_variance")]] <- combine_weighted_sample_var(
-              sub_mean,
-              sub_var,
-              sub_wt,
-              sub_cnt
-            )
-          }
-          if ("sum" %in% loi_numeric_stats && sum_col %in% names(df)) {
-            res[[paste0(var, "_", ws, "_sum")]] <- sum(
-              df[[sum_col]],
-              na.rm = TRUE
-            )
-          }
-        }
-      }
-      for (cat in cat_vars) {
-        sum_col <- paste0("weighted_sum.", cat, ".", ws)
-        wt_col <- paste0("sum.", ws)
-        if (sum_col %in% names(df) && wt_col %in% names(df)) {
-          res[[paste0(cat, "_", ws, "_prop")]] <- sum(
-            df[[sum_col]],
-            na.rm = TRUE
-          ) /
-            sum(df[[wt_col]], na.rm = TRUE)
-        }
-      }
-    }
-    tibble::as_tibble(res)
-  }
-
-  # Main logic
-  result <- list()
-  if (!is.null(extract_value$ws_lump) && nrow(extract_value$ws_lump) > 0) {
-    ws_lump <- clean_data(extract_value$ws_lump)
-    result$ws_lump <- ws_lump |>
-      dplyr::group_by(link_id_otarget) |>
-      tidyr::nest() |>
-      dplyr::mutate(summary = purrr::map(data, summarize_ws_lump))
-  }
-  if (!is.null(extract_value$ws_s) && nrow(extract_value$ws_s) > 0) {
-    ws_s <- clean_data(extract_value$ws_s)
-    result$ws_s <- ws_s |>
-      dplyr::group_by(link_id_otarget) |>
-      tidyr::nest() |>
-      dplyr::mutate(summary = purrr::map(data, summarize_ws_so))
-  }
-
-  # Unnest and join all summaries
-  result <- purrr::map(
-    result,
-    ~ dplyr::select(.x, -data) |> tidyr::unnest(summary)
-  )
-  result <- result[sapply(result, nrow) != 0]
-  out <- purrr::reduce(result, dplyr::left_join, by = "link_id_otarget")
-  out <- dplyr::ungroup(out)
-  dplyr::rename(out, link_id = link_id_otarget)
-}

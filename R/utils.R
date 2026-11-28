@@ -140,6 +140,43 @@
   )
 }
 
+# ── GPKG layer helpers ────────────────────────────────────────────────────────
+
+#' Index `link_id` of GeoPackage layers
+#'
+#' `sf::write_sf()` indexes no attribute column, so a lookup by `link_id`
+#' would otherwise read every row's geometry. Layers that do not exist are
+#' skipped; existing indexes are kept, and later appends keep them current.
+#' @noRd
+.index_link_id <- function(db_fp, layers) {
+  con <- DBI::dbConnect(RSQLite::SQLite(), db_fp)
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
+  for (lyr in intersect(layers, DBI::dbListTables(con))) {
+    DBI::dbExecute(
+      con,
+      sprintf(
+        'CREATE INDEX IF NOT EXISTS "%s_link_id" ON "%s"(link_id)',
+        lyr,
+        lyr
+      )
+    )
+  }
+  invisible(NULL)
+}
+
+#' Declared geometry type of a GeoPackage layer (`NA` if absent)
+#' @noRd
+.gpkg_geom_type <- function(db_fp, layer) {
+  con <- DBI::dbConnect(RSQLite::SQLite(), db_fp)
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
+  out <- DBI::dbGetQuery(
+    con,
+    "SELECT geometry_type_name FROM gpkg_geometry_columns WHERE table_name = ?",
+    params = list(layer)
+  )
+  if (nrow(out) == 0L) NA_character_ else toupper(out[[1]][[1]])
+}
+
 # ── GPKG raster writer ────────────────────────────────────────────────────────
 
 #' Write a SpatRaster layer into a GeoPackage
@@ -212,15 +249,33 @@
 # ── Temp-directory helper ─────────────────────────────────────────────────────
 
 #' Ensure a temporary directory exists, return its normalised path
+#'
+#' The result carries `attr(, "created")`: `TRUE` if this call created the
+#' folder. Only such folders are removed by [.cleanup_temp_dir()], so a
+#' `temp_dir` the caller passes in (or one created by an outer ihydro call) is
+#' never deleted.
 #' @noRd
 .ensure_temp_dir <- function(temp_dir = NULL) {
   if (is.null(temp_dir)) {
     temp_dir <- tempfile()
   }
+  created <- FALSE
   if (!dir.exists(temp_dir)) {
     dir.create(temp_dir, recursive = TRUE)
+    created <- TRUE
   }
-  normalizePath(temp_dir)
+  out <- normalizePath(temp_dir)
+  attr(out, "created") <- created
+  out
+}
+
+#' Remove a temporary folder if [.ensure_temp_dir()] created it
+#' @noRd
+.cleanup_temp_dir <- function(temp_dir) {
+  if (isTRUE(attr(temp_dir, "created"))) {
+    unlink(temp_dir, recursive = TRUE, force = TRUE)
+  }
+  invisible(NULL)
 }
 
 # ── Worker-count helper ──────────────────────────────────────────────────────

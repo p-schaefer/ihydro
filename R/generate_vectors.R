@@ -135,6 +135,7 @@ generate_vectors <- function(
   }
 
   temp_dir <- .ensure_temp_dir(temp_dir)
+  on.exit(.cleanup_temp_dir(temp_dir), add = TRUE)
   extra_attr <- match.arg(extra_attr, several.ok = TRUE)
 
   if (verbose) {

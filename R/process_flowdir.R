@@ -11,11 +11,16 @@
 #' - with `burn_depth`, then the dem covered by the supplied stream lines is depressed
 #' into the landscape by `burn_depth` meters.
 #' - [whitebox::wbt_feature_preserving_smoothing] is applied
-#' - if `stream_keep_thresh` is provided, then the overlap between `burn_streams`
-#'  and `dem_streams_d8` is calculated and only stream segments >= `stream_keep_thresh`
-#'  will be kept in the final product (note that this option should only be specified
-#'  if the `burn_streams` is considered highly accurate, and is burned into the DEM
-#'  deeply enough that extracted streams closely align)
+#' - if `stream_keep_thresh` is provided, `dem_streams_d8_sub` keeps only the
+#'  DEM-derived streams that follow `burn_streams`. Each stream link of
+#'  `dem_streams_d8` is cut into pieces of about `chunk_size` meters. A piece's
+#'  overlap is the share of its `stream_keep_dembuff` buffer that lies inside the
+#'  `stream_keep_burnbuff` buffer of `burn_streams`. Each link is then trimmed
+#'  from its upstream end up to the first piece whose overlap exceeds
+#'  `stream_keep_thresh`, and that piece and everything downstream of it on the
+#'  link are kept. Links without such a piece are dropped. (This option should
+#'  only be used if `burn_streams` is considered highly accurate, and is burned
+#'  into the DEM deeply enough that extracted streams closely align.)
 #'
 #' `depression_corr` can apply
 #' filling [whitebox::wbt_fill_depressions()] or breaching
@@ -25,8 +30,23 @@
 #' @param threshold Integer. Flow accumulation threshold for stream initiation.
 #' @param burn_streams Optional stream layer to burn into the DEM.
 #' @param burn_depth Numeric burn depth in map elevation units (default `NULL`).
-#' @param stream_keep_thresh Numeric minimum proportion of overlap between `burn_streams`
-#' and stream segments extracted from DEM to keep in final stream layer (see details)
+#' @param stream_keep_thresh Numeric in (0, 1], or `NULL` (default, keep all
+#'   DEM-derived streams). Minimum proportion of a DEM-derived stream piece
+#'   that must lie within `stream_keep_burnbuff` of `burn_streams` (see
+#'   Details in [process_flowdir()]).
+#' @param chunk_size Numeric, in meters (default 250). Only used with
+#'   `stream_keep_thresh`: each DEM-derived stream link is cut into pieces of
+#'   about this length before its overlap with `burn_streams` is measured.
+#'   Smaller pieces trim links more precisely but take longer.
+#' @param stream_keep_burnbuff Numeric, in meters (default 25). Only used with
+#'   `stream_keep_thresh`: half-width of the buffer (flat ends) around
+#'   `burn_streams` that a DEM-derived stream must fall into to count as
+#'   overlapping. Larger values tolerate more positional error in
+#'   `burn_streams`.
+#' @param stream_keep_dembuff Numeric, in meters (default 1). Only used with
+#'   `stream_keep_thresh`: half-width of the buffer (flat ends) drawn around
+#'   each DEM-derived stream piece; its share inside the `burn_streams` buffer
+#'   is the piece's overlap.
 #' @param burn_slope_dist Numeric burn slope width in meters (default `NULL`).
 #' @param burn_slope_depth Numeric burn slope depth in map elevation units (default `NULL`).
 #' @param min_length Numeric. Minimum tributary length in meters; shorter 1st-order
@@ -167,6 +187,8 @@ process_flowdir <- function(
   }
 
   temp_dir <- .ensure_temp_dir(temp_dir)
+  # returned products can still reference files in temp_dir
+  on.exit(if (!isTRUE(return_products)) .cleanup_temp_dir(temp_dir), add = TRUE)
   depression_corr <- match.arg(depression_corr)
 
   out_dir <- dirname(output_filename)

@@ -230,114 +230,77 @@ test_that("pooled weighted SD from chunk summaries matches direct calculation (H
   expect_equal(lumped_pooled_sd, raw_lmp_sd, tolerance = 1e-7)
 })
 
-test_that("combine_* functions match Hmisc and direct calculation using exactextractr chunk output", {
+test_that("subbasin sums pooled over subbasins equal statistics over all cells", {
   set.seed(123)
-  vals <- matrix(runif(20, 1, 10), nrow = 4)
-  wts <- matrix(runif(20, 0.5, 2), nrow = 4)
-  vals[c(7, 13)] <- NA_real_
-  wts[5] <- NA_real_
-  r <- rast(vals)
-  wr <- rast(wts)
+  n <- 300
+  g <- sample(1:4, n, replace = TRUE) # four "subbasins"
+  x <- runif(n, 100, 110) # offset values: checks the moment shift
+  x[c(7, 13, 50)] <- NA
+  w <- runif(n, 0.05, 1)
+  w[c(5, 60)] <- NA
+  w[c(8, 9)] <- 0
+  k <- ifelse(runif(n) > 0.6, 1, NA) # one class of a categorical layer
+  vals <- cbind(x = x, k = k, iFLS = w)
+  shift <- c(x = 104)
 
-  v1 <- vect(
-    matrix(c(0, 0, 0, 2, 2, 2, 2, 0), ncol = 2, byrow = TRUE),
-    type = "polygons"
+  sub <- rowsum(
+    ihydro:::.block_contrib(vals, "x", "k", "iFLS", shift, lumped = TRUE),
+    g
   )
-  v2 <- vect(
-    matrix(c(2, 0, 2, 2, 4, 2, 4, 0), ncol = 2, byrow = TRUE),
-    type = "polygons"
-  )
-  v_all <- vect(
-    matrix(
-      c(0, 0, 0, 2, 2, 2, 2, 0, 2, 0, 2, 2, 4, 2, 4, 0),
-      ncol = 2,
-      byrow = TRUE
-    ),
-    type = "polygons"
-  )
-
-  # Get chunk stats
-  get_chunk_stats <- function(poly) {
-    df <- exact_extract(
-      r,
-      st_as_sf(poly),
-      fun = c("mean", "stdev", "count", "weighted_mean", "weighted_stdev"),
-      weights = wr,
-      default_weight = 0
-    )
-    rw <- terra::clamp(r, 1, 1)
-    W <- exact_extract(
-      wr,
-      st_as_sf(poly),
-      fun = "weighted_sum",
-      weights = rw,
-      default_weight = 0
-    )[[1]]
-    lumped_var <- (df$stdev)^2
-    weighted_var <- (df$weighted_stdev)^2
-    list(
-      mean = df$mean,
-      var = lumped_var,
-      count = df$count,
-      weighted_mean = df$weighted_mean,
-      weighted_var = weighted_var,
-      weighted_sum = W
-    )
+  catch <- list(1:2, 1:4) # two catchments: subbasins 1-2 and 1-4
+  P <- t(sapply(catch, function(s) as.numeric(1:4 %in% s)))
+  tot <- P %*% sub
+  sel <- lapply(catch, function(s) g %in% s)
+  mm <- function(f) {
+    matrix(sapply(sel, function(s) f(x[s], na.rm = TRUE)), dimnames = list(NULL, "x"))
   }
 
-  s1 <- get_chunk_stats(v1)
-  s2 <- get_chunk_stats(v2)
-
-  # Pool using your functions
-  lumped_mean <- combine_lumped_mean(
-    c(s1$mean, s2$mean),
-    c(s1$count, s2$count),
-    c(s1$count, s2$count)
+  st <- ihydro:::.catchment_stats(
+    tot,
+    tmin = mm(min),
+    tmax = mm(max),
+    numb = "x",
+    cat = "k",
+    weighting_scheme = c("lumped", "iFLS"),
+    loi_numeric_stats = c("mean", "sd", "variance", "min", "max", "sum"),
+    shift = shift
   )
-  lumped_var <- combine_lumped_sample_var(
-    c(s1$mean, s2$mean),
-    c(s1$var, s2$var),
-    c(s1$count, s2$count),
-    c(s1$count, s2$count)
+
+  for (i in seq_along(sel)) {
+    s <- sel[[i]]
+    xs <- x[s & !is.na(x)]
+    expect_equal(st$x_lumped_mean[i], mean(xs), tolerance = 1e-12)
+    expect_equal(st$x_lumped_sd[i], sd(xs), tolerance = 1e-10)
+    expect_equal(st$x_lumped_sum[i], sum(xs), tolerance = 1e-12)
+    expect_equal(st$k_lumped_prop[i], sum(k[s], na.rm = TRUE) / sum(s), tolerance = 1e-12)
+
+    ok <- s & !is.na(x) & !is.na(w)
+    W <- sum(w[ok])
+    mu <- sum(w[ok] * x[ok]) / W
+    M <- sum(w[ok] > 0)
+    sd_hw <- sqrt(sum(w[ok] * (x[ok] - mu)^2) / (W * (M - 1) / M))
+    expect_equal(st$x_iFLS_mean[i], Hmisc::wtd.mean(x[s], w[s]), tolerance = 1e-12)
+    expect_equal(st$x_iFLS_sd[i], sd_hw, tolerance = 1e-10)
+    expect_equal(st$x_iFLS_variance[i], sd_hw^2, tolerance = 1e-10)
+    expect_equal(st$x_iFLS_sum[i], sum(w[ok] * x[ok]), tolerance = 1e-12)
+
+    wp <- s & !is.na(w)
+    expect_equal(
+      st$k_iFLS_prop[i],
+      sum(w[wp] * ifelse(is.na(k[wp]), 0, k[wp])) / sum(w[wp]),
+      tolerance = 1e-12
+    )
+  }
+})
+
+test_that("the distance-weighted SD equals the sample SD with equal weights", {
+  x <- c(3, 1, 4, 1, 5, 9, 2, 6)
+  vals <- cbind(x = x, iFLS = 1)
+  tot <- colSums(ihydro:::.block_contrib(vals, "x", character(0), "iFLS", c(x = 0), lumped = FALSE))
+  st <- ihydro:::.catchment_stats(
+    t(tot), tmin = NULL, tmax = NULL, numb = "x", cat = character(0),
+    weighting_scheme = "iFLS", loi_numeric_stats = c("mean", "sd"), shift = c(x = 0)
   )
-  lumped_sd <- sqrt(lumped_var)
-
-  weighted_mean <- combine_weighted_mean(
-    c(s1$weighted_mean, s2$weighted_mean),
-    c(s1$weighted_sum, s2$weighted_sum),
-    c(s1$weighted_sum, s2$weighted_sum)
-  )
-  weighted_var <- combine_weighted_sample_var(
-    c(s1$weighted_mean, s2$weighted_mean),
-    c(s1$weighted_var, s2$weighted_var),
-    c(s1$weighted_sum, s2$weighted_sum),
-    c(s1$weighted_sum, s2$weighted_sum)
-  )
-  weighted_sd <- sqrt(weighted_var)
-
-  # Direct calculation on all values
-  vals_all0 <- exact_extract(r, st_as_sf(v_all))[[1]]$value
-  wts_all0 <- exact_extract(wr, st_as_sf(v_all))[[1]]$value
-  ok_all <- !is.na(vals_all0) & !is.na(wts_all0) & wts_all0 > 0
-  vals_all <- vals_all0[ok_all]
-  wts_all <- wts_all0[ok_all]
-  W_all <- sum(wts_all)
-  mean_all <- sum(wts_all * vals_all) / W_all
-  var_all_unbiased <- sum(wts_all * (vals_all - mean_all)^2) / (W_all - 1)
-  sd_all <- sqrt(var_all_unbiased)
-
-  # Hmisc reference
-  raw_wtd_mean <- Hmisc::wtd.mean(vals_all0, wts_all0)
-  raw_wtd_sd <- sqrt(Hmisc::wtd.var(vals_all0, wts_all0))
-  raw_lmp_mean <- Hmisc::wtd.mean(vals_all0)
-  raw_lmp_sd <- sqrt(Hmisc::wtd.var(vals_all0))
-
-  # Check means
-  expect_equal(lumped_mean, raw_lmp_mean, tolerance = 1e-7)
-  expect_equal(weighted_mean, raw_wtd_mean, tolerance = 1e-7)
-
-  # Check SDs
-  expect_equal(lumped_sd, raw_lmp_sd, tolerance = 1e-7)
-  expect_equal(weighted_sd, raw_wtd_sd, tolerance = 1e-7)
-  expect_equal(weighted_sd, sd_all, tolerance = 1e-7)
+  expect_equal(st$x_iFLS_sd, sd(x), tolerance = 1e-12)
+  expect_equal(st$x_iFLS_mean, mean(x), tolerance = 1e-12)
 })

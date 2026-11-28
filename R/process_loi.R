@@ -131,6 +131,7 @@ process_loi <- function(
   }
 
   temp_dir <- .ensure_temp_dir(temp_dir)
+  on.exit(.cleanup_temp_dir(temp_dir), add = TRUE)
 
   if (!inherits(num_inputs, "list")) {
     cli::cli_abort("{.arg num_inputs} must be a named list.")

@@ -9,6 +9,9 @@
 #' @param input An `ihydro` object from [trace_flowpaths()].
 #' @param pwise_all_links Logical. Calculate all flow un-connected pairwise distances?
 #' @param verbose Logical.
+#' @param return_products Logical. If `TRUE`, the `funcon_pwise_dist` and
+#'   `fcon_pwise_dist` tables are also returned (as tibbles) in the result,
+#'   in addition to being written to the GeoPackage.
 #'
 #' @return The input `ihydro` object with distance tables added.
 #' The contained tables in the output GeoPackage are:

@@ -110,6 +110,7 @@ trace_flowpaths <- function(
   }
 
   temp_dir <- .ensure_temp_dir(temp_dir)
+  on.exit(.cleanup_temp_dir(temp_dir), add = TRUE)
   db_fp <- input$outfile
 
   site_id_col <- .read_site_id_col(db_fp)

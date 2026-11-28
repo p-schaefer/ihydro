@@ -149,6 +149,8 @@ process_hydrology <- function(
   }
 
   temp_dir <- .ensure_temp_dir(temp_dir)
+  # returned products can still reference files in temp_dir
+  on.exit(if (!isTRUE(return_products)) .cleanup_temp_dir(temp_dir), add = TRUE)
   output_filename <- normalizePath(output_filename, mustWork = FALSE)
   if (!grepl("\\.gpkg$", output_filename)) {
     cli::cli_abort("{.arg output_filename} must end in {.val .gpkg}.")

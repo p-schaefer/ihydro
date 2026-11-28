@@ -421,3 +421,235 @@ test_that("lumped statistics do not depend on which other weighting schemes are 
   expect_equal(lump_only, with_s, ignore_attr = TRUE)
   expect_equal(with_o, with_s, ignore_attr = TRUE)
 })
+
+# ── Helpers for the outlet-weight and attribute checks below ────────────────
+
+.upstream_cells <- function(fx, lk, dem) {
+  subb <- ihydro::read_ihydro(fx$hy, "Subbasins_poly")
+  usf <- ihydro::read_ihydro(fx$hy, "us_flowpaths")
+  sb <- subb[subb$link_id %in% usf$origin_link_id[usf$pour_point_id == lk], ]
+  terra::rasterize(terra::vect(sb), dem, field = 1)
+}
+
+.multi_subbasin_links <- function(fx, n = 3, min_sub = 3) {
+  usf <- ihydro::read_ihydro(fx$hy, "us_flowpaths")
+  n_sub <- table(as.character(usf$pour_point_id))
+  ids <- fx$links[fx$links %in% names(n_sub)[n_sub >= min_sub]]
+  utils::head(ids, n)
+}
+
+# ── Issues 8, 10: distance-weighted statistics over all catchment cells ─────
+
+test_that("distance-weighted means and SDs equal the statistics over all catchment cells", {
+  fx <- .reg_fixture()
+  future::plan(future::sequential)
+  ids <- .multi_subbasin_links(fx)
+  expect_gt(length(ids), 0)
+  wf <- file.path(fx$wd, "w_issue8.gpkg")
+  unlink(wf)
+  w <- ihydro::prep_weights(fx$hy, wf, link_id = ids, weighting_scheme = c("iFLS", "iFLO", "HAiFLO"))
+  out <- ihydro::fasttrib_points(
+    input = fx$hy,
+    loi_file = fx$loi_gp,
+    iDW_file = w,
+    link_id = ids,
+    weighting_scheme = c("iFLS", "iFLO", "HAiFLO"),
+    loi_numeric_stats = c("mean", "sd"),
+    temp_dir = file.path(fx$wd, "tmp_issue8"),
+    verbose = FALSE
+  )
+  dem <- ihydro::read_ihydro(fx$hy, "dem_final")
+  lc <- terra::rast(fx$loi_gp, "lc")
+  uc <- ihydro::read_ihydro(fx$hy, "unnest_catchment")
+  for (lk in ids) {
+    roi <- .upstream_cells(fx, lk, dem)
+    x <- terra::values(terra::mask(lc, roi), mat = FALSE)
+    g <- uc$unn_group[uc$link_id == lk]
+    for (s in c("iFLS", "iFLO", "HAiFLO")) {
+      wr <- if (s == "iFLS") {
+        ihydro::read_ihydro(w, s)
+      } else {
+        terra::rast(w$outfile, paste0(s, "_unn_group", g))
+      }
+      wv <- terra::values(terra::mask(wr, roi), mat = FALSE)
+      ok <- !is.na(x) & !is.na(wv)
+      W <- sum(wv[ok])
+      mu <- sum(wv[ok] * x[ok]) / W
+      M <- sum(wv[ok] > 0)
+      sd_hw <- sqrt(sum(wv[ok] * (x[ok] - mu)^2) / (W * (M - 1) / M))
+      got <- out[out$link_id == lk, ]
+      expect_equal(got[[paste0("lc_", s, "_mean")]], mu, tolerance = 1e-8, info = paste(lk, s))
+      expect_equal(got[[paste0("lc_", s, "_sd")]], sd_hw, tolerance = 1e-8, info = paste(lk, s))
+    }
+  }
+})
+
+test_that("a layer that is constant in a catchment has SD and variance 0, not NA", {
+  fx <- .reg_fixture()
+  future::plan(future::sequential)
+  dem <- ihydro::read_ihydro(fx$hy, "dem_final")
+  const_fp <- file.path(fx$wd, "const.tif")
+  const <- terra::classify(dem, cbind(-Inf, Inf, 5))
+  names(const) <- "const"
+  terra::writeRaster(const, const_fp, overwrite = TRUE)
+  loi_gp <- file.path(fx$wd, "loi_const.gpkg")
+  unlink(loi_gp)
+  ihydro::process_loi(
+    input = fx$hy,
+    num_inputs = list(const = const_fp),
+    output_filename = loi_gp,
+    return_products = FALSE,
+    verbose = FALSE
+  )
+  ids <- .multi_subbasin_links(fx)
+  out <- ihydro::fasttrib_points(
+    input = fx$hy,
+    loi_file = loi_gp,
+    link_id = ids,
+    weighting_scheme = c("lumped", "iFLS"),
+    loi_numeric_stats = c("mean", "sd", "variance"),
+    temp_dir = file.path(fx$wd, "tmp_const"),
+    verbose = FALSE
+  )
+  for (col in c("const_lumped_sd", "const_lumped_variance", "const_iFLS_sd", "const_iFLS_variance")) {
+    expect_equal(out[[col]], rep(0, length(ids)), info = col)
+  }
+  expect_equal(out$const_iFLS_mean, rep(5, length(ids)), tolerance = 1e-12)
+})
+
+# ── Issues 12, 14: outlet weights ───────────────────────────────────────────
+
+test_that("outlet weights are 1 at the outlet, never above 1, and HAiFLO = iFLO * (accum + 1)", {
+  fx <- .reg_fixture()
+  future::plan(future::sequential)
+  ids <- .multi_subbasin_links(fx)
+  wf <- file.path(fx$wd, "w_issue14.gpkg")
+  unlink(wf)
+  w <- ihydro::prep_weights(fx$hy, wf, link_id = ids, weighting_scheme = c("iFLO", "HAiFLO"))
+  dem <- ihydro::read_ihydro(fx$hy, "dem_final")
+  acc <- terra::values(ihydro::read_ihydro(fx$hy, "dem_accum_d8"), mat = FALSE)
+  pts <- ihydro::read_ihydro(fx$hy, "stream_links")
+  uc <- ihydro::read_ihydro(fx$hy, "unnest_catchment")
+  for (lk in ids) {
+    g <- uc$unn_group[uc$link_id == lk]
+    iflo <- terra::values(terra::rast(w$outfile, paste0("iFLO_unn_group", g)), mat = FALSE)
+    ha <- terra::values(terra::rast(w$outfile, paste0("HAiFLO_unn_group", g)), mat = FALSE)
+    cell <- terra::cellFromXY(dem, sf::st_coordinates(pts[pts$link_id == lk, ]))
+    expect_equal(iflo[cell], 1, tolerance = 1e-6, info = lk)
+    expect_true(is.na(ha[cell]), info = lk)
+    expect_lte(max(iflo, na.rm = TRUE), 1 + 1e-6)
+    roi <- !is.na(terra::values(.upstream_cells(fx, lk, dem), mat = FALSE))
+    expect_false(anyNA(iflo[roi]), info = lk) # every catchment cell has a weight
+    k <- roi & !is.na(ha)
+    expect_equal(ha[k], iflo[k] * (acc[k] + 1), tolerance = 1e-6, info = lk)
+  }
+})
+
+test_that(".run_rolling() hands over every value, in order", {
+  future::plan(future::sequential)
+  got <- c()
+  ihydro:::.run_rolling(
+    lapply(1:5, function(i) list(i = i)),
+    fun = function(i) i^2,
+    n_workers = 2,
+    on_value = function(v) got <<- c(got, v),
+    packages = character(0)
+  )
+  expect_identical(got, (1:5)^2)
+})
+
+# ── Issue 13: exact catchment polygons ──────────────────────────────────────
+
+test_that("catchments are the exact union of their subbasins, one MULTIPOLYGON per link", {
+  fx <- .reg_fixture()
+  future::plan(future::sequential)
+  cp <- ihydro::get_catchment(fx$hy, link_id = fx$links)
+  expect_false(anyDuplicated(as.character(cp$link_id)) > 0)
+  expect_true(all(as.character(sf::st_geometry_type(cp)) == "MULTIPOLYGON"))
+  expect_identical(ihydro:::.gpkg_geom_type(fx$hy$outfile, "Catchment_poly"), "MULTIPOLYGON")
+  expect_true(all(sf::st_is_valid(cp)))
+
+  dem <- ihydro::read_ihydro(fx$hy, "dem_final")
+  for (lk in utils::head(fx$links, 15)) {
+    ref <- which(!is.na(terra::values(.upstream_cells(fx, lk, dem), mat = FALSE)))
+    cov <- exactextractr::exact_extract(
+      dem,
+      cp[cp$link_id == lk, ],
+      include_cell = TRUE,
+      progress = FALSE
+    )[[1]]
+    # every touched cell is fully covered (no slivers) and is an upstream cell
+    expect_gt(min(cov$coverage_fraction), 0.999)
+    expect_setequal(cov$cell, ref)
+  }
+})
+
+test_that("an old POLYGON catchment cache is rebuilt", {
+  fx <- .reg_fixture()
+  future::plan(future::sequential)
+  ids <- utils::head(fx$links, 3)
+  cp <- ihydro::get_catchment(fx$hy, link_id = ids)
+  db <- file.path(fx$wd, "old_cache.gpkg")
+  file.copy(fx$hy$outfile, db, overwrite = TRUE)
+  sf::st_delete(db, layer = "Catchment_poly", quiet = TRUE)
+  sf::write_sf(suppressWarnings(sf::st_cast(cp, "POLYGON")), db, layer = "Catchment_poly")
+  expect_identical(ihydro:::.gpkg_geom_type(db, "Catchment_poly"), "POLYGON")
+
+  expect_message(
+    cp2 <- ihydro::get_catchment(ihydro::as_ihydro(db), link_id = ids),
+    "Rebuilding"
+  )
+  expect_identical(ihydro:::.gpkg_geom_type(db, "Catchment_poly"), "MULTIPOLYGON")
+  expect_equal(nrow(cp2), length(ids))
+})
+
+# ── Issue 6: link_id indexes ────────────────────────────────────────────────
+
+test_that("link_id is indexed on the polygon and link layers", {
+  fx <- .reg_fixture()
+  future::plan(future::sequential)
+  ihydro::get_catchment(fx$hy, link_id = utils::head(fx$links, 2), return = FALSE)
+  con <- DBI::dbConnect(RSQLite::SQLite(), fx$hy$outfile)
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
+  idx <- DBI::dbGetQuery(con, "SELECT name FROM sqlite_master WHERE type = 'index'")$name
+  expect_true(all(
+    c("Subbasins_poly_link_id", "Catchment_poly_link_id", "stream_links_link_id") %in% idx
+  ))
+})
+
+# ── Edit E: temporary folders ───────────────────────────────────────────────
+
+test_that("ihydro removes the temporary folders it creates, and only those", {
+  fx <- .reg_fixture()
+  future::plan(future::sequential)
+  ids <- utils::head(fx$links, 2)
+
+  # a temp_dir passed in is kept
+  user_dir <- file.path(fx$wd, "user_tmp")
+  dir.create(user_dir, showWarnings = FALSE)
+  wf <- file.path(fx$wd, "w_tmp1.gpkg")
+  unlink(wf)
+  ihydro::prep_weights(fx$hy, wf, link_id = ids, weighting_scheme = "iFLS", temp_dir = user_dir)
+  expect_true(dir.exists(user_dir))
+
+  # a temp_dir the call creates is removed ...
+  new_dir <- file.path(fx$wd, "new_tmp")
+  unlink(new_dir, recursive = TRUE)
+  wf <- file.path(fx$wd, "w_tmp2.gpkg")
+  unlink(wf)
+  ihydro::prep_weights(fx$hy, wf, link_id = ids, weighting_scheme = "iFLS", temp_dir = new_dir)
+  expect_false(dir.exists(new_dir))
+
+  # ... also when the call fails
+  err_dir <- file.path(fx$wd, "err_tmp")
+  unlink(err_dir, recursive = TRUE)
+  expect_error(ihydro::fasttrib_points(
+    input = fx$hy,
+    loi_file = fx$loi_gp,
+    loi_cols = "no_such_layer",
+    link_id = ids,
+    weighting_scheme = "lumped",
+    temp_dir = err_dir
+  ))
+  expect_false(dir.exists(err_dir))
+})
