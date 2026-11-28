@@ -365,11 +365,14 @@
 #' temporary directory leave the session's options as they found them.
 #' @noRd
 .snapshot_tool_options <- function() {
-  wbt <- whitebox::wbt_options()
-  names(wbt) <- gsub("^whitebox\\.", "", names(wbt))
+  # The raw `whitebox.*` options, not whitebox::wbt_options(), which reports
+  # unset options as "" / NA. Writing those back is not a no-op: an unset
+  # whitebox.verbose means interactive() (FALSE in scripts), while "" means
+  # TRUE, so every later whitebox tool would print its elapsed time.
+  opts <- options()
   list(
     terra = terra::terraOptions(print = FALSE),
-    whitebox = wbt
+    whitebox = opts[grepl("^whitebox\\.", names(opts))]
   )
 }
 
@@ -377,7 +380,13 @@
 #' @noRd
 .restore_tool_options <- function(old) {
   try(.restore_terra_options(old$terra), silent = TRUE)
-  try(suppressMessages(do.call(whitebox::wbt_options, old$whitebox)), silent = TRUE)
+  # Set every whitebox.* option back to its old value, and unset (NULL) the
+  # ones that were not set before
+  now <- names(options())
+  keys <- union(now[grepl("^whitebox\\.", now)], names(old$whitebox))
+  restore <- stats::setNames(vector("list", length(keys)), keys)
+  restore[names(old$whitebox)] <- old$whitebox
+  try(options(restore), silent = TRUE)
   invisible(NULL)
 }
 
