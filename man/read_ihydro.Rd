@@ -12,7 +12,7 @@ read_ihydro(ihydro, layer, collect = TRUE)
 
 \item{layer}{Character. Name of the layer to read from the GeoPackage. Use \code{\link[=ihydro_layers]{ihydro_layers()}} to see what layers are available.}
 
-\item{collect}{Logical. Whether to use \code{\link[dplyr:compute]{dplyr::collect()}} to retieve data into a local tibble. Only relevant when \code{layer} is a table.}
+\item{collect}{Logical. Whether to use \code{\link[dplyr:collect]{dplyr::collect()}} to retieve data into a local tibble. Only relevant when \code{layer} is a table.}
 }
 \value{
 The requested layer, read from the GeoPackage. The type of the returned object depends on the layer:

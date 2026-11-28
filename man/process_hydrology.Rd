@@ -47,8 +47,26 @@ process_hydrology(
 
 \item{burn_slope_depth}{Numeric burn slope depth in map elevation units (default \code{NULL}).}
 
-\item{stream_keep_thresh}{Numeric minimum proportion of overlap between \code{burn_streams}
-and stream segments extracted from DEM to keep in final stream layer (see details)}
+\item{stream_keep_thresh}{Numeric in (0, 1], or \code{NULL} (default, keep all
+DEM-derived streams). Minimum proportion of a DEM-derived stream piece
+that must lie within \code{stream_keep_burnbuff} of \code{burn_streams} (see
+Details in \code{\link[=process_flowdir]{process_flowdir()}}).}
+
+\item{chunk_size}{Numeric, in meters (default 250). Only used with
+\code{stream_keep_thresh}: each DEM-derived stream link is cut into pieces of
+about this length before its overlap with \code{burn_streams} is measured.
+Smaller pieces trim links more precisely but take longer.}
+
+\item{stream_keep_burnbuff}{Numeric, in meters (default 25). Only used with
+\code{stream_keep_thresh}: half-width of the buffer (flat ends) around
+\code{burn_streams} that a DEM-derived stream must fall into to count as
+overlapping. Larger values tolerate more positional error in
+\code{burn_streams}.}
+
+\item{stream_keep_dembuff}{Numeric, in meters (default 1). Only used with
+\code{stream_keep_thresh}: half-width of the buffer (flat ends) drawn around
+each DEM-derived stream piece; its share inside the \code{burn_streams} buffer
+is the piece's overlap.}
 
 \item{min_length}{Numeric. Minimum tributary length in meters; shorter 1st-order
 tributaries are removed.}

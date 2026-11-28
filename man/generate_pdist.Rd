@@ -16,6 +16,10 @@ generate_pdist(
 
 \item{verbose}{Logical.}
 
+\item{return_products}{Logical. If \code{TRUE}, the \code{funcon_pwise_dist} and
+\code{fcon_pwise_dist} tables are also returned (as tibbles) in the result,
+in addition to being written to the GeoPackage.}
+
 \item{pwise_all_links}{Logical. Calculate all flow un-connected pairwise distances?}
 }
 \value{

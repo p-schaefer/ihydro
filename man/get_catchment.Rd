@@ -23,9 +23,13 @@ get_catchment(
 \item{temp_dir}{Temporary file directory.}
 
 \item{verbose}{Logical.}
+
+\item{return}{Logical. If \code{FALSE}, the catchments are only computed and
+cached in \code{Catchment_poly}, and \code{NULL} is returned invisibly.}
 }
 \value{
-An \code{sf} polygon object of upstream catchments.
+An \code{sf} object of upstream catchments: one \code{MULTIPOLYGON} row per
+link, the exact union of the link's upstream subbasins.
 }
 \description{
 Retrieves complete upstream catchment polygons for specified reaches or
@@ -41,7 +45,7 @@ ex_streams <- ex_data("streams.shp")
 ex_points <- ex_data("sites_nc.shp")
 output_gpkg <- file.path(tdir, "output.gpkg")
 
-ihydro_obj <- ihydro::process_flowdir(
+ihydro_obj <- ihydro::process_hydrology(
    dem = ex_dem,
    threshold = 1000,
    burn_streams = ex_streams,

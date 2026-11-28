@@ -8,7 +8,7 @@
 \description{
 \if{html}{\figure{logo.png}{options: style='float: right' alt='logo' width='120'}}
 
-Implements workflows associated with geospatial analysis of aquatic systems. Uses user defined Digital Elevation Models (DEM) to produce attributed stream line vectors, catchment and subcatchment polygons, and pairwise distances among stream segments. Sampling points may be inserted to stream network.
+Implements workflows associated with geospatial analysis of aquatic systems. Uses user defined Digital Elevation Models (DEM) to produce attributed stream line vectors, catchment and subcatchment polygons, and pairwise distances among stream segments. Sampling points may be inserted to stream network. Landscape attributes of upstream catchments are summarised with lumped and inverse-distance weighting schemes (iFLS, HAiFLS, iFLO, HAiFLO) defined as in 'hydroweight' (Kielstra et al. 2021).
 }
 \seealso{
 Useful links:
@@ -20,6 +20,11 @@ Useful links:
 }
 \author{
 \strong{Maintainer}: Patrick Schaefer \email{ecopulseanalytics@gmail.com}
+
+Authors:
+\itemize{
+  \item Patrick Schaefer \email{ecopulseanalytics@gmail.com}
+}
 
 }
 \keyword{internal}

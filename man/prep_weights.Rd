@@ -20,7 +20,8 @@ prep_weights(
 \arguments{
 \item{input}{An \code{ihydro} object.}
 
-\item{output_filename}{Optional path for weight GeoPackage.}
+\item{output_filename}{Path of the GeoPackage to write the weights to. Must
+end in \code{.gpkg} and not exist yet.}
 
 \item{sample_points}{Character vector of site IDs, or \code{NULL} for all.}
 
@@ -30,7 +31,14 @@ prep_weights(
 
 \item{inv_function}{Inverse distance function.}
 
-\item{temp_dir}{Temporary file directory.}
+\item{return_products}{Logical. If \code{TRUE}, the weight rasters are also
+returned in the result.}
+
+\item{mem_fraction}{Not used (terra manages memory for the windowed
+per-group computations); kept for compatibility.}
+
+\item{temp_dir}{Temporary file directory. Removed at the end only if this
+call created it.}
 
 \item{verbose}{Logical.}
 }
@@ -46,6 +54,20 @@ The function checks for existing weights in the output GeoPackage and only calcu
 It uses parallel processing to speed up the computation of point-targeted weights, which can be time-consuming.
 }
 \details{
+The weighting layers follow the definitions of \code{hydroweight::hydroweight()},
+with distances measured along the D8 flow path of \code{dem_final} and
+\code{inv()} = \code{inv_function}:
+\itemize{
+\item \strong{iFLS} = \verb{inv(flow distance to the nearest stream cell)}.
+\item \strong{HAiFLS} = \code{iFLS * (dem_accum_d8 + 1)}, with stream cells set to \code{NA}.
+\item \strong{iFLO} = \verb{inv(flow distance to the target's outlet)}, for the cells of
+the target's upstream subbasins (\code{NA} elsewhere).
+\item \strong{HAiFLO} = \code{iFLO * (dem_accum_d8 + 1)}, with the outlet cell set to \code{NA}.
+}
+
+Weight files made by ihydro 0.0.3 and earlier used a different (and for
+many catchments wrong) iFLO/HAiFLO definition and should be rebuilt.
+
 Point-targeted (iFLO, HAiFLO) inverse distance weights are calculated and stored in unnested format,
 meaning that weights for different target points may be stored in the same raster layer, if they do
 not overlap. This allows for more efficient storage and retrieval of weights for specific target points
@@ -92,7 +114,6 @@ ihydro_weights <- ihydro::prep_weights(
    output_filename = weight_file,
    sample_points = c("1", "25", "80"),
    link_id = c("100", "200", "800"),
-   target_o_type = "segment_point",
    weighting_scheme = c("iFLS", "HAiFLS", "iFLO", "HAiFLO"),
    inv_function = function(x) (x * 0.001 + 1)^-1,
    verbose = TRUE

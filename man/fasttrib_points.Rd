@@ -33,7 +33,8 @@ Defaults to the layers inside \code{input}.}
 \item{loi_cols}{Character vector of LOI column names, or \code{NULL} for all.}
 
 \item{iDW_file}{Optional \code{ihydro} object or \code{.gpkg} path for pre-computed
-inverse-distance weights. If \code{NULL}, weights are computed on the fly.}
+inverse-distance weights (from \code{\link[=prep_weights]{prep_weights()}}). If \code{NULL}, the weights
+needed for the targets are computed in a temporary file.}
 
 \item{sample_points}{Character vector of site IDs, or \code{NULL} for all.}
 
@@ -60,21 +61,26 @@ barely reflects how much of the catchment each value covers. Such layers
 are better supplied to \code{\link[=process_loi]{process_loi()}} as \code{cat_inputs}, which gives the
 area proportion of each value.}
 
-\item{mem_fraction}{Numeric. Value between 0.1 and 0.9 (larger values give a warning).
-The fraction of RAM that may be used by the program.}
-
-\item{temp_dir}{Temporary directory for intermediate files.}
-
-\item{verbose}{Logical.}
-
-\item{store_iDW}{Logical. If \code{TRUE} and \code{iDW_file} is \code{NULL}, weights are
-written into the \code{input} GeoPackage.}
-
 \item{quantiles}{Numeric vector of probabilities in [0, 1] for lumped
 quantiles of numeric LOI layers (\code{NULL} to skip). Returned as columns
 named \verb{<var>_lumped_q<100 * p>}, e.g. \code{slope_lumped_q25},
 \code{slope_lumped_q2.5}. Computed the same way as \verb{*_lumped_median} (see
 \code{loi_numeric_stats}).}
+
+\item{mem_fraction}{Numeric. Value between 0.1 and 0.9 (larger values give a warning).
+The fraction of RAM that may be used by the program.}
+
+\item{n_batches}{Number of tasks the lumped medians/quantiles are split
+into (\code{NULL}: the number of target links divided by the number of
+workers).}
+
+\item{temp_dir}{Temporary directory for intermediate files. Removed at the
+end only if this call created it.}
+
+\item{verbose}{Logical.}
+
+\item{...}{\code{inv_function}: the inverse-distance function used when
+\code{iDW_file} is \code{NULL} (default \code{function(x) (x * 0.001 + 1)^-1}).}
 }
 \value{
 A data.frame of weighted attributes, also written to \code{out_filename}.
@@ -83,7 +89,7 @@ A data.frame of weighted attributes, also written to \code{out_filename}.
 Extracts weighted summaries of layers of interest (LOI) from upstream
 catchments and returns a table of attributes per sampling point.
 Supports numeric and categorical rasters, multiple inverse-distance
-weighting schemes, and automatic retry on memory errors.
+weighting schemes.
 }
 \details{
 The function performs the following steps:
@@ -91,10 +97,29 @@ The function performs the following steps:
 \item Normalizes all file inputs to \code{ihydro} objects for consistent handling.
 \item Validates the presence of LOI data and resolves target sampling points or link IDs.
 \item Validates the presence of or prepares inverse distance weights if specified in the weighting scheme.
-\item Retrieves upstream catchments for the target points.
-\item Extracts raster attributes for each catchment polygon, applying the specified weighting schemes.
-\item Joins the extracted attributes with the target IDs and writes the final output to a CSV file.
+\item Sums cell values (and weighted values) per subbasin, and adds them up
+over each target's upstream subbasins. Outlet-targeted weights (iFLO,
+HAiFLO) are processed one unnested group at a time, on the group's extent.
+\item Only for lumped medians/quantiles: retrieves the upstream catchment
+polygons and summarises them with \code{\link[exactextractr:exact_extract]{exactextractr::exact_extract()}}.
+\item Joins the attributes with the target IDs and writes the final output to a CSV file.
 }
+
+\strong{Statistics.} Only cells where both the layer and the weight are present
+are used.
+\itemize{
+\item Lumped mean, min, max and sum are over the catchment's cells; lumped
+SD and variance are sample statistics (denominator \code{n - 1}).
+\item Distance-weighted means are \verb{sum(w x) / sum(w)}. Distance-weighted SDs
+follow \code{distwtd_sd} of \code{hydroweight::hydroweight_attributes()}:
+\code{sqrt(sum(w (x - mu)^2) / (sum(w) (M - 1) / M))}, with \code{M} the number of
+cells with a non-zero weight. With equal weights this is the sample SD.
+SDs are \code{NA} with fewer than two such cells, and 0 for a constant layer.
+\item Categorical proportions are the share of the catchment's cells in each
+class (lumped), or \verb{sum(w x) / sum(w)} over the cells with a weight.
+}
+
+The weighting layers are defined in \code{\link[=prep_weights]{prep_weights()}}.
 }
 \examples{
 \dontrun{
@@ -200,10 +225,8 @@ ihydro::fasttrib_points(
  loi_file = ihydro::as_ihydro(output_filename_loi),
  loi_cols = NULL,
  iDW_file = NULL,
- store_iDW = FALSE,
  sample_points = c("1", "25", "80"),
  link_id = c("100", "200", "800"),
- target_o_type = "segment_point",
  weighting_scheme = c("lumped", "iFLS", "HAiFLS", "iFLO", "HAiFLO"),
  loi_numeric_stats = c("mean", "sd", "median", "min", "max", "sum"),
  inv_function = function(x) (x * 0.001 + 1)^-1,

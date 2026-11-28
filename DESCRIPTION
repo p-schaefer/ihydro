@@ -1,6 +1,6 @@
 Package: ihydro
 Title: Integrated hydrology tools for aquatic environmental science
-Version: 0.0.3
+Version: 0.0.4
 Authors@R: c(
     person(given = "Patrick",
            family = "Schaefer",
@@ -10,15 +10,17 @@ Authors@R: c(
 Description: Implements workflows associated with geospatial
     analysis of aquatic systems. Uses user defined Digital Elevation
     Models (DEM) to produce attributed stream line vectors, catchment and subcatchment
-    polygons, and pairwise distances among stream segments. Sampling points 
-    may be inserted to stream network.
+    polygons, and pairwise distances among stream segments. Sampling points
+    may be inserted to stream network. Landscape attributes of upstream
+    catchments are summarised with lumped and inverse-distance weighting
+    schemes (iFLS, HAiFLS, iFLO, HAiFLO) defined as in 'hydroweight'
+    (Kielstra et al. 2021).
 URL: https://github.com/p-schaefer/ihydro
 BugReports: https://github.com/p-schaefer/ihydro/issues
 License: MIT + file LICENSE
 Encoding: UTF-8
 LazyData: true
 Roxygen: list(markdown = TRUE)
-RoxygenNote: 7.3.3
 Imports:
     carrier,
     cli,
@@ -40,11 +42,9 @@ Imports:
     tidyselect,
     units,
     whitebox,
-    sfheaders,
     SSNbler,
     igraph,
     Matrix,
-    Hmisc,
     dbplyr,
     exactextractr,
     stats,
@@ -53,9 +53,15 @@ Depends:
     R (>= 4.2.0)
 Suggests:
     hexbin,
+    Hmisc,
+    hydroweight,
     knitr,
     mapview,
     rmarkdown,
+    SSN2,
     testthat (>= 3.0.0)
+Remotes:
+    GLFC-WET/hydroweight
 VignetteBuilder: knitr
 Config/testthat/edition: 3
+Config/roxygen2/version: 8.1.1
