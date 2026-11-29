@@ -1,6 +1,6 @@
 Package: ihydro
 Title: Integrated hydrology tools for aquatic environmental science
-Version: 0.1.0
+Version: 0.1.1
 Authors@R: c(
     person(given = "Patrick",
            family = "Schaefer",

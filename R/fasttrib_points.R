@@ -60,8 +60,9 @@
 #'   barely reflects how much of the catchment each value covers. Such layers
 #'   are better supplied to [process_loi()] as `cat_inputs`, which gives the
 #'   area proportion of each value.
-#' @param mem_fraction Numeric. Value between 0.1 and 0.9 (larger values give a warning).
-#'   The fraction of RAM that may be used by the program.
+#' @param mem_fraction Numeric. Value between 0.1 and 0.9 (inclusive); other
+#'   values give an error. The fraction of RAM that may be used by the program.
+#'   When several runs share a machine, give each a small share (e.g. 0.15).
 #' @param quantiles Numeric vector of probabilities in \[0, 1\] for lumped
 #'   quantiles of numeric LOI layers (`NULL` to skip). Returned as columns
 #'   named `<var>_lumped_q<100 * p>`, e.g. `slope_lumped_q25`,
@@ -231,9 +232,15 @@ fasttrib_points <- function(
   if (!is.logical(verbose)) {
     cli::cli_abort("{.arg verbose} must be {.code TRUE} or {.code FALSE}.")
   }
-  if (!(mem_fraction > 0.1 & mem_fraction < 0.9)) {
+  if (
+    !is.numeric(mem_fraction) ||
+      length(mem_fraction) != 1L ||
+      is.na(mem_fraction) ||
+      mem_fraction < 0.1 ||
+      mem_fraction > 0.9
+  ) {
     cli::cli_abort(
-      "{.arg mem_fraction} must be between 0.1 and 0.9, not {mem_fraction}."
+      "{.arg mem_fraction} must be a single number between 0.1 and 0.9 (inclusive), not {.val {mem_fraction}}."
     )
   }
   if (!all(quantiles >= 0 & quantiles <= 1)) {

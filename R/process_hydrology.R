@@ -5,6 +5,23 @@
 #' @inheritParams process_flowdir
 #' @inheritParams generate_vectors
 #' @inheritParams trace_flowpaths
+#' @param stream_keep_connect How to handle gaps that `stream_keep_thresh`
+#'   cuts into the stream network (a stretch removed between two kept ones;
+#'   see Details in [process_flowdir()]):
+#'   - `"reconnect"` (default): keep the trimmed network, and point each link
+#'     that ends at a gap to the link its D8 flow path reaches
+#'     (`reconnect_gaps = TRUE` in [generate_vectors()]). Catchments are
+#'     complete; stream lines, raster-derived attributes (stream orders,
+#'     `USChnLn_Fr`, ...) and distances along the network still have the gaps.
+#'   - `"fill"`: keep the D8 flow path downstream of every kept stream cell
+#'     (`stream_keep_fill = TRUE` in [process_flowdir()]). The network has no
+#'     gaps, and all attributes are computed on it, but it gains links that do
+#'     not follow `burn_streams`.
+#'   - `"none"`: leave them (the behaviour before 0.1.1). A warning reports
+#'     links that end at a gap; catchments of the links below a gap miss the
+#'     area above it.
+#'
+#'   Ignored without `stream_keep_thresh`.
 #'
 #' @return An `ihydro` object.
 #' @export
@@ -55,6 +72,7 @@ process_hydrology <- function(
   chunk_size = 250,
   stream_keep_burnbuff = 25,
   stream_keep_dembuff = 1,
+  stream_keep_connect = c("reconnect", "fill", "none"),
   min_length = NULL,
   depression_corr = c(NULL, "fill", "breach"),
   extra_attr = c(
@@ -156,6 +174,7 @@ process_hydrology <- function(
     cli::cli_abort("{.arg output_filename} must end in {.val .gpkg}.")
   }
   extra_attr <- match.arg(extra_attr, several.ok = TRUE)
+  stream_keep_connect <- match.arg(stream_keep_connect)
 
   # ── Pipeline ────────────────────────────────────────────────────────────
   if (verbose) {
@@ -172,6 +191,7 @@ process_hydrology <- function(
     chunk_size = chunk_size,
     stream_keep_burnbuff = stream_keep_burnbuff,
     stream_keep_dembuff = stream_keep_dembuff,
+    stream_keep_fill = stream_keep_connect == "fill",
     min_length = min_length,
     depression_corr = depression_corr,
     return_products = return_products,
@@ -191,6 +211,7 @@ process_hydrology <- function(
     site_id_col = site_id_col,
     snap_distance = snap_distance,
     break_on_noSnap = break_on_noSnap,
+    reconnect_gaps = stream_keep_connect == "reconnect",
     return_products = return_products,
     temp_dir = temp_dir,
     compress = compress,

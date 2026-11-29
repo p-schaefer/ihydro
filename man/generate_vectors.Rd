@@ -12,6 +12,7 @@ generate_vectors(
   site_id_col = NULL,
   snap_distance = NULL,
   break_on_noSnap = TRUE,
+  reconnect_gaps = TRUE,
   return_products = FALSE,
   temp_dir = NULL,
   compress = FALSE,
@@ -30,6 +31,19 @@ generate_vectors(
 \item{snap_distance}{Numeric. Max snapping distance in map units.}
 
 \item{break_on_noSnap}{Logical. Error if any point can't be snapped?}
+
+\item{reconnect_gaps}{Logical (default \code{TRUE}). A network trimmed with
+\code{stream_keep_thresh} (see \code{\link[=process_flowdir]{process_flowdir()}}) can have gaps: a link ends
+without a downstream link, but its D8 flow path reaches another link
+further down. With \code{TRUE}, such a link gets the link its flow path reaches
+as its downstream link (\code{dslink_id1}, \code{dstrib_id1}), and is added to the
+upstream links of that link, so catchments include the area above the
+gap. Only the topology is repaired: the stream lines still have the gap,
+and attributes computed by WhiteboxTools from the stream raster (stream
+orders, \code{link_class}, \code{USChnLn_Fr}, \code{USChnLn_To}) and distances along the
+network do not include the stretch above the gap. With \code{FALSE} (the
+behaviour before 0.1.1), a warning reports such links. A network without
+gaps is not changed.}
 
 \item{return_products}{Logical. Return GIS products?}
 

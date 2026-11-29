@@ -21,6 +21,14 @@
 #'  link are kept. Links without such a piece are dropped. (This option should
 #'  only be used if `burn_streams` is considered highly accurate, and is burned
 #'  into the DEM deeply enough that extracted streams closely align.)
+#'  Dropping a link *between* two kept ones cuts the network: the kept part
+#'  above the gap ends without a downstream link, although its water still
+#'  reaches the link below. Catchments built from the network then miss the
+#'  area above the gap. `stream_keep_fill = TRUE` prevents this by keeping the
+#'  D8 flow path downstream of every kept stream cell; alternatively,
+#'  [generate_vectors()] can reconnect the links across the gaps
+#'  (`reconnect_gaps = TRUE`). See `stream_keep_connect` in
+#'  [process_hydrology()].
 #'
 #' `depression_corr` can apply
 #' filling [whitebox::wbt_fill_depressions()] or breaching
@@ -47,6 +55,11 @@
 #'   `stream_keep_thresh`: half-width of the buffer (flat ends) drawn around
 #'   each DEM-derived stream piece; its share inside the `burn_streams` buffer
 #'   is the piece's overlap.
+#' @param stream_keep_fill Logical (default `FALSE`). Only used with
+#'   `stream_keep_thresh`: also keep every stream cell downstream (by D8) of a
+#'   kept stream cell, so that trimming cannot cut the network into separate
+#'   parts. The stretches added this way do not follow `burn_streams`. See
+#'   Details.
 #' @param burn_slope_dist Numeric burn slope width in meters (default `NULL`).
 #' @param burn_slope_depth Numeric burn slope depth in map elevation units (default `NULL`).
 #' @param min_length Numeric. Minimum tributary length in meters; shorter 1st-order
@@ -109,6 +122,7 @@ process_flowdir <- function(
   chunk_size = 250,
   stream_keep_burnbuff = 25,
   stream_keep_dembuff = 1,
+  stream_keep_fill = FALSE,
   burn_depth = NULL,
   burn_slope_dist = NULL,
   burn_slope_depth = NULL,
@@ -165,6 +179,11 @@ process_flowdir <- function(
 
   if (!is.null(min_length) && !is.numeric(min_length)) {
     cli::cli_abort("{.arg min_length} must be numeric.")
+  }
+  if (!isTRUE(stream_keep_fill) && !isFALSE(stream_keep_fill)) {
+    cli::cli_abort(
+      "{.arg stream_keep_fill} must be {.code TRUE} or {.code FALSE}."
+    )
   }
   if (!is.logical(return_products)) {
     cli::cli_abort(
@@ -343,16 +362,18 @@ process_flowdir <- function(
     ls <- sf::st_sfc(sf::st_linestring(rbind(c(0, 0), c(0, 1))))
     sf::st_crs(ls) <- sf::st_crs(target_crs)
 
-    strm_lines_base <- process_input(
+    # One buffer per burn line. They are not unioned: each DEM piece is later
+    # intersected only with the buffers it touches (see .burn_overlap()).
+    burn_buf <- process_input(
       burn_streams,
       align_to = ls
     ) |>
       sf::st_as_sf() |>
+      sf::st_geometry() |>
       sf::st_buffer(
         units::as_units(stream_keep_burnbuff, "m"),
         endCapStyle = "FLAT"
-      ) |>
-      dplyr::summarise()
+      )
 
     whitebox::wbt_stream_link_identifier(
       d8_pntr = "dem_d8.tif",
@@ -375,13 +396,17 @@ process_flowdir <- function(
         geometry_split = sf::st_line_sample(
           geometry,
           density = units::as_units(chunk_size, "m")
-        ),
-        geometry = sf::st_snap(geometry, geometry_split, sqrt(res))
+        )
       ) |>
       dplyr::mutate(
+        # Each line is snapped to its own sample points in the worker. (A
+        # vectorised st_snap() here would snap every line to the sample points
+        # of all lines: quadratic, and it moves vertices onto neighbouring
+        # lines' points.)
         geometry = furrr::future_map2(
           geometry,
           geometry_split,
+          .options = furrr::furrr_options(seed = NULL),
           ~ {
             if (sf::st_is_empty(.y)) {
               parent_line <- sf::st_coordinates(.x)[, 1:2]
@@ -447,25 +472,21 @@ process_flowdir <- function(
       dplyr::group_by(STRM_VAL, sub_grp) |>
       sf::st_as_sf()
 
-    dem_lines_base <- dem_lines_base0 |>
-      dplyr::summarise() |>
-      sf::st_buffer(
-        units::as_units(stream_keep_dembuff, "m"),
-        endCapStyle = "FLAT"
-      ) |>
-      dplyr::mutate(area = sf::st_area(geometry))
-
-    intersect_pct <- sf::st_intersection(
-      dem_lines_base,
-      strm_lines_base
+    # Each (STRM_VAL, sub_grp) group is a single piece, so buffer the pieces
+    # directly, and compute the share of each buffer inside the burn buffers.
+    dem_buf <- sf::st_buffer(
+      sf::st_geometry(dem_lines_base0),
+      units::as_units(stream_keep_dembuff, "m"),
+      endCapStyle = "FLAT"
     )
 
-    intersect_pct <- intersect_pct |>
-      dplyr::mutate(
-        intersect_area = as.numeric(sf::st_area(geometry) / area)
-      ) |>
-      dplyr::select(STRM_VAL, sub_grp, intersect_area) |>
-      sf::st_drop_geometry()
+    intersect_pct <- dem_lines_base0 |>
+      sf::st_drop_geometry() |>
+      dplyr::ungroup() |>
+      dplyr::select(STRM_VAL, sub_grp) |>
+      dplyr::mutate(intersect_area = .burn_overlap(dem_buf, burn_buf)) |>
+      # Pieces that do not touch any burn buffer have no row, as before
+      dplyr::filter(!is.na(intersect_area))
 
     intersect_thres <- intersect_pct |>
       dplyr::group_by(STRM_VAL) |>
@@ -496,6 +517,26 @@ process_flowdir <- function(
     )
 
     dem_lines <- terra::rast(file.path(temp_dir, "dem_streams_d8_s.tif"))
+    dem_streams_full <- terra::rast(file.path(temp_dir, "dem_streams_d8.tif"))
+
+    # Re-rasterising the kept lines can mark a few cells beside the D8 network
+    # (at diagonal steps). They form stray one- or two-cell links that drain
+    # nowhere, so keep only cells of dem_streams_d8.
+    dem_lines <- terra::mask(dem_lines, dem_streams_full)
+
+    if (stream_keep_fill) {
+      filled <- .d8_fill_downstream(
+        kept = dem_lines,
+        streams = dem_streams_full,
+        d8 = terra::rast(file.path(temp_dir, "dem_d8.tif"))
+      )
+      dem_lines <- filled$rast
+      if (verbose) {
+        cli::cli_alert_info(
+          "stream_keep_fill: added {filled$n_added} stream cell{?s} downstream of kept streams"
+        )
+      }
+    }
 
     names(dem_lines) <- "dem_streams_d8_sub"
     terra::writeRaster(
@@ -699,4 +740,73 @@ burn_dem <- function(
 clean_temp_files <- function(temp_dir) {
   files <- list.files(temp_dir, full.names = TRUE, recursive = TRUE)
   suppressWarnings(file.remove(files))
+}
+
+#' Share of each polygon that lies inside the union of other polygons
+#'
+#' For each `x[i]`, returns `area(x[i] ∩ union(y)) / area(x[i])`, or `NA` when
+#' `x[i]` touches no `y`. The union is never formed: `x[i]` is intersected
+#' only with the `y` it touches (found with a spatial index), and only those
+#' pieces are unioned. This is the same value as intersecting with the union
+#' of all `y`, but its cost grows with the number of pieces rather than with
+#' their product, and it is split into tasks over the current future plan.
+#'
+#' @param x,y `sfc` polygons in the same projected CRS.
+#' @param n_workers Number of tasks (default: workers in the current plan).
+#' @return Numeric vector, one value per element of `x`.
+#' @noRd
+.burn_overlap <- function(x, y, n_workers = .n_workers()) {
+  out <- rep(NA_real_, length(x))
+  cand <- sf::st_intersects(x, y)
+  hit <- which(lengths(cand) > 0L)
+  if (length(hit) == 0L) {
+    return(out)
+  }
+
+  # Contiguous batches: pieces of the same link (and nearby links) stay
+  # together, so each task needs only the burn buffers near it
+  n_batch <- min(length(hit), max(1L, as.integer(n_workers)))
+  batches <- split(hit, ceiling(seq_along(hit) * n_batch / length(hit)))
+  tasks <- lapply(batches, function(i) {
+    j <- sort(unique(unlist(cand[i], use.names = FALSE)))
+    list(x = x[i], y = y[j], cand = lapply(cand[i], match, j))
+  })
+
+  worker <- carrier::crate(function(task) {
+    vapply(
+      seq_along(task$x),
+      function(k) {
+        xi <- task$x[k]
+        pieces <- sf::st_intersection(task$y[task$cand[[k]]], xi)
+        if (length(pieces) == 0L) {
+          return(0)
+        }
+        if (length(pieces) > 1L) {
+          pieces <- sf::st_union(pieces)
+        }
+        sum(as.numeric(sf::st_area(pieces))) / as.numeric(sf::st_area(xi))
+      },
+      numeric(1)
+    )
+  })
+
+  res <- if (n_batch > 1L) {
+    furrr::future_map(
+      tasks,
+      worker,
+      .options = furrr::furrr_options(
+        globals = FALSE,
+        # sf must be loaded before the worker subsets an sfc: without it,
+        # `[` drops the sfc class on a fresh worker ("bad value")
+        packages = "sf",
+        seed = NULL,
+        scheduling = 1L
+      )
+    )
+  } else {
+    lapply(tasks, worker)
+  }
+
+  out[unlist(batches, use.names = FALSE)] <- unlist(res, use.names = FALSE)
+  out
 }

@@ -12,6 +12,7 @@ process_flowdir(
   chunk_size = 250,
   stream_keep_burnbuff = 25,
   stream_keep_dembuff = 1,
+  stream_keep_fill = FALSE,
   burn_depth = NULL,
   burn_slope_dist = NULL,
   burn_slope_depth = NULL,
@@ -51,6 +52,12 @@ overlapping. Larger values tolerate more positional error in
 \code{stream_keep_thresh}: half-width of the buffer (flat ends) drawn around
 each DEM-derived stream piece; its share inside the \code{burn_streams} buffer
 is the piece's overlap.}
+
+\item{stream_keep_fill}{Logical (default \code{FALSE}). Only used with
+\code{stream_keep_thresh}: also keep every stream cell downstream (by D8) of a
+kept stream cell, so that trimming cannot cut the network into separate
+parts. The stretches added this way do not follow \code{burn_streams}. See
+Details.}
 
 \item{burn_depth}{Numeric burn depth in map elevation units (default \code{NULL}).}
 
@@ -111,6 +118,14 @@ from its upstream end up to the first piece whose overlap exceeds
 link are kept. Links without such a piece are dropped. (This option should
 only be used if \code{burn_streams} is considered highly accurate, and is burned
 into the DEM deeply enough that extracted streams closely align.)
+Dropping a link \emph{between} two kept ones cuts the network: the kept part
+above the gap ends without a downstream link, although its water still
+reaches the link below. Catchments built from the network then miss the
+area above the gap. \code{stream_keep_fill = TRUE} prevents this by keeping the
+D8 flow path downstream of every kept stream cell; alternatively,
+\code{\link[=generate_vectors]{generate_vectors()}} can reconnect the links across the gaps
+(\code{reconnect_gaps = TRUE}). See \code{stream_keep_connect} in
+\code{\link[=process_hydrology]{process_hydrology()}}.
 }
 
 \code{depression_corr} can apply

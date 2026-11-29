@@ -35,6 +35,18 @@
 #' @param site_id_col Character. Column name in `points` for site IDs.
 #' @param snap_distance Numeric. Max snapping distance in map units.
 #' @param break_on_noSnap Logical. Error if any point can't be snapped?
+#' @param reconnect_gaps Logical (default `TRUE`). A network trimmed with
+#'   `stream_keep_thresh` (see [process_flowdir()]) can have gaps: a link ends
+#'   without a downstream link, but its D8 flow path reaches another link
+#'   further down. With `TRUE`, such a link gets the link its flow path reaches
+#'   as its downstream link (`dslink_id1`, `dstrib_id1`), and is added to the
+#'   upstream links of that link, so catchments include the area above the
+#'   gap. Only the topology is repaired: the stream lines still have the gap,
+#'   and attributes computed by WhiteboxTools from the stream raster (stream
+#'   orders, `link_class`, `USChnLn_Fr`, `USChnLn_To`) and distances along the
+#'   network do not include the stretch above the gap. With `FALSE` (the
+#'   behaviour before 0.1.1), a warning reports such links. A network without
+#'   gaps is not changed.
 #' @param return_products Logical. Return GIS products?
 #' @param temp_dir Character. Temporary file directory.
 #' @param compress Logical. Compress rasters?
@@ -114,6 +126,7 @@ generate_vectors <- function(
   site_id_col = NULL,
   snap_distance = NULL,
   break_on_noSnap = TRUE,
+  reconnect_gaps = TRUE,
   return_products = FALSE,
   temp_dir = NULL,
   compress = FALSE,
@@ -149,6 +162,7 @@ generate_vectors <- function(
     site_id_col = site_id_col,
     snap_distance = snap_distance,
     break_on_noSnap = break_on_noSnap,
+    reconnect_gaps = reconnect_gaps,
     temp_dir = temp_dir,
     compress = compress,
     verbose = verbose

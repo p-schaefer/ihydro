@@ -1,3 +1,47 @@
+# ihydro 0.1.1
+
+## Breaking changes
+
+* Trimming DEM streams to `burn_streams` (`stream_keep_thresh`) could remove a
+  stretch between two kept ones. The kept part above such a gap ended without
+  a downstream link, so catchments of the links below it missed that area
+  (on the example data, 12 of 1,179 links missed more than half). Such links
+  are now reconnected by default, which changes the topology, catchments and
+  attributes of networks trimmed with `stream_keep_thresh`. The repair is
+  chosen with `process_hydrology(stream_keep_connect = )`:
+  * `"reconnect"` (default; `generate_vectors(reconnect_gaps = TRUE)`): keep
+    the trimmed network and point each link that ends at a gap to the link its
+    D8 flow path reaches. Only the topology is repaired: stream lines,
+    raster-derived attributes (stream orders, `USChnLn_Fr`, `USChnLn_To`) and
+    distances along the network still have the gaps.
+  * `"fill"` (`process_flowdir(stream_keep_fill = TRUE)`): also keep the D8
+    flow path downstream of every kept stream cell, so gaps cannot occur. The
+    network gains the gap stretches as links.
+  * `"none"`: the previous behaviour; `generate_vectors()` now warns about
+    links that end at a gap.
+
+  Networks built without `stream_keep_thresh` have no gaps and are not
+  changed.
+
+## Bug fixes
+
+* `process_flowdir()` with `stream_keep_thresh`:
+  * `dem_streams_d8_sub` is now a subset of `dem_streams_d8`. Re-rasterising
+    the kept lines marked a few cells beside the D8 network, which formed
+    stray one- or two-cell links.
+  * Each DEM stream line was snapped to the sample points of all lines, not
+    only its own (a vectorised `st_snap()`). This took time quadratic in the
+    network size and could move vertices onto neighbouring lines' points.
+  * The overlap of DEM stream pieces with the burn lines no longer unions all
+    burn-line buffers into one polygon; each piece is intersected only with the
+    buffers it touches, split over the future workers. The overlaps are the
+    same.
+  * The `future_map2()` that splits the stream lines sets `seed = NULL`, so
+    multisession workers no longer warn about random numbers.
+* `fasttrib_points()` accepts `mem_fraction` of exactly 0.1 and 0.9, as its
+  message says, and its documentation no longer says that larger values only
+  give a warning.
+
 # ihydro 0.1.0
 
 ## Breaking changes

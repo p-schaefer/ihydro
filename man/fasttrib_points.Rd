@@ -2,7 +2,7 @@
 % Please edit documentation in R/fasttrib_points.R
 \name{fasttrib_points}
 \alias{fasttrib_points}
-\title{Attribute sampling points with distance-weighted landscape summaries}
+\title{Fast attribution of sampling points with distance-weighted landscape summaries}
 \usage{
 fasttrib_points(
   input,
@@ -67,8 +67,9 @@ named \verb{<var>_lumped_q<100 * p>}, e.g. \code{slope_lumped_q25},
 \code{slope_lumped_q2.5}. Computed the same way as \verb{*_lumped_median} (see
 \code{loi_numeric_stats}).}
 
-\item{mem_fraction}{Numeric. Value between 0.1 and 0.9 (larger values give a warning).
-The fraction of RAM that may be used by the program.}
+\item{mem_fraction}{Numeric. Value between 0.1 and 0.9 (inclusive); other
+values give an error. The fraction of RAM that may be used by the program.
+When several runs share a machine, give each a small share (e.g. 0.15).}
 
 \item{n_batches}{Number of tasks the lumped medians/quantiles are split
 into (\code{NULL}: the number of target links divided by the number of

@@ -16,6 +16,7 @@ process_hydrology(
   chunk_size = 250,
   stream_keep_burnbuff = 25,
   stream_keep_dembuff = 1,
+  stream_keep_connect = c("reconnect", "fill", "none"),
   min_length = NULL,
   depression_corr = c(NULL, "fill", "breach"),
   extra_attr = c("link_slope", "cont_slope", "USChnLn_To", "Elevation", "StOrd_Hack",
@@ -67,6 +68,26 @@ overlapping. Larger values tolerate more positional error in
 \code{stream_keep_thresh}: half-width of the buffer (flat ends) drawn around
 each DEM-derived stream piece; its share inside the \code{burn_streams} buffer
 is the piece's overlap.}
+
+\item{stream_keep_connect}{How to handle gaps that \code{stream_keep_thresh}
+cuts into the stream network (a stretch removed between two kept ones;
+see Details in \code{\link[=process_flowdir]{process_flowdir()}}):
+\itemize{
+\item \code{"reconnect"} (default): keep the trimmed network, and point each link
+that ends at a gap to the link its D8 flow path reaches
+(\code{reconnect_gaps = TRUE} in \code{\link[=generate_vectors]{generate_vectors()}}). Catchments are
+complete; stream lines, raster-derived attributes (stream orders,
+\code{USChnLn_Fr}, ...) and distances along the network still have the gaps.
+\item \code{"fill"}: keep the D8 flow path downstream of every kept stream cell
+(\code{stream_keep_fill = TRUE} in \code{\link[=process_flowdir]{process_flowdir()}}). The network has no
+gaps, and all attributes are computed on it, but it gains links that do
+not follow \code{burn_streams}.
+\item \code{"none"}: leave them (the behaviour before 0.1.1). A warning reports
+links that end at a gap; catchments of the links below a gap miss the
+area above it.
+}
+
+Ignored without \code{stream_keep_thresh}.}
 
 \item{min_length}{Numeric. Minimum tributary length in meters; shorter 1st-order
 tributaries are removed.}

@@ -17,6 +17,7 @@ attrib_streamline <- function(
   site_id_col = NULL,
   snap_distance = NULL,
   break_on_noSnap = TRUE,
+  reconnect_gaps = TRUE,
   return_products = FALSE,
   temp_dir = NULL,
   compress = FALSE,
@@ -24,6 +25,11 @@ attrib_streamline <- function(
 ) {
   .check_ihydro(input)
   extra_attr <- match.arg(extra_attr, several.ok = TRUE)
+  if (!isTRUE(reconnect_gaps) && !isFALSE(reconnect_gaps)) {
+    cli::cli_abort(
+      "{.arg reconnect_gaps} must be {.code TRUE} or {.code FALSE}."
+    )
+  }
 
   # Validate point-related args
 
@@ -173,6 +179,30 @@ attrib_streamline <- function(
 
   if (any(duplicated(final_links$link_id)) || any(duplicated(final_links$ID))) {
     warning("Duplicated link_id/ID detected; check upstream/downstream IDs.")
+  }
+
+  # ── Links that end at a gap of a trimmed network ────────────────────────
+  gaps <- .find_stream_gaps(
+    final_links,
+    final_points,
+    d8 = terra::rast(file.path(temp_dir, "dem_d8.tif")),
+    streams = terra::rast(file.path(temp_dir, "dem_streams_d8_sub.tif"))
+  )
+  if (nrow(gaps) > 0L) {
+    if (reconnect_gaps) {
+      final_links <- .reconnect_stream_gaps(final_links, gaps)
+      if (verbose) {
+        cli::cli_alert_info(
+          "Reconnected {nrow(gaps)} link{?s} across gaps in the stream network (up to {max(gaps$gap_cells)} cells)"
+        )
+      }
+    } else {
+      cli::cli_warn(c(
+        "{nrow(gaps)} link{?s} {?has/have} no downstream link, but {?its/their} D8 flow path reaches another link (gaps of up to {max(gaps$gap_cells)} cells).",
+        "i" = "Catchments of the links below the gaps will miss the area above them.",
+        "i" = "This happens when {.arg stream_keep_thresh} removes a stretch between two kept ones. Use {.code stream_keep_connect = \"reconnect\"} (the default) or {.code \"fill\"} in {.fn process_hydrology} ({.code reconnect_gaps = TRUE} in {.fn generate_vectors}, {.arg stream_keep_fill} in {.fn process_flowdir})."
+      ))
+    }
   }
 
   # ── Write to GeoPackage ─────────────────────────────────────────────────
