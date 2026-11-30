@@ -9,6 +9,7 @@ trace_flowpaths(
   temp_dir = NULL,
   pwise_dist = FALSE,
   pwise_all_links = FALSE,
+  pwise_position = c("site_outlet", "midpoint", "outlet"),
   return_products = FALSE,
   verbose = FALSE
 )
@@ -21,6 +22,11 @@ trace_flowpaths(
 \item{pwise_dist}{Logical. Calculate all downstream flow-connected pairwise distances?}
 
 \item{pwise_all_links}{Logical. Calculate all flow un-connected pairwise distances?}
+
+\item{pwise_position}{Where on each link pairwise distances are measured
+from: \code{"site_outlet"} (default; sampled links from their outlet, others
+from their midpoint), \code{"midpoint"} or \code{"outlet"}. Passed to
+\code{\link[=generate_pdist]{generate_pdist()}} as \code{position}.}
 
 \item{return_products}{Logical. Return GIS products?}
 

@@ -8,7 +8,8 @@ generate_pdist(
   input,
   verbose = FALSE,
   return_products = FALSE,
-  pwise_all_links = FALSE
+  pwise_all_links = FALSE,
+  position = c("site_outlet", "midpoint", "outlet")
 )
 }
 \arguments{
@@ -21,22 +22,75 @@ generate_pdist(
 in addition to being written to the GeoPackage.}
 
 \item{pwise_all_links}{Logical. Calculate all flow un-connected pairwise distances?}
+
+\item{position}{Where on each link the distances are measured from:
+\code{"site_outlet"} (default) for the outlet of links with a sampling point
+and the midpoint of all others, \code{"midpoint"} for half way along every
+link, or \code{"outlet"} for the downstream end (pour point) of every link.
+See Details.}
 }
 \value{
 The input \code{ihydro} object with distance tables added.
 The contained tables in the output GeoPackage are:
 \itemize{
-\item \code{funcon_pwise_dist}: Pairwise flow-unconnected distances between links (if \code{pwise_dist = TRUE}).
-\item \code{fcon_pwise_dist}: Pairwise flow-connected distances between links (if \code{pwise_dist = TRUE}).
+\item \code{funcon_pwise_dist}: Pairwise flow-unconnected distances between links.
+\item \code{fcon_pwise_dist}: Pairwise flow-connected distances between links.
 The function returns an \code{ihydro} object containing references to the flowpath tables, which can be accessed using \code{\link[=read_ihydro]{read_ihydro()}} or listed with \code{\link[=ihydro_layers]{ihydro_layers()}}.
 }
 }
 \description{
-Computes flow-connected and flow-unconnected pairwise distances between
-stream links, including proportion of shared catchment area.
+Computes flow-connected and flow-unconnected pairwise in-stream distances
+between stream links, including proportion of shared catchment area.
 }
 \details{
-This function computes pairwise distances between stream links based on the flow paths traced by \code{\link[=trace_flowpaths]{trace_flowpaths()}}. It generates two tables in the GeoPackage database: \code{fcon_pwise_dist} for flow-connected pairs of links, and \code{funcon_pwise_dist} for flow-unconnected pairs. For flow-connected pairs, it calculates the directed path length along the stream network, as well as the proportion of shared catchment area between the origin and destination links. For flow-unconnected pairs, it calculates the undirected path length as the sum of the directed path lengths from each link to their nearest common downstream link. The function is designed to be efficient and can handle large networks, but the runtime may increase with the size and complexity of the stream network. It is recommended to run this function on a machine with sufficient resources and to use the \code{verbose} option to monitor progress.
+This function computes pairwise distances between stream links based on the
+flow paths traced by \code{\link[=trace_flowpaths]{trace_flowpaths()}}. It generates two tables in the
+GeoPackage database: \code{fcon_pwise_dist} for flow-connected pairs of links,
+and \code{funcon_pwise_dist} for flow-unconnected pairs.
+
+Distances are point-to-point in-stream lengths (in the units of
+\code{link_lngth}). Each link is represented by one point, chosen with
+\code{position}:
+\itemize{
+\item \code{"site_outlet"} (default): links that end at a sampling point are
+measured from their outlet, all other links from their midpoint.
+\code{\link[=generate_vectors]{generate_vectors()}} splits the stream at each sampling point and gives
+the link above it a decimal \code{link_id} (e.g. \code{10.1}), so links with a
+decimal \code{link_id} are measured from the sampling point itself, and
+distances between sampling points are exact (as in SSN models). Without
+sampling points this is the same as \code{"midpoint"}.
+\item \code{"midpoint"}: every link is measured from half way along it. Two links
+that meet at one confluence are then a positive distance apart.
+\item \code{"outlet"}: every link is measured from its outlet (pour point).
+\item Flow-connected pairs (\code{fcon_pwise_dist}; the origin is upstream of, or
+the same link as, the destination): \code{directed_path_length} is the
+in-stream length from the origin's point down to the destination's
+point, and \code{undirected_path_length} is the same value. A link with itself
+has distance 0. \code{prop_shared_catchment} is the origin's catchment area as
+a proportion of the destination's (\code{prop_shared_logcatchment} the same
+for log-areas).
+\item Flow-unconnected pairs (\code{funcon_pwise_dist}; links on different branches
+that share a downstream link): \code{undirected_path_length} is \code{a + b}, where
+\code{a} and \code{b} are the in-stream lengths from each link's point down to the
+confluence where the two branches meet. The link below that confluence,
+and everything further downstream, are not part of the distance.
+\code{directed_path_length}, \code{prop_shared_catchment} and
+\code{prop_shared_logcatchment} are 0.
+}
+
+For example, with \code{position = "midpoint"}, a link A that flows directly
+into a link J is \code{len(A)/2 + len(J)/2} from it; two links A and B that meet
+at one confluence are \code{len(A)/2 + len(B)/2} apart; and with A flowing
+through X to a confluence with B, A and B are \code{len(A)/2 + len(X) + len(B)/2} apart. With \code{position = "outlet"} these are \code{len(J)}, 0 and
+\code{len(X)}. With \code{position = "site_outlet"}, the half-lengths of sampled
+links are left out: if A and B are sampled and X is not, A and B are
+\code{len(X)} apart, and A is \code{len(J)/2} from an unsampled J.
+
+Distances are rounded to 6 decimal places. The function is designed to be
+efficient and can handle large networks, but the runtime may increase with
+the size and complexity of the stream network. It is recommended to run
+this function on a machine with sufficient resources and to use the
+\code{verbose} option to monitor progress.
 }
 \examples{
 \dontrun{

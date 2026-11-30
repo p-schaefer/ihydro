@@ -473,6 +473,13 @@ For more complete and thorough treatment on spatial autocorrelation in stream sy
 
 In case we didn't request pairwise distances in `trace_flowpaths()`, we can calculate them separately with `generate_pdist()`. Below we calculate a table that summaries relevant pairwise distance measures between reaches.
 
+Distances are point-to-point in-stream lengths. Each link is represented by one point, set with `position`. By default (`"site_outlet"`), links that end at a sampling point (those with a decimal `link_id`, e.g. `10.1`) are measured from the sampling point, and all other links from their midpoint, so distances between sampling points are exact, as in SSN models. `position = "midpoint"` or `"outlet"` measure every link from its midpoint or its outlet (pour point).
+
+* Flow-connected pairs (`fcon_pwise_dist`): `directed_path_length` is the in-stream length from the origin's point down to the destination's point (the origin is upstream). `undirected_path_length` is the same value, and a link with itself is 0 apart.
+* Flow-unconnected pairs (`funcon_pwise_dist`): `undirected_path_length` is `a + b`, where `a` and `b` are the in-stream lengths from each link's point down to the confluence where their branches meet. The link below that confluence is not part of the distance. `directed_path_length` is 0.
+
+For example, if link A flows through link X to a confluence with link B, A and B are `len(A)/2 + len(X) + len(B)/2` apart with midpoints, and `len(X)` apart with outlets, or by default when A and B end at sampling points. Distances from ihydro 0.1.1 and earlier were whole-link sums that also counted the link below the confluence twice for flow-unconnected pairs, so they are not comparable.
+
 ```{r, fig.width = 7, fig.height = 7, message = FALSE, error = FALSE, warning = FALSE}
 # If pairwise distances were not requested with trace_flowpaths(), they can be added
 # at any point after using generate_pdist()

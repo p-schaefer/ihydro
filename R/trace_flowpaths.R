@@ -14,6 +14,10 @@
 #' @param temp_dir Temporary file directory.
 #' @param pwise_dist Logical. Calculate all downstream flow-connected pairwise distances?
 #' @param pwise_all_links Logical. Calculate all flow un-connected pairwise distances?
+#' @param pwise_position Where on each link pairwise distances are measured
+#'   from: `"site_outlet"` (default; sampled links from their outlet, others
+#'   from their midpoint), `"midpoint"` or `"outlet"`. Passed to
+#'   [generate_pdist()] as `position`.
 #' @param return_products Logical. Return GIS products?
 #' @param verbose Logical.
 #'
@@ -93,10 +97,12 @@ trace_flowpaths <- function(
   temp_dir = NULL,
   pwise_dist = FALSE,
   pwise_all_links = FALSE,
+  pwise_position = c("site_outlet", "midpoint", "outlet"),
   return_products = FALSE,
   verbose = FALSE
 ) {
   .check_ihydro(input)
+  pwise_position <- rlang::arg_match(pwise_position)
   if (!is.logical(verbose)) {
     cli::cli_abort("{.arg verbose} must be {.code TRUE} or {.code FALSE}.")
   }
@@ -140,7 +146,8 @@ trace_flowpaths <- function(
       input = input,
       verbose = verbose,
       return_products = return_products,
-      pwise_all_links = pwise_all_links
+      pwise_all_links = pwise_all_links,
+      position = pwise_position
     )
   }
 

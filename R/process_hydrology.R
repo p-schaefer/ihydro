@@ -91,6 +91,7 @@ process_hydrology <- function(
   site_id_col = NULL,
   pwise_dist = FALSE,
   pwise_all_links = FALSE,
+  pwise_position = c("site_outlet", "midpoint", "outlet"),
   return_products = FALSE,
   temp_dir = NULL,
   compress = FALSE,
@@ -141,6 +142,7 @@ process_hydrology <- function(
   if (!is.logical(pwise_dist)) {
     cli::cli_abort("{.arg pwise_dist} must be {.code TRUE} or {.code FALSE}.")
   }
+  pwise_position <- rlang::arg_match(pwise_position)
   if (!is.logical(return_products)) {
     cli::cli_abort(
       "{.arg return_products} must be {.code TRUE} or {.code FALSE}."
@@ -227,6 +229,7 @@ process_hydrology <- function(
     temp_dir = temp_dir,
     pwise_dist = pwise_dist,
     pwise_all_links = pwise_all_links,
+    pwise_position = pwise_position,
     verbose = verbose
   )
 

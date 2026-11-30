@@ -1,3 +1,38 @@
+# ihydro 0.1.2
+
+## Breaking changes
+
+* Pairwise distances from `generate_pdist()` (also run by `trace_flowpaths()`
+  and `process_hydrology()` with `pwise_dist = TRUE`) are now point-to-point
+  in-stream distances. **They change for every pair, so results from earlier
+  versions are not comparable.**
+  * Before, path lengths were sums of whole links, the origin and destination
+    links included, so a link paired with itself had its own length instead
+    of 0.
+  * Flow-unconnected distances (`undirected_path_length` in
+    `funcon_pwise_dist`) also counted the junction link twice: the first link
+    below the confluence where the two branches meet, which the in-stream path
+    between them never runs along. These pairs change the most.
+  * Each link is now represented by one point, set with the new `position`
+    argument (`pwise_position` in `trace_flowpaths()` and
+    `process_hydrology()`):
+    * `"site_outlet"` (default): links that end at a sampling point (those
+      with a decimal `link_id`, e.g. `10.1`) are measured from the sampling
+      point, other links from their midpoint. Distances between sampling
+      points are then exact, as in SSN models.
+    * `"midpoint"`: every link from half way along it.
+    * `"outlet"`: every link from its outlet (pour point).
+
+    For flow-connected pairs the distance runs from the origin's point down
+    to the destination's point. For flow-unconnected pairs it is the sum of
+    the lengths from each point down to the confluence where they meet. A link
+    with itself is 0 apart.
+  * The distances are taken from the `ds_flowpaths` paths, and no longer from
+    ordering links by `USChnLn_Fr`.
+  * `prop_shared_catchment` and `prop_shared_logcatchment` are unchanged,
+    except for zero-length links paired with themselves. Those were 0 and
+    are now 1, like every other link paired with itself.
+
 # ihydro 0.1.1
 
 ## Breaking changes

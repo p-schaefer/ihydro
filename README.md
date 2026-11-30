@@ -677,6 +677,31 @@ can calculate them separately with `generate_pdist()`. Below we
 calculate a table that summaries relevant pairwise distance measures
 between reaches.
 
+Distances are point-to-point in-stream lengths. Each link is represented
+by one point, set with `position`. By default (`"site_outlet"`), links
+that end at a sampling point (those with a decimal `link_id`,
+e.g. `10.1`) are measured from the sampling point, and all other links
+from their midpoint, so distances between sampling points are exact, as
+in SSN models. `position = "midpoint"` or `"outlet"` measure every link
+from its midpoint or its outlet (pour point).
+
+- Flow-connected pairs (`fcon_pwise_dist`): `directed_path_length` is
+  the in-stream length from the origin’s point down to the destination’s
+  point (the origin is upstream). `undirected_path_length` is the same
+  value, and a link with itself is 0 apart.
+- Flow-unconnected pairs (`funcon_pwise_dist`): `undirected_path_length`
+  is `a + b`, where `a` and `b` are the in-stream lengths from each
+  link’s point down to the confluence where their branches meet. The
+  link below that confluence is not part of the distance.
+  `directed_path_length` is 0.
+
+For example, if link A flows through link X to a confluence with link B,
+A and B are `len(A)/2 + len(X) + len(B)/2` apart with midpoints, and
+`len(X)` apart with outlets, or by default when A and B end at sampling
+points. Distances from ihydro 0.1.1 and earlier were whole-link sums
+that also counted the link below the confluence twice for
+flow-unconnected pairs, so they are not comparable.
+
 ``` r
 # If pairwise distances were not requested with trace_flowpaths(), they can be added
 # at any point after using generate_pdist()
@@ -734,12 +759,12 @@ head(hydro_out$pwise_dist)
 #> # A tibble: 6 × 7
 #>   origin destination directed_path_length prop_shared_catchment
 #>   <chr>  <chr>                      <dbl>                 <dbl>
-#> 1 1      1                           205.                 1    
-#> 2 10     10                          415.                 1    
-#> 3 10     1189                        989.                 0.129
-#> 4 100    100                        1159.                 1    
-#> 5 100    1119                       1436.                 0.433
-#> 6 100    1124                       1781.                 0.312
+#> 1 1      1                             0                  1    
+#> 2 10     10                            0                  1    
+#> 3 10     1189                        495.                 0.129
+#> 4 100    100                           0                  1    
+#> 5 100    1119                        718.                 0.433
+#> 6 100    1124                       1029.                 0.312
 #> # ℹ 3 more variables: prop_shared_logcatchment <dbl>,
 #> #   undirected_path_length <dbl>, dist_type <chr>
 
@@ -847,12 +872,12 @@ dmat <- hydro_out$pwise_dist %>%
 
 head(dmat)
 #>          1030.1    994.1    962.1   1045.1   1007.1    965.1   1037.1    971.1
-#> 1007.1 7.606569 8.451879 8.926812 9.439054 0.000000 0.000000 0.000000 0.000000
-#> 1015.1 0.000000 0.000000 0.000000 8.551261 0.000000 0.000000 0.000000 0.000000
-#> 1018.1 8.251782 8.780626 9.143592 9.574490 7.766871 0.000000 0.000000 0.000000
-#> 1023.1 8.844967 9.170755 9.430217 9.769832 8.606302 8.055311 0.000000 0.000000
-#> 1027.1 0.000000 0.000000 0.000000 8.541779 0.000000 0.000000 7.723854 8.048355
-#> 1028.1 0.000000 8.138418 8.743667 9.333394 0.000000 0.000000 0.000000 0.000000
+#> 1007.1 7.295994 8.330111 8.852841 9.395394 0.000000 0.000000 0.000000 0.000000
+#> 1015.1 0.000000 0.000000 0.000000 8.485969 0.000000 0.000000 0.000000 0.000000
+#> 1018.1 8.070965 8.678067 9.073379 9.529422 7.454030 0.000000 0.000000 0.000000
+#> 1023.1 8.817608 9.151078 9.415071 9.759071 8.571438 7.994026 0.000000 0.000000
+#> 1027.1 0.000000 0.000000 0.000000 8.459542 0.000000 0.000000 7.526772 7.909888
+#> 1028.1 0.000000 7.839502 8.591612 9.251951 0.000000 0.000000 0.000000 0.000000
 #>        1028.1 1049.1 1066.1 1063.1 1023.1 1018.1 1048.1 1069.1 1080.1 1086.1
 #> 1007.1      0      0      0      0      0      0      0      0      0      0
 #> 1015.1      0      0      0      0      0      0      0      0      0      0
@@ -1046,16 +1071,16 @@ dmat
 #> # A tibble: 7,980 × 6
 #>    origin destination value_diff dist_type                  dist `Distance Type`
 #>    <chr>  <chr>            <dbl> <chr>                     <dbl> <chr>          
-#>  1 1007.1 1030.1               1 directed_path_length    2.01e+3 Flow Connected 
-#>  2 1007.1 1030.1               1 undirected_path_length  2.01e+3 Flow Unconnect…
+#>  1 1007.1 1030.1               1 directed_path_length    1.47e+3 Flow Connected 
+#>  2 1007.1 1030.1               1 undirected_path_length  1.47e+3 Flow Unconnect…
 #>  3 1007.1 1030.1               1 prop_shared_catchment   8.04e-1 Shared Catchme…
 #>  4 1007.1 1030.1               1 prop_shared_logcatchme… 9.87e-1 Shared log-Cat…
-#>  5 1007.1 994.1                1 directed_path_length    4.68e+3 Flow Connected 
-#>  6 1007.1 994.1                1 undirected_path_length  4.68e+3 Flow Unconnect…
+#>  5 1007.1 994.1                1 directed_path_length    4.15e+3 Flow Connected 
+#>  6 1007.1 994.1                1 undirected_path_length  4.15e+3 Flow Unconnect…
 #>  7 1007.1 994.1                1 prop_shared_catchment   6.54e-1 Shared Catchme…
 #>  8 1007.1 994.1                1 prop_shared_logcatchme… 9.76e-1 Shared log-Cat…
-#>  9 1007.1 962.1                3 directed_path_length    7.53e+3 Flow Connected 
-#> 10 1007.1 962.1                3 undirected_path_length  7.53e+3 Flow Unconnect…
+#>  9 1007.1 962.1                3 directed_path_length    6.99e+3 Flow Connected 
+#> 10 1007.1 962.1                3 undirected_path_length  6.99e+3 Flow Unconnect…
 #> # ℹ 7,970 more rows
 
 require(ggplot2)
@@ -1457,7 +1482,7 @@ paste0("prep_weights() took ",
        " minutes with ",
        future::nbrOfWorkers(),
        " cores.")
-#> [1] "prep_weights() took 4.44 minutes with 4 cores."
+#> [1] "prep_weights() took 6.11 minutes with 4 cores."
 
 paste0("fasttrib_points() took ",
        round(fasttrib_points_time[3] / 60, 2),
@@ -1468,7 +1493,7 @@ paste0("fasttrib_points() took ",
        " reaches with ",
        future::nbrOfWorkers(),
        " cores.")
-#> [1] "fasttrib_points() took 0.3 minutes to calculate 93 attributes across 1247 reaches with 4 cores."
+#> [1] "fasttrib_points() took 0.44 minutes to calculate 93 attributes across 1247 reaches with 4 cores."
 ```
 
 [Back to top](#1-introduction)
@@ -1549,12 +1574,12 @@ head(clust_data)
 #> # A tibble: 6 × 234
 #>   link_id CLUST_1007 CLUST_1117 CLUST_1030.1 CLUST_1030 CLUST_985 CLUST_1070
 #>   <chr>        <dbl>      <dbl>        <dbl>      <dbl>     <dbl>      <dbl>
-#> 1 1007.1        6.98       7.17         7.61       7.91      8.06       8.19
+#> 1 1007.1        5.60       6.48         7.30       7.51      7.78       7.96
 #> 2 1015.1        0          0            0          0         0          0   
-#> 3 1018.1        7.97       8.05         8.25       8.42      8.51       8.60
-#> 4 1023.1        8.70       8.74         8.84       8.94      9.00       9.05
+#> 3 1018.1        7.60       7.77         8.07       8.18      8.33       8.43
+#> 4 1023.1        8.62       8.69         8.82       8.87      8.95       9.00
 #> 5 1027.1        0          0            0          0         0          0   
-#> 6 1028.1        0          0            0          0         0          7.77
+#> 6 1028.1        0          0            0          0         0          7.12
 #> # ℹ 227 more variables: CLUST_1006 <dbl>, CLUST_961 <dbl>, CLUST_1032 <dbl>,
 #> #   CLUST_972 <dbl>, CLUST_994.1 <dbl>, CLUST_994 <dbl>, CLUST_1011 <dbl>,
 #> #   CLUST_960 <dbl>, CLUST_937 <dbl>, CLUST_1022 <dbl>, CLUST_984 <dbl>,
