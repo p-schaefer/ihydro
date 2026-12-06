@@ -2,41 +2,50 @@
 % Please edit documentation in R/utils_access.R
 \name{read_ihydro}
 \alias{read_ihydro}
-\title{Extract layers stored in an ihydro GeoPackage}
+\title{Read a layer of an ihydro GeoPackage}
 \usage{
 read_ihydro(ihydro, layer, collect = TRUE)
 }
 \arguments{
-\item{ihydro}{An object of class \code{ihydro}, as returned by \code{\link[=as.ihydro]{as.ihydro()}},
-\code{\link[=process_flowdir]{process_flowdir()}}, or any other ihydro function.}
+\item{ihydro}{An \code{ihydro} object.}
 
-\item{layer}{Character. Name of the layer to read from the GeoPackage. Use \code{\link[=ihydro_layers]{ihydro_layers()}} to see what layers are available.}
+\item{layer}{Character. The name of the layer to read; one of the
+\code{layer_name}s listed by \code{\link[=ihydro_layers]{ihydro_layers()}}.}
 
-\item{collect}{Logical. Whether to use \code{\link[dplyr:collect]{dplyr::collect()}} to retieve data into a local tibble. Only relevant when \code{layer} is a table.}
+\item{collect}{Logical. Only used for tables: if \code{TRUE} (default), the
+table is read into memory. If \code{FALSE}, a lazy \code{dplyr} query on the
+database is returned, which keeps the stored column types.}
 }
 \value{
-The requested layer, read from the GeoPackage. The type of the returned object depends on the layer:
+The layer:
 \itemize{
-\item Raster layers are returned as \code{SpatRaster} objects.
-\item Vector layers are returned as \code{SpatVector} objects.
-\item Plain tables are returned as \code{tibble} data frames.
+\item a \code{SpatRaster} for rasters;
+\item an \code{sf} object for vector layers;
+\item a tibble for tables.
 }
 }
 \description{
-Reads a specified layer from the ihydro GeoPackage and returns it as an R object (see return value for details).
+Reads one raster, vector layer or table from the GeoPackage of an \code{ihydro}
+object.
+}
+\details{
+\code{link_id} is returned as text (character) from every layer and table,
+whatever type it is stored with: link IDs are numbers in the rasters and
+some layers, and links split at sampling points have decimals (\code{"10.1"}),
+so text is the form that can be matched across layers.
 }
 \examples{
 \dontrun{
-hydro <- as.ihydro("my_watershed.gpkg")
+hydro <- as.ihydro("path/to/hydro.gpkg")
 
-# List everything
 ihydro_layers(hydro)
 
-# Return the stream lines
-read_ihydro(hydro, "stream_lines")
+stream_lines <- read_ihydro(hydro, "stream_lines")
+flow_accumulation <- read_ihydro(hydro, "dem_accum_d8")
+link_attributes <- read_ihydro(hydro, "stream_links_attr")
 }
 
 }
 \seealso{
-\code{\link[=ihydro_layers]{ihydro_layers()}} to create an \code{ihydro} object.
+\code{\link[=ihydro_layers]{ihydro_layers()}} for the layers of an \code{ihydro} object.
 }

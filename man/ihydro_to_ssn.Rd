@@ -33,7 +33,8 @@ created if it does not exist. Defaults to a new temporary directory.}
 \item{ssn_path}{Path of the \code{.ssn} directory to write. Defaults to
 \code{file.path(lsn_path, "ihydro.ssn")}. Overwritten if it exists.}
 
-\item{verbose}{Logical. Passed to the SSNbler functions.}
+\item{verbose}{Logical. If \code{TRUE}, progress messages are printed, also by
+the SSNbler functions. Default \code{FALSE}.}
 }
 \value{
 An \code{SSN} object (see \code{\link[SSN2:ssn_import]{SSN2::ssn_import()}}) with
@@ -136,8 +137,9 @@ mod <- ssn_lm(
 summary(mod)
 predict(mod, newdata = "pred")
 }
+
 }
 \seealso{
-\code{\link[SSN2:ssn_create_distmat]{SSN2::ssn_create_distmat()}}, \code{\link[SSN2:ssn_lm]{SSN2::ssn_lm()}},
-\code{\link[SSN2:ssn_glm]{SSN2::ssn_glm()}}
+\code{\link[SSN2:ssn_create_distmat]{SSN2::ssn_create_distmat()}}, \code{\link[SSN2:ssn_lm]{SSN2::ssn_lm()}} and
+\code{\link[SSN2:ssn_glm]{SSN2::ssn_glm()}} for the models, and \code{vignette("ssn")}.
 }

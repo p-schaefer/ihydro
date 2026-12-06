@@ -1,24 +1,30 @@
-#' Fast attribution of sampling points with distance-weighted landscape summaries
+#' Summarise landscape layers over upstream catchments
 #'
-#' Extracts weighted summaries of layers of interest (LOI) from upstream
-#' catchments and returns a table of attributes per sampling point.
-#' Supports numeric and categorical rasters, multiple inverse-distance
-#' weighting schemes.
+#' Computes landscape attributes for the catchments of links or sampling
+#' points: summaries of the layers of interest (LOI) prepared by
+#' [process_loi()], over the whole catchment (lumped) or weighted by the
+#' inverse flow distance to the streams or to the outlet. Returns one row per
+#' target, and can write the table to a CSV file.
 #'
 #' @details
-#' The function performs the following steps:
-#' 1. Normalizes all file inputs to `ihydro` objects for consistent handling.
-#' 2. Validates the presence of LOI data and resolves target sampling points or link IDs.
-#' 3. Validates the presence of or prepares inverse distance weights if specified in the weighting scheme.
-#' 4. Sums cell values (and weighted values) per subbasin, and adds them up
-#'    over each target's upstream subbasins. Outlet-targeted weights (iFLO,
-#'    HAiFLO) are processed one unnested group at a time, on the group's extent.
-#' 5. Only for lumped medians/quantiles: retrieves the upstream catchment
-#'    polygons and summarises them with [exactextractr::exact_extract()].
-#' 6. Joins the attributes with the target IDs and writes the final output to a CSV file.
+#' The function
+#' 1. checks the LOI layers against the DEM, and resolves the targets
+#'    (`sample_points`, `link_id`);
+#' 2. checks the weights in `iDW_file`, or computes them in a temporary file
+#'    with [prep_weights()];
+#' 3. sums the cell values (and weighted values) of every layer per subbasin,
+#'    and adds them up over each target's upstream subbasins. Outlet-targeted
+#'    weights (iFLO, HAiFLO) are processed one unnested group at a time, on
+#'    the group's extent;
+#' 4. only for lumped medians and quantiles: reads the catchment polygons
+#'    ([get_catchment()]) and summarises them with
+#'    [exactextractr::exact_extract()];
+#' 5. joins the attributes with the target IDs.
 #'
-#' **Statistics.** Only cells where both the layer and the weight are present
-#' are used.
+#' The work is spread over the workers of the current [future::plan()].
+#'
+#' @section Statistics:
+#' Only cells where both the layer and the weight are present are used.
 #' - Lumped mean, min, max and sum are over the catchment's cells; lumped
 #'   SD and variance are sample statistics (denominator `n - 1`).
 #' - Distance-weighted means are `sum(w x) / sum(w)`. Distance-weighted SDs
@@ -31,176 +37,124 @@
 #'
 #' The weighting layers are defined in [prep_weights()].
 #'
-#' @param input An `ihydro` object (from [process_hydrology()]).
-#' @param out_filename Character. CSV output path.
-#' @param loi_file Optional `ihydro` object or `.gpkg` path with LOI layers.
-#'   Defaults to the layers inside `input`.
-#' @param loi_cols Character vector of LOI column names, or `NULL` for all.
-#' @param iDW_file Optional `ihydro` object or `.gpkg` path for pre-computed
-#'   inverse-distance weights (from [prep_weights()]). If `NULL`, the weights
-#'   needed for the targets are computed in a temporary file.
-#' @param sample_points Character vector of site IDs, or `NULL` for all.
-#' @param link_id Character vector of link IDs, or `NULL`.
+#' @section Lumped medians and quantiles:
+#' They are computed with the coverage-weighted quantile of
+#' [exactextractr::exact_extract()], which interpolates between the distinct
+#' values found in a catchment. They are exact for continuous layers without
+#' repeated values; otherwise they are accurate to within about one step
+#' between adjacent distinct values (roughly 1/k of the layer's range for a
+#' layer with k evenly spaced values). For layers with few distinct values (as
+#' a rough guide, fewer than about 10) the result barely reflects how much of
+#' the catchment each value covers. Such layers are better supplied to
+#' [process_loi()] as `cat_inputs`, which gives the area proportion of each
+#' value.
+#'
+#' @param input An `ihydro` object from [trace_flowpaths()] or
+#'   [process_hydrology()].
+#' @param out_filename Character, or `NULL` (default) for no file. Path of a
+#'   CSV file to write the attributes to.
+#' @param loi_file The layers of interest: an `ihydro` object or the path of
+#'   a GeoPackage from [process_loi()]. `NULL` (default) for the layers stored
+#'   in `input`.
+#' @param loi_cols Character vector of the layers to summarise (`loi_var_nms`
+#'   in the `loi_meta` table), or `NULL` (default) for all.
+#' @param iDW_file The weights: an `ihydro` object or the path of a GeoPackage
+#'   from [prep_weights()]. With `NULL` (default), the weights needed for the
+#'   targets are computed in a temporary file.
+#' @param sample_points Character vector of site IDs (values of the
+#'   `site_id_col` column given to [generate_vectors()]), or `NULL` (default).
+#' @param link_id Character vector of link IDs, or `NULL` (default). With both
+#'   `sample_points` and `link_id` `NULL`, all links are used; with both
+#'   given, the links of either.
 #' @param weighting_scheme Character vector. Any of `"lumped"`, `"iFLS"`,
-#'   `"HAiFLS"`, `"iFLO"`, `"HAiFLO"`.
-#' @param loi_numeric_stats Character vector of statistics for numeric LOI
-#'   layers. Any of `"mean"`, `"sd"`, `"variance"`, `"median"`, `"min"`,
-#'   `"max"`, `"sum"`. Categorical LOI layers are always summarised as the
-#'   proportion of each class (`<class>_<scheme>_prop`) and are not affected by
-#'   this argument. `"median"`, `"min"`, `"max"` (and `quantiles`) are only
-#'   returned for the `"lumped"` scheme.
+#'   `"HAiFLS"`, `"iFLO"` and `"HAiFLO"`. Default: all of them.
+#' @param loi_numeric_stats Character vector. The statistics of numeric
+#'   layers: any of `"mean"`, `"sd"`, `"variance"`, `"median"`, `"min"`,
+#'   `"max"` and `"sum"`. Default: all of them. `"median"`, `"min"` and
+#'   `"max"` (and `quantiles`) are only returned for the `"lumped"` scheme.
+#'   Categorical layers are always summarised as the proportion of each
+#'   class, whatever this argument.
+#' @param quantiles Numeric vector of probabilities in \[0, 1\], or `NULL`
+#'   (default) for none. Lumped quantiles of numeric layers.
+#' @param mem_fraction Numeric between 0.1 and 0.9. The share of the RAM the
+#'   function may use. When several runs share a machine, give each a small
+#'   share (e.g. 0.15). Default 0.5.
+#' @param n_batches Integer, or `NULL` (default) for the number of targets
+#'   divided by the number of workers. The number of tasks the lumped medians
+#'   and quantiles are split into.
+#' @param temp_dir Character, or `NULL` (default) for a new temporary
+#'   directory. Directory for intermediate files. It is removed at the end
+#'   only if this call created it.
+#' @param verbose Logical. If `TRUE`, progress messages are printed. Default
+#'   `FALSE`.
+#' @param ... `inv_function`: the function of the flow distance that gives
+#'   the weight, used when `iDW_file` is `NULL` (default
+#'   `function(x) (x * 0.001 + 1)^-1`; see [prep_weights()]).
 #'
-#'   Lumped medians and quantiles are computed with the coverage-weighted
-#'   quantile of [exactextractr::exact_extract()], which interpolates between
-#'   the distinct values found in a catchment. They are exact for continuous
-#'   layers without repeated values; otherwise they are accurate to within
-#'   about one step between adjacent distinct values (roughly 1/k of the
-#'   layer's range for a layer with k evenly spaced values). For layers with
-#'   few distinct values (as a rough guide, fewer than about 10) the result
-#'   barely reflects how much of the catchment each value covers. Such layers
-#'   are better supplied to [process_loi()] as `cat_inputs`, which gives the
-#'   area proportion of each value.
-#' @param mem_fraction Numeric. Value between 0.1 and 0.9 (inclusive); other
-#'   values give an error. The fraction of RAM that may be used by the program.
-#'   When several runs share a machine, give each a small share (e.g. 0.15).
-#' @param quantiles Numeric vector of probabilities in \[0, 1\] for lumped
-#'   quantiles of numeric LOI layers (`NULL` to skip). Returned as columns
-#'   named `<var>_lumped_q<100 * p>`, e.g. `slope_lumped_q25`,
-#'   `slope_lumped_q2.5`. Computed the same way as `*_lumped_median` (see
-#'   `loi_numeric_stats`).
-#' @param n_batches Number of tasks the lumped medians/quantiles are split
-#'   into (`NULL`: the number of target links divided by the number of
-#'   workers).
-#' @param temp_dir Temporary directory for intermediate files. Removed at the
-#'   end only if this call created it.
-#' @param verbose Logical.
-#' @param ... `inv_function`: the inverse-distance function used when
-#'   `iDW_file` is `NULL` (default `function(x) (x * 0.001 + 1)^-1`).
+#' @return A tibble with one row per target: `link_id`, the site ID column
+#'   (if the network has sampling points), and one column per layer, weighting
+#'   scheme and statistic, named
+#' - `<layer>_<scheme>_<statistic>` for numeric layers, e.g.
+#'   `slope_lumped_mean`, `slope_HAiFLO_sd`;
+#' - `<layer>_lumped_q<100 * p>` for quantiles, e.g. `slope_lumped_q25`,
+#'   `slope_lumped_q2.5`;
+#' - `<class>_<scheme>_prop` for the classes of categorical layers, e.g.
+#'   `LC_5_iFLS_prop`.
 #'
-#' @return A data.frame of weighted attributes, also written to `out_filename`.
-#' @export
+#'   The table is also written to `out_filename`, if given.
 #'
-#' @seealso [process_hydrology()], [process_loi()], [prep_weights()],
-#'
-#' @rdname fasttrib_points
+#' @seealso [process_loi()] and [prep_weights()] for the inputs,
+#'   [get_catchment()] for the catchments, and
+#'   `vignette("landscape-attributes")`.
 #'
 #' @examples
 #' \dontrun{
-#' # Example usage
-#' library(ihydro)
-#'
-#' future::plan(future::multisession(workers = 3))
-#'
-#' tdir <- tempdir()
-#'
-#' ex_dem <- ex_data("elev_ned_30m.tif")
-#' ex_streams <- ex_data("streams.shp")
-#' ex_points <- ex_data("sites_nc.shp")
-#' output_gpkg <- file.path(tdir, "output.gpkg")
-#'
-#' # Process Hydrology
-#' ihydro_obj <- ihydro::process_hydrology(
-#'    dem = ex_dem,
-#'    threshold = 1000,
-#'    burn_streams = ex_streams,
-#'    burn_depth = 5,
-#'    burn_slope_dist = 250,
-#'    burn_slope_depth = 5,
-#'    min_length = 3,
-#'    depression_corr = "breach",
-#'    points = ex_points,
-#'    site_id_col = "site_id",
-#'    snap_distance = 150,
-#'    break_on_noSnap = FALSE,
-#'    pwise_dist = TRUE,
-#'    pwise_all_links = TRUE,
-#'    output_filename = output_gpkg,
-#'    return_products = TRUE,
-#'    verbose = TRUE
+#' # A stream network with sampling points, from the example data
+#' hydro <- process_hydrology(
+#'   dem = ex_data("elev_ned_30m.tif"),
+#'   output_filename = file.path(tempdir(), "hydro.gpkg"),
+#'   threshold = 1000L,
+#'   burn_streams = ex_data("streams.shp"),
+#'   burn_depth = 5,
+#'   depression_corr = "breach",
+#'   points = ex_data("sites_nc.shp"),
+#'   site_id_col = "site_id",
+#'   snap_distance = 250,
+#'   break_on_noSnap = FALSE
 #' )
 #'
-#' # Process LOI
-#' ex_loc <- tempdir()
-#'
-#' ex_dem <- ex_data("elev_ned_30m.tif")
-#' toy_dem <- terra::writeRaster(ex_dem, file.path(ex_loc, "toy_dem.tif"), overwrite = TRUE)
-#' ex_data("landuse_r.tif") %>%
-#'  setNames("LC") %>%
-#'  terra::writeRaster(file.path(ex_loc, "LC.tif"), overwrite = TRUE)
-#'
-#' terra::writeVector(
-#'  ex_data("geology.shp"),
-#'  file.path(ex_loc, "geology.shp"),
-#'  overwrite = T
-#' )
-#' terra::writeVector(
-#'  ex_data("pointsources.shp"),
-#'  file.path(ex_loc, "pointsources.shp"),
-#'  overwrite = T
-#' )
-#'
-#' landuse_r_path <- file.path(ex_loc, "LC.tif")
-#' geology_path <- file.path(ex_loc, "geology.shp")
-#' pointsources_path <- file.path(ex_loc, "pointsources.shp")
-#'
-#' sf::read_sf(pointsources_path) %>%
-#'  dplyr::mutate(pointsource = "pontsrc") %>%
-#'  sf::st_buffer(60) %>%
-#'  sf::write_sf(file.path(ex_loc, "pointsources.shp"), overwrite = T)
-#'
-#' pointsources_path <- file.path(ex_loc, "pointsources.shp")
-#'
+#' # Layers of interest: slope (numeric) and land cover (categorical)
+#' dem <- ex_data("elev_ned_30m.tif")
+#' terra::writeRaster(dem, file.path(tempdir(), "dem.tif"), overwrite = TRUE)
 #' whitebox::wbt_slope(
-#'  dem = file.path(ex_loc, "toy_dem.tif"),
-#'  output = file.path(ex_loc, "slope.tif")
+#'   dem = file.path(tempdir(), "dem.tif"),
+#'   output = file.path(tempdir(), "slope.tif")
+#' )
+#' landcover <- ex_data("landuse_r.tif")
+#' names(landcover) <- "LC"
+#' terra::writeRaster(landcover, file.path(tempdir(), "LC.tif"), overwrite = TRUE)
+#'
+#' loi <- process_loi(
+#'   dem = dem,
+#'   num_inputs = list(slope = file.path(tempdir(), "slope.tif")),
+#'   cat_inputs = list(landcover = file.path(tempdir(), "LC.tif")),
+#'   output_filename = file.path(tempdir(), "loi.gpkg")
 #' )
 #'
-#' output_filename_loi <- file.path(ex_loc, "Processed_loi.gpkg")
-#'
-#' loi_combined <- ihydro::process_loi(
-#'  dem = toy_dem,
-#'  num_inputs = list(
-#'    # Can be given as a mixture of input types (file paths, or any sf or terra format)
-#'    slope = file.path(ex_loc, "slope.tif")
-#'  ),
-#'  cat_inputs = list(
-#'    # Can be given as a mixture of input types (file paths, or any sf or terra format)
-#'    landcover = landuse_r_path,
-#'    geology = geology_path,
-#'    pointsources = pointsources_path
-#'  ),
-#'  variable_names = list(
-#'    # any unlisted inputs will be used in their entirety
-#'    geology = "GEO_NAME", # names listed here will subset those attributes or layers from the inputs
-#'    pointsources = "pontsrc"
-#'  ),
-#'  output_filename = output_filename_loi,
-#'  return_products = T,
-#'  temp_dir = NULL,
-#'  verbose = T
+#' # Attributes of three sampling points
+#' attributes <- fasttrib_points(
+#'   input = hydro,
+#'   out_filename = file.path(tempdir(), "attributes.csv"),
+#'   loi_file = loi,
+#'   sample_points = c("1", "25", "80"),
+#'   weighting_scheme = c("lumped", "iFLS", "HAiFLO"),
+#'   loi_numeric_stats = c("mean", "sd")
 #' )
 #'
-#' # Attribute sample points
-#' output_csv <- file.path(ex_loc, "sample_points_attributes.csv")
-#' ihydro::fasttrib_points(
-#'  input = ihydro::as_ihydro(output_gpkg),
-#'  out_filename = output_csv,
-#'  loi_file = ihydro::as_ihydro(output_filename_loi),
-#'  loi_cols = NULL,
-#'  iDW_file = NULL,
-#'  sample_points = c("1", "25", "80"),
-#'  link_id = c("100", "200", "800"),
-#'  weighting_scheme = c("lumped", "iFLS", "HAiFLS", "iFLO", "HAiFLO"),
-#'  loi_numeric_stats = c("mean", "sd", "median", "min", "max", "sum"),
-#'  inv_function = function(x) (x * 0.001 + 1)^-1,
-#'  temp_dir = NULL,
-#'  verbose = TRUE
-#' )
-#'
-#'
+#' attributes
 #' }
 #'
-
+#' @export
 fasttrib_points <- function(
     input,
     out_filename = NULL,
@@ -229,9 +183,7 @@ fasttrib_points <- function(
   # ─ Validate inputs ───────────────────────────
   .check_ihydro(input)
 
-  if (!is.logical(verbose)) {
-    cli::cli_abort("{.arg verbose} must be {.code TRUE} or {.code FALSE}.")
-  }
+  .check_flag(verbose)
   if (
     !is.numeric(mem_fraction) ||
       length(mem_fraction) != 1L ||
@@ -286,41 +238,19 @@ fasttrib_points <- function(
 
   # ─ Process iDW ───────────────────────
 
+  if (is.character(iDW_file)) {
+    iDW_file <- as.ihydro(iDW_file) # a path, as `loi_file` may be
+  }
   if (any(weighting_scheme != "lumped")) {
     if (is.null(iDW_file)) {
-      temp_dir_sub <- file.path(temp_dir, basename(tempfile()))
-      dir.create(temp_dir_sub, showWarnings = F, recursive = T)
-      on.exit(unlink(temp_dir_sub, recursive = T, force = T), add = TRUE)
-      args <- list(...)
-      inv_function <- args$inv_function
-      if (is.null(inv_function)) {
-        inv_function <- function(x) (x * 0.001 + 1)^-1
-      } else {
-        inv_function <- eval(parse(
-          text = paste0(deparse(inv_function), collapse = "")
-        ))
-      }
-
-      fun_dep <- paste0(deparse(inv_function), collapse = "")
-
-      if (verbose) {
-        cli::cli_alert_info(c(
-          "{.arg iDW_file} is Null. Calculating temporary iDW layers using: {.var {fun_dep}}.\n",
-          "To use a different inverse distance function specify {.arg inv_function} in {.fun fasttrib_points}\n",
-          "or generate a permanent iDW file with {.fun prep_weights}"
-        ))
-      }
-
-      iDW_file <- file.path(temp_dir, "temp_idw.gpkg")
-      iDW_file <- prep_weights(
-        input = input,
-        output_filename = iDW_file,
+      iDW_file <- .temporary_weights(
+        input,
         weighting_scheme = weighting_scheme[weighting_scheme != "lumped"],
         sample_points = sample_points,
         link_id = link_id,
-        temp_dir = temp_dir_sub,
-        verbose = verbose,
-        inv_function = inv_function
+        inv_function = list(...)$inv_function,
+        temp_dir = temp_dir,
+        verbose = verbose
       )
     }
 
@@ -328,155 +258,77 @@ fasttrib_points <- function(
   }
 
   # ─ Configure external tools ───────────────────────
-  old_tool_opts <- .snapshot_tool_options()
-  on.exit(.restore_tool_options(old_tool_opts), add = TRUE)
+  .local_tool_options(temp_dir)
+  .set_terra_options(n_cores = 1L, temp_dir = temp_dir, verbose = FALSE)
 
-  whitebox::wbt_options(
-    exe_path = whitebox::wbt_exe_path(),
-    verbose = verbose > 2,
-    wd = temp_dir
-  )
-
-  .set_terra_options(
-    n_cores = 1L,
-    temp_dir = temp_dir,
-    verbose = verbose > 3
-  )
-
-  # ─ Resolve target IDs ─────────────────────────
-  target_ids <- .target_id_fun(
+  # ─ The targets, and the subbasins upstream of each ────────────────────────
+  target_ids <- .resolve_targets(
     db_fp = input_path,
     sample_points = sample_points,
     link_id = link_id
   )
-
-  # ─ Build subbasin lookup ────────────────────────
-
   unnest_catchment <- read_ihydro(input, "unnest_catchment")
   site_id_col <- read_ihydro(input, "site_id_col")[[1]]
 
-  subb_ids <- read_ihydro(input, "stream_links_attr") |>
-    dplyr::filter(link_lngth > 0) |> # small catchments without streams
-    dplyr::filter(link_id %in% target_ids$link_id) |> # small catchments without streams
+  # One row per target, with its unnested group. Links without length (a
+  # single cell with no stream above it) are left out.
+  targets <- read_ihydro(input, "stream_links_attr") |>
+    dplyr::filter(link_lngth > 0) |>
+    dplyr::filter(link_id %in% target_ids$link_id) |>
     dplyr::select(link_id, tidyselect::any_of(site_id_col), USChnLn_To) |>
     dplyr::left_join(
       dplyr::mutate(unnest_catchment, link_id = as.character(link_id)),
       by = c("link_id")
     )
+  targets <- targets[!is.na(targets$unn_group), ]
 
-  subb_ids <- subb_ids[!is.na(subb_ids$unn_group), ]
+  upstream_subbasins <- read_ihydro(input, "us_flowpaths") |>
+    dplyr::select(target = pour_point_id, subbasin = origin_link_id) |>
+    dplyr::filter(target %in% targets$link_id)
 
-  subb_lookup <- ihydro::read_ihydro(
-    input,
-    "us_flowpaths"
-  ) |>
-    dplyr::select(
-      final_link_id = pour_point_id,
-      link_id = origin_link_id #subbasin ID
-    ) |>
-    dplyr::filter(
-      final_link_id %in% subb_ids$link_id
-    )
+  .check_weight_file(iDW_file, weighting_scheme, targets)
 
-  # ─ Resolve iDW file and prepare weights ─────────────────
-  idw_layers <- character(0)
-  if (!is.null(iDW_file)) {
-    idw_layers <- ihydro_layers(iDW_file)$layer_name
-  }
-  idw_layers <- idw_layers[!idw_layers %in% c("weight_meta", "DEM_Extent")]
-  missing_layers <- setdiff(weighting_scheme, idw_layers)
-  missing_layers <- missing_layers[missing_layers != "lumped"]
-  if (any(grepl("iFLO", weighting_scheme))) {
-    layers_needed <- lapply(
-      weighting_scheme[grepl("iFLO", weighting_scheme)],
-      function(x) paste0(x, "_unn_group", unique(subb_ids$unn_group))
-    )
-    layers_needed <- unlist(layers_needed)
-
-    missing_layers <- missing_layers[!missing_layers %in% c("iFLO", "HAiFLO")]
-    missing_layers <- c(missing_layers, setdiff(layers_needed, idw_layers))
-  }
-
-  if (length(missing_layers) > 0L) {
-    cli::cli_abort(c(
-      "The following weighting layers are missing from iDW_file: ",
-      "x" = "{.val {missing_layers}}"
-    ))
-  }
-
-  # Identify numeric and categorical rasters from LOI metadata
-  numb_rast <- loi_meta$loi_var_nms[loi_meta$loi_type == "num_rast"]
-  cat_rast <- loi_meta$loi_var_nms[loi_meta$loi_type == "cat_rast"]
+  numeric_layers <- loi_meta$loi_var_nms[loi_meta$loi_type == "num_rast"]
+  categorical_layers <- loi_meta$loi_var_nms[loi_meta$loi_type == "cat_rast"]
 
   # ─ Lumped medians and quantiles: catchment polygons + exactextractr ───────
-  ws_lump <- NULL
-  want_quant <- length(numb_rast) > 0L &&
-    ("median" %in% loi_numeric_stats || !is.null(quantiles))
-
-  if (want_quant) {
-    if (verbose) {
-      cli::cli_alert_info("Extracting lumped medians/quantiles over catchments.")
-    }
-    get_catchment(
-      input = input,
-      link_id = subb_ids$link_id,
+  lumped_quantiles <- NULL
+  if (
+    length(numeric_layers) > 0L &&
+      ("median" %in% loi_numeric_stats || !is.null(quantiles))
+  ) {
+    .say(verbose, "Extracting lumped medians/quantiles over catchments.")
+    lumped_quantiles <- .lumped_quantiles(
+      input,
+      targets = targets,
+      loi_path = loi_rast_src,
+      numeric_layers = numeric_layers,
+      median = "median" %in% loi_numeric_stats,
+      quantiles = quantiles,
+      n_batches = n_batches,
+      mem_fraction = mem_fraction,
+      n_cores = n_cores,
       temp_dir = temp_dir,
-      verbose = verbose,
-      return = FALSE
+      verbose = verbose
     )
-
-    if (is.null(n_batches)) {
-      n_batches <- ceiling(nrow(subb_ids) / n_cores)
-    } else {
-      if (!is.numeric(n_batches)) {
-        cli::cli_abort("{.arg n_batches} must be numeric.")
-      }
-      n_batches <- round(n_batches)
-    }
-    n_jobs <- max(1L, min(n_batches, nrow(subb_ids)))
-    tl <- dplyr::arrange(subb_ids, USChnLn_To)$link_id
-    tasks <- split(tl, rep(seq_len(n_jobs), length.out = length(tl)))
-    q_args <- lapply(unname(tasks), function(x) {
-      list(
-        input_file = input_path,
-        link_id = x,
-        loi_path = loi_rast_src,
-        numb_rast = numb_rast,
-        median = "median" %in% loi_numeric_stats,
-        quantiles = quantiles,
-        mem_fraction = mem_fraction,
-        n_cores = n_cores
-      )
-    })
-    q_vals <- list()
-    .run_rolling(
-      q_args,
-      fun = .extract_lumped_quantiles,
-      n_workers = n_cores,
-      on_value = function(v) q_vals[[length(q_vals) + 1L]] <<- v,
-      packages = c("sf", "terra", "exactextractr", "ihydro")
-    )
-    ws_lump <- dplyr::bind_rows(q_vals)
   }
 
   # ─ All other statistics: additive sums per subbasin ───────────────────────
-  if (verbose) {
-    cli::cli_alert_info("Extracting attributes for each subbasin.")
-  }
-  main <- .catchment_attributes(
+  .say(verbose, "Extracting attributes for each subbasin.")
+  attributes <- .catchment_attributes(
     db_fp = input_path,
     pairs = data.frame(
-      target = as.character(subb_lookup$final_link_id),
-      subbasin = as.character(subb_lookup$link_id)
+      target = as.character(upstream_subbasins$target),
+      subbasin = as.character(upstream_subbasins$subbasin)
     ),
     targets = data.frame(
-      link_id = as.character(subb_ids$link_id),
-      unn_group = as.character(subb_ids$unn_group)
+      link_id = as.character(targets$link_id),
+      unn_group = as.character(targets$unn_group)
     ),
     loi_path = loi_rast_src,
     idw_path = if (is.null(iDW_file)) NULL else iDW_file$outfile,
-    numb = numb_rast,
-    cat = cat_rast,
+    numb = numeric_layers,
+    cat = categorical_layers,
     weighting_scheme = weighting_scheme,
     loi_numeric_stats = loi_numeric_stats,
     template = read_ihydro(input, "dem_final"),
@@ -486,16 +338,16 @@ fasttrib_points <- function(
     verbose = verbose
   )
 
-  result <- subb_ids |>
+  result <- targets |>
     dplyr::select(link_id, tidyselect::any_of(site_id_col))
   result$link_id <- as.character(result$link_id)
-  if (!is.null(ws_lump) && nrow(ws_lump) > 0L) {
-    result <- dplyr::left_join(result, ws_lump, by = "link_id")
+  if (!is.null(lumped_quantiles) && nrow(lumped_quantiles) > 0L) {
+    result <- dplyr::left_join(result, lumped_quantiles, by = "link_id")
   }
-  result <- dplyr::left_join(result, main, by = "link_id")
+  result <- dplyr::left_join(result, attributes, by = "link_id")
 
   if (!is.null(out_filename)) {
-    write.csv(
+    utils::write.csv(
       result,
       out_filename,
       row.names = FALSE
@@ -505,6 +357,197 @@ fasttrib_points <- function(
   return(result)
 }
 
+
+#' Check that a weight file has the layers the targets need
+#'
+#' Stream-targeted weights (iFLS, HAiFLS) are one layer each. Outlet-targeted
+#' weights (iFLO, HAiFLO) are one layer per unnested group, and hold the
+#' weights of the targets [prep_weights()] was asked for, not of every
+#' catchment in the group. (Weight files without `weight_targets`, from ihydro
+#' 0.1.2 and earlier, hold whole groups.)
+#'
+#' @param iDW_file An `ihydro` object for the weight file, or `NULL` when only
+#'   lumped attributes are asked for.
+#' @param targets The targets (`link_id`, `unn_group`).
+#' @noRd
+.check_weight_file <- function(
+  iDW_file,
+  weighting_scheme,
+  targets,
+  call = rlang::caller_env()
+) {
+  outlet_schemes <- weighting_scheme[grepl("iFLO", weighting_scheme)]
+
+  idw_layers <- character(0)
+  if (!is.null(iDW_file)) {
+    idw_layers <- ihydro_layers(iDW_file)$layer_name
+  }
+  has_weight_targets <- "weight_targets" %in% idw_layers
+  idw_layers <- idw_layers[
+    !idw_layers %in% c("weight_meta", "weight_targets", "DEM_Extent")
+  ]
+
+  missing_layers <- setdiff(weighting_scheme, idw_layers)
+  missing_layers <- missing_layers[missing_layers != "lumped"]
+  if (length(outlet_schemes) > 0L) {
+    layers_needed <- unlist(lapply(
+      outlet_schemes,
+      function(scheme) paste0(scheme, "_unn_group", unique(targets$unn_group))
+    ))
+    missing_layers <- missing_layers[!missing_layers %in% c("iFLO", "HAiFLO")]
+    missing_layers <- c(missing_layers, setdiff(layers_needed, idw_layers))
+  }
+  if (length(missing_layers) > 0L) {
+    cli::cli_abort(
+      c(
+        "The following weighting layers are missing from iDW_file: ",
+        "x" = "{.val {missing_layers}}"
+      ),
+      call = call
+    )
+  }
+
+  if (length(outlet_schemes) > 0L && has_weight_targets) {
+    weight_targets <- read_ihydro(iDW_file, "weight_targets")
+    missing_targets <- setdiff(
+      as.character(targets$link_id),
+      as.character(weight_targets$link_id)
+    )
+    if (length(missing_targets) > 0L) {
+      cli::cli_abort(
+        c(
+          "iDW_file has no iFLO/HAiFLO weights for {length(missing_targets)} target{?s}.",
+          "x" = "link_id: {.val {utils::head(missing_targets, 10)}}{if (length(missing_targets) > 10) ', ...' else ''}",
+          "i" = "Run {.fn prep_weights} for these targets, or use {.code iDW_file = NULL}."
+        ),
+        call = call
+      )
+    }
+  }
+  invisible(NULL)
+}
+
+#' Lumped medians and quantiles of the numeric layers for every target
+#'
+#' Medians and quantiles cannot be pooled from subbasin summaries, so they are
+#' extracted over each target's catchment polygon (made and cached by
+#' [get_catchment()]), in `n_batches` tasks.
+#'
+#' @param targets The targets (`link_id`, `USChnLn_To`).
+#' @return A tibble with `link_id` and one column per layer and statistic.
+#' @noRd
+.lumped_quantiles <- function(
+  input,
+  targets,
+  loi_path,
+  numeric_layers,
+  median,
+  quantiles,
+  n_batches,
+  mem_fraction,
+  n_cores,
+  temp_dir,
+  verbose,
+  call = rlang::caller_env()
+) {
+  get_catchment(
+    input = input,
+    link_id = targets$link_id,
+    temp_dir = temp_dir,
+    verbose = verbose,
+    return = FALSE
+  )
+
+  if (is.null(n_batches)) {
+    n_batches <- ceiling(nrow(targets) / n_cores)
+  } else {
+    if (!is.numeric(n_batches)) {
+      cli::cli_abort("{.arg n_batches} must be numeric.", call = call)
+    }
+    n_batches <- round(n_batches)
+  }
+  n_tasks <- max(1L, min(n_batches, nrow(targets)))
+
+  # Targets are dealt out in order of the stream length above them, so every
+  # task gets small and large catchments
+  by_size <- dplyr::arrange(targets, USChnLn_To)$link_id
+  tasks <- split(by_size, rep(seq_len(n_tasks), length.out = length(by_size)))
+  task_args <- lapply(unname(tasks), function(task_links) {
+    list(
+      input_file = input$outfile,
+      link_id = task_links,
+      loi_path = loi_path,
+      numb_rast = numeric_layers,
+      median = median,
+      quantiles = quantiles,
+      mem_fraction = mem_fraction,
+      n_cores = n_cores
+    )
+  })
+
+  results <- list()
+  .run_rolling(
+    task_args,
+    fun = .extract_lumped_quantiles,
+    n_workers = n_cores,
+    on_value = function(value) results[[length(results) + 1L]] <<- value,
+    packages = c("sf", "terra", "exactextractr", "ihydro")
+  )
+  dplyr::bind_rows(results)
+}
+
+
+#' Weights for the requested targets, in a temporary file
+#'
+#' Used when [fasttrib_points()] is called without `iDW_file`.
+#'
+#' @param inv_function The function of the flow distance that gives the
+#'   weight, or `NULL` for the default of [prep_weights()].
+#' @return An `ihydro` object for `temp_idw.gpkg` in `temp_dir`.
+#' @noRd
+.temporary_weights <- function(
+  input,
+  weighting_scheme,
+  sample_points,
+  link_id,
+  inv_function,
+  temp_dir,
+  verbose
+) {
+  work_dir <- file.path(temp_dir, basename(tempfile()))
+  dir.create(work_dir, showWarnings = FALSE, recursive = TRUE)
+  on.exit(unlink(work_dir, recursive = TRUE, force = TRUE), add = TRUE)
+
+  if (is.null(inv_function)) {
+    inv_function <- function(x) (x * 0.001 + 1)^-1
+  } else {
+    # A copy of the function made from its code: it is sent to every worker,
+    # and must not take the environment it was written in along
+    inv_function <- eval(parse(
+      text = paste0(deparse(inv_function), collapse = "\n")
+    ))
+  }
+
+  fun_dep <- paste0(deparse(inv_function), collapse = "")
+  if (verbose) {
+    cli::cli_alert_info(c(
+      "{.arg iDW_file} is Null. Calculating temporary iDW layers using: {.var {fun_dep}}.\n",
+      "To use a different inverse distance function specify {.arg inv_function} in {.fun fasttrib_points}\n",
+      "or generate a permanent iDW file with {.fun prep_weights}"
+    ))
+  }
+
+  prep_weights(
+    input = input,
+    output_filename = file.path(temp_dir, "temp_idw.gpkg"),
+    weighting_scheme = weighting_scheme,
+    sample_points = sample_points,
+    link_id = link_id,
+    temp_dir = work_dir,
+    verbose = verbose,
+    inv_function = inv_function
+  )
+}
 
 #' Resolve LOI file to an ihydro object
 #' @noRd

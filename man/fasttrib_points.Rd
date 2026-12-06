@@ -2,7 +2,7 @@
 % Please edit documentation in R/fasttrib_points.R
 \name{fasttrib_points}
 \alias{fasttrib_points}
-\title{Fast attribution of sampling points with distance-weighted landscape summaries}
+\title{Summarise landscape layers over upstream catchments}
 \usage{
 fasttrib_points(
   input,
@@ -23,91 +23,106 @@ fasttrib_points(
 )
 }
 \arguments{
-\item{input}{An \code{ihydro} object (from \code{\link[=process_hydrology]{process_hydrology()}}).}
+\item{input}{An \code{ihydro} object from \code{\link[=trace_flowpaths]{trace_flowpaths()}} or
+\code{\link[=process_hydrology]{process_hydrology()}}.}
 
-\item{out_filename}{Character. CSV output path.}
+\item{out_filename}{Character, or \code{NULL} (default) for no file. Path of a
+CSV file to write the attributes to.}
 
-\item{loi_file}{Optional \code{ihydro} object or \code{.gpkg} path with LOI layers.
-Defaults to the layers inside \code{input}.}
+\item{loi_file}{The layers of interest: an \code{ihydro} object or the path of
+a GeoPackage from \code{\link[=process_loi]{process_loi()}}. \code{NULL} (default) for the layers stored
+in \code{input}.}
 
-\item{loi_cols}{Character vector of LOI column names, or \code{NULL} for all.}
+\item{loi_cols}{Character vector of the layers to summarise (\code{loi_var_nms}
+in the \code{loi_meta} table), or \code{NULL} (default) for all.}
 
-\item{iDW_file}{Optional \code{ihydro} object or \code{.gpkg} path for pre-computed
-inverse-distance weights (from \code{\link[=prep_weights]{prep_weights()}}). If \code{NULL}, the weights
-needed for the targets are computed in a temporary file.}
+\item{iDW_file}{The weights: an \code{ihydro} object or the path of a GeoPackage
+from \code{\link[=prep_weights]{prep_weights()}}. With \code{NULL} (default), the weights needed for the
+targets are computed in a temporary file.}
 
-\item{sample_points}{Character vector of site IDs, or \code{NULL} for all.}
+\item{sample_points}{Character vector of site IDs (values of the
+\code{site_id_col} column given to \code{\link[=generate_vectors]{generate_vectors()}}), or \code{NULL} (default).}
 
-\item{link_id}{Character vector of link IDs, or \code{NULL}.}
+\item{link_id}{Character vector of link IDs, or \code{NULL} (default). With both
+\code{sample_points} and \code{link_id} \code{NULL}, all links are used; with both
+given, the links of either.}
 
 \item{weighting_scheme}{Character vector. Any of \code{"lumped"}, \code{"iFLS"},
-\code{"HAiFLS"}, \code{"iFLO"}, \code{"HAiFLO"}.}
+\code{"HAiFLS"}, \code{"iFLO"} and \code{"HAiFLO"}. Default: all of them.}
 
-\item{loi_numeric_stats}{Character vector of statistics for numeric LOI
-layers. Any of \code{"mean"}, \code{"sd"}, \code{"variance"}, \code{"median"}, \code{"min"},
-\code{"max"}, \code{"sum"}. Categorical LOI layers are always summarised as the
-proportion of each class (\verb{<class>_<scheme>_prop}) and are not affected by
-this argument. \code{"median"}, \code{"min"}, \code{"max"} (and \code{quantiles}) are only
-returned for the \code{"lumped"} scheme.
+\item{loi_numeric_stats}{Character vector. The statistics of numeric
+layers: any of \code{"mean"}, \code{"sd"}, \code{"variance"}, \code{"median"}, \code{"min"},
+\code{"max"} and \code{"sum"}. Default: all of them. \code{"median"}, \code{"min"} and
+\code{"max"} (and \code{quantiles}) are only returned for the \code{"lumped"} scheme.
+Categorical layers are always summarised as the proportion of each
+class, whatever this argument.}
 
-Lumped medians and quantiles are computed with the coverage-weighted
-quantile of \code{\link[exactextractr:exact_extract]{exactextractr::exact_extract()}}, which interpolates between
-the distinct values found in a catchment. They are exact for continuous
-layers without repeated values; otherwise they are accurate to within
-about one step between adjacent distinct values (roughly 1/k of the
-layer's range for a layer with k evenly spaced values). For layers with
-few distinct values (as a rough guide, fewer than about 10) the result
-barely reflects how much of the catchment each value covers. Such layers
-are better supplied to \code{\link[=process_loi]{process_loi()}} as \code{cat_inputs}, which gives the
-area proportion of each value.}
+\item{quantiles}{Numeric vector of probabilities in [0, 1], or \code{NULL}
+(default) for none. Lumped quantiles of numeric layers.}
 
-\item{quantiles}{Numeric vector of probabilities in [0, 1] for lumped
-quantiles of numeric LOI layers (\code{NULL} to skip). Returned as columns
-named \verb{<var>_lumped_q<100 * p>}, e.g. \code{slope_lumped_q25},
-\code{slope_lumped_q2.5}. Computed the same way as \verb{*_lumped_median} (see
-\code{loi_numeric_stats}).}
+\item{mem_fraction}{Numeric between 0.1 and 0.9. The share of the RAM the
+function may use. When several runs share a machine, give each a small
+share (e.g. 0.15). Default 0.5.}
 
-\item{mem_fraction}{Numeric. Value between 0.1 and 0.9 (inclusive); other
-values give an error. The fraction of RAM that may be used by the program.
-When several runs share a machine, give each a small share (e.g. 0.15).}
+\item{n_batches}{Integer, or \code{NULL} (default) for the number of targets
+divided by the number of workers. The number of tasks the lumped medians
+and quantiles are split into.}
 
-\item{n_batches}{Number of tasks the lumped medians/quantiles are split
-into (\code{NULL}: the number of target links divided by the number of
-workers).}
+\item{temp_dir}{Character, or \code{NULL} (default) for a new temporary
+directory. Directory for intermediate files. It is removed at the end
+only if this call created it.}
 
-\item{temp_dir}{Temporary directory for intermediate files. Removed at the
-end only if this call created it.}
+\item{verbose}{Logical. If \code{TRUE}, progress messages are printed. Default
+\code{FALSE}.}
 
-\item{verbose}{Logical.}
-
-\item{...}{\code{inv_function}: the inverse-distance function used when
-\code{iDW_file} is \code{NULL} (default \code{function(x) (x * 0.001 + 1)^-1}).}
+\item{...}{\code{inv_function}: the function of the flow distance that gives
+the weight, used when \code{iDW_file} is \code{NULL} (default
+\code{function(x) (x * 0.001 + 1)^-1}; see \code{\link[=prep_weights]{prep_weights()}}).}
 }
 \value{
-A data.frame of weighted attributes, also written to \code{out_filename}.
+A tibble with one row per target: \code{link_id}, the site ID column
+(if the network has sampling points), and one column per layer, weighting
+scheme and statistic, named
+\itemize{
+\item \verb{<layer>_<scheme>_<statistic>} for numeric layers, e.g.
+\code{slope_lumped_mean}, \code{slope_HAiFLO_sd};
+\item \verb{<layer>_lumped_q<100 * p>} for quantiles, e.g. \code{slope_lumped_q25},
+\code{slope_lumped_q2.5};
+\item \verb{<class>_<scheme>_prop} for the classes of categorical layers, e.g.
+\code{LC_5_iFLS_prop}.
+
+The table is also written to \code{out_filename}, if given.
+}
 }
 \description{
-Extracts weighted summaries of layers of interest (LOI) from upstream
-catchments and returns a table of attributes per sampling point.
-Supports numeric and categorical rasters, multiple inverse-distance
-weighting schemes.
+Computes landscape attributes for the catchments of links or sampling
+points: summaries of the layers of interest (LOI) prepared by
+\code{\link[=process_loi]{process_loi()}}, over the whole catchment (lumped) or weighted by the
+inverse flow distance to the streams or to the outlet. Returns one row per
+target, and can write the table to a CSV file.
 }
 \details{
-The function performs the following steps:
+The function
 \enumerate{
-\item Normalizes all file inputs to \code{ihydro} objects for consistent handling.
-\item Validates the presence of LOI data and resolves target sampling points or link IDs.
-\item Validates the presence of or prepares inverse distance weights if specified in the weighting scheme.
-\item Sums cell values (and weighted values) per subbasin, and adds them up
-over each target's upstream subbasins. Outlet-targeted weights (iFLO,
-HAiFLO) are processed one unnested group at a time, on the group's extent.
-\item Only for lumped medians/quantiles: retrieves the upstream catchment
-polygons and summarises them with \code{\link[exactextractr:exact_extract]{exactextractr::exact_extract()}}.
-\item Joins the attributes with the target IDs and writes the final output to a CSV file.
+\item checks the LOI layers against the DEM, and resolves the targets
+(\code{sample_points}, \code{link_id});
+\item checks the weights in \code{iDW_file}, or computes them in a temporary file
+with \code{\link[=prep_weights]{prep_weights()}};
+\item sums the cell values (and weighted values) of every layer per subbasin,
+and adds them up over each target's upstream subbasins. Outlet-targeted
+weights (iFLO, HAiFLO) are processed one unnested group at a time, on
+the group's extent;
+\item only for lumped medians and quantiles: reads the catchment polygons
+(\code{\link[=get_catchment]{get_catchment()}}) and summarises them with
+\code{\link[exactextractr:exact_extract]{exactextractr::exact_extract()}};
+\item joins the attributes with the target IDs.
 }
 
-\strong{Statistics.} Only cells where both the layer and the weight are present
-are used.
+The work is spread over the workers of the current \code{\link[future:plan]{future::plan()}}.
+}
+\section{Statistics}{
+
+Only cells where both the layer and the weight are present are used.
 \itemize{
 \item Lumped mean, min, max and sum are over the catchment's cells; lumped
 SD and variance are sample statistics (denominator \code{n - 1}).
@@ -122,123 +137,71 @@ class (lumped), or \verb{sum(w x) / sum(w)} over the cells with a weight.
 
 The weighting layers are defined in \code{\link[=prep_weights]{prep_weights()}}.
 }
+
+\section{Lumped medians and quantiles}{
+
+They are computed with the coverage-weighted quantile of
+\code{\link[exactextractr:exact_extract]{exactextractr::exact_extract()}}, which interpolates between the distinct
+values found in a catchment. They are exact for continuous layers without
+repeated values; otherwise they are accurate to within about one step
+between adjacent distinct values (roughly 1/k of the layer's range for a
+layer with k evenly spaced values). For layers with few distinct values (as
+a rough guide, fewer than about 10) the result barely reflects how much of
+the catchment each value covers. Such layers are better supplied to
+\code{\link[=process_loi]{process_loi()}} as \code{cat_inputs}, which gives the area proportion of each
+value.
+}
+
 \examples{
 \dontrun{
-# Example usage
-library(ihydro)
-
-future::plan(future::multisession(workers = 3))
-
-tdir <- tempdir()
-
-ex_dem <- ex_data("elev_ned_30m.tif")
-ex_streams <- ex_data("streams.shp")
-ex_points <- ex_data("sites_nc.shp")
-output_gpkg <- file.path(tdir, "output.gpkg")
-
-# Process Hydrology
-ihydro_obj <- ihydro::process_hydrology(
-   dem = ex_dem,
-   threshold = 1000,
-   burn_streams = ex_streams,
-   burn_depth = 5,
-   burn_slope_dist = 250,
-   burn_slope_depth = 5,
-   min_length = 3,
-   depression_corr = "breach",
-   points = ex_points,
-   site_id_col = "site_id",
-   snap_distance = 150,
-   break_on_noSnap = FALSE,
-   pwise_dist = TRUE,
-   pwise_all_links = TRUE,
-   output_filename = output_gpkg,
-   return_products = TRUE,
-   verbose = TRUE
+# A stream network with sampling points, from the example data
+hydro <- process_hydrology(
+  dem = ex_data("elev_ned_30m.tif"),
+  output_filename = file.path(tempdir(), "hydro.gpkg"),
+  threshold = 1000L,
+  burn_streams = ex_data("streams.shp"),
+  burn_depth = 5,
+  depression_corr = "breach",
+  points = ex_data("sites_nc.shp"),
+  site_id_col = "site_id",
+  snap_distance = 250,
+  break_on_noSnap = FALSE
 )
 
-# Process LOI
-ex_loc <- tempdir()
-
-ex_dem <- ex_data("elev_ned_30m.tif")
-toy_dem <- terra::writeRaster(ex_dem, file.path(ex_loc, "toy_dem.tif"), overwrite = TRUE)
-ex_data("landuse_r.tif") \%>\%
- setNames("LC") \%>\%
- terra::writeRaster(file.path(ex_loc, "LC.tif"), overwrite = TRUE)
-
-terra::writeVector(
- ex_data("geology.shp"),
- file.path(ex_loc, "geology.shp"),
- overwrite = T
-)
-terra::writeVector(
- ex_data("pointsources.shp"),
- file.path(ex_loc, "pointsources.shp"),
- overwrite = T
-)
-
-landuse_r_path <- file.path(ex_loc, "LC.tif")
-geology_path <- file.path(ex_loc, "geology.shp")
-pointsources_path <- file.path(ex_loc, "pointsources.shp")
-
-sf::read_sf(pointsources_path) \%>\%
- dplyr::mutate(pointsource = "pontsrc") \%>\%
- sf::st_buffer(60) \%>\%
- sf::write_sf(file.path(ex_loc, "pointsources.shp"), overwrite = T)
-
-pointsources_path <- file.path(ex_loc, "pointsources.shp")
-
+# Layers of interest: slope (numeric) and land cover (categorical)
+dem <- ex_data("elev_ned_30m.tif")
+terra::writeRaster(dem, file.path(tempdir(), "dem.tif"), overwrite = TRUE)
 whitebox::wbt_slope(
- dem = file.path(ex_loc, "toy_dem.tif"),
- output = file.path(ex_loc, "slope.tif")
+  dem = file.path(tempdir(), "dem.tif"),
+  output = file.path(tempdir(), "slope.tif")
+)
+landcover <- ex_data("landuse_r.tif")
+names(landcover) <- "LC"
+terra::writeRaster(landcover, file.path(tempdir(), "LC.tif"), overwrite = TRUE)
+
+loi <- process_loi(
+  dem = dem,
+  num_inputs = list(slope = file.path(tempdir(), "slope.tif")),
+  cat_inputs = list(landcover = file.path(tempdir(), "LC.tif")),
+  output_filename = file.path(tempdir(), "loi.gpkg")
 )
 
-output_filename_loi <- file.path(ex_loc, "Processed_loi.gpkg")
-
-loi_combined <- ihydro::process_loi(
- dem = toy_dem,
- num_inputs = list(
-   # Can be given as a mixture of input types (file paths, or any sf or terra format)
-   slope = file.path(ex_loc, "slope.tif")
- ),
- cat_inputs = list(
-   # Can be given as a mixture of input types (file paths, or any sf or terra format)
-   landcover = landuse_r_path,
-   geology = geology_path,
-   pointsources = pointsources_path
- ),
- variable_names = list(
-   # any unlisted inputs will be used in their entirety
-   geology = "GEO_NAME", # names listed here will subset those attributes or layers from the inputs
-   pointsources = "pontsrc"
- ),
- output_filename = output_filename_loi,
- return_products = T,
- temp_dir = NULL,
- verbose = T
+# Attributes of three sampling points
+attributes <- fasttrib_points(
+  input = hydro,
+  out_filename = file.path(tempdir(), "attributes.csv"),
+  loi_file = loi,
+  sample_points = c("1", "25", "80"),
+  weighting_scheme = c("lumped", "iFLS", "HAiFLO"),
+  loi_numeric_stats = c("mean", "sd")
 )
 
-# Attribute sample points
-output_csv <- file.path(ex_loc, "sample_points_attributes.csv")
-ihydro::fasttrib_points(
- input = ihydro::as_ihydro(output_gpkg),
- out_filename = output_csv,
- loi_file = ihydro::as_ihydro(output_filename_loi),
- loi_cols = NULL,
- iDW_file = NULL,
- sample_points = c("1", "25", "80"),
- link_id = c("100", "200", "800"),
- weighting_scheme = c("lumped", "iFLS", "HAiFLS", "iFLO", "HAiFLO"),
- loi_numeric_stats = c("mean", "sd", "median", "min", "max", "sum"),
- inv_function = function(x) (x * 0.001 + 1)^-1,
- temp_dir = NULL,
- verbose = TRUE
-)
-
-
+attributes
 }
 
 }
 \seealso{
-\code{\link[=process_hydrology]{process_hydrology()}}, \code{\link[=process_loi]{process_loi()}}, \code{\link[=prep_weights]{prep_weights()}},
+\code{\link[=process_loi]{process_loi()}} and \code{\link[=prep_weights]{prep_weights()}} for the inputs,
+\code{\link[=get_catchment]{get_catchment()}} for the catchments, and
+\code{vignette("landscape-attributes")}.
 }

@@ -2,7 +2,7 @@
 % Please edit documentation in R/get_catchment.R
 \name{get_catchment}
 \alias{get_catchment}
-\title{Generate upstream catchment areas}
+\title{Get the upstream catchments of links or sampling points}
 \usage{
 get_catchment(
   input,
@@ -14,66 +14,71 @@ get_catchment(
 )
 }
 \arguments{
-\item{input}{An \code{ihydro} object.}
+\item{input}{An \code{ihydro} object from \code{\link[=trace_flowpaths]{trace_flowpaths()}} or
+\code{\link[=process_hydrology]{process_hydrology()}}.}
 
-\item{sample_points}{Character vector of site IDs (must exist in the \code{site_id_col} column provided in \code{\link[=generate_vectors]{generate_vectors()}}), or \code{NULL}.}
+\item{sample_points}{Character vector of site IDs (values of the
+\code{site_id_col} column given to \code{\link[=generate_vectors]{generate_vectors()}}), or \code{NULL} (default).}
 
-\item{link_id}{Character vector of link IDs, or \code{NULL}.}
+\item{link_id}{Character vector of link IDs, or \code{NULL} (default). With both
+\code{sample_points} and \code{link_id} \code{NULL}, all links are used; with both
+given, the links of either.}
 
-\item{temp_dir}{Temporary file directory.}
+\item{temp_dir}{Character, or \code{NULL} (default) for a new temporary
+directory. Directory for intermediate files. It is removed at the end
+only if this call created it.}
 
-\item{verbose}{Logical.}
+\item{verbose}{Logical. If \code{TRUE}, progress messages are printed. Default
+\code{FALSE}.}
 
 \item{return}{Logical. If \code{FALSE}, the catchments are only computed and
-cached in \code{Catchment_poly}, and \code{NULL} is returned invisibly.}
+stored, and \code{NULL} is returned invisibly. Default \code{TRUE}.}
 }
 \value{
-An \code{sf} object of upstream catchments: one \code{MULTIPOLYGON} row per
-link, the exact union of the link's upstream subbasins.
+An \code{sf} object with one \code{MULTIPOLYGON} row per requested link
+(\code{link_id}), in the order of the request: the exact union of the link's
+upstream subbasins.
 }
 \description{
-Retrieves complete upstream catchment polygons for specified reaches or
-sampling points. Results are cached in the \code{Catchment_poly} layer.
+Returns the catchment of each requested link: the union of its subbasin
+and the subbasins of all links upstream of it. Catchments are stored in
+the \code{Catchment_poly} layer of the GeoPackage when they are first computed,
+and read from there afterwards.
+}
+\details{
+Catchments that are not stored yet are computed in parallel over the
+workers of the current \code{\link[future:plan]{future::plan()}}, and written to the GeoPackage by
+the main process.
 }
 \examples{
 \dontrun{
-# Example usage
-tdir <- tempdir()
-
-ex_dem <- ex_data("elev_ned_30m.tif")
-ex_streams <- ex_data("streams.shp")
-ex_points <- ex_data("sites_nc.shp")
-output_gpkg <- file.path(tdir, "output.gpkg")
-
-ihydro_obj <- ihydro::process_hydrology(
-   dem = ex_dem,
-   threshold = 1000,
-   burn_streams = ex_streams,
-   burn_depth = 5,
-   burn_slope_dist = 250,
-   burn_slope_depth = 5,
-   min_length = 3,
-   depression_corr = "breach",
-   points = ex_points,
-   site_id_col = "site_id",
-   snap_distance = 150,
-   break_on_noSnap = FALSE,
-   pwise_dist = TRUE,
-   pwise_all_links = TRUE,
-   output_filename = output_gpkg,
-   return_products = TRUE,
-   verbose = TRUE
+# A stream network with sampling points, from the example data
+hydro <- process_hydrology(
+  dem = ex_data("elev_ned_30m.tif"),
+  output_filename = file.path(tempdir(), "hydro.gpkg"),
+  threshold = 1000L,
+  burn_streams = ex_data("streams.shp"),
+  burn_depth = 5,
+  depression_corr = "breach",
+  points = ex_data("sites_nc.shp"),
+  site_id_col = "site_id",
+  snap_distance = 250,
+  break_on_noSnap = FALSE
 )
 
-catch_poly <- ihydro::get_catchment(
-  input = ihydro_obj,
-  sample_points = c("101.1"),
-  link_id = c("800"),
-)
+# The catchments of three sampling points
+catchments <- get_catchment(hydro, sample_points = c("1", "25", "80"))
 
-mapview::mapview(catch_poly) +
-  mapview::mapview(ihydro::read_ihydro(ihydro_obj, "streams"))
+plot(sf::st_geometry(catchments), border = "red")
+plot(sf::st_geometry(read_ihydro(hydro, "stream_lines")), col = "blue", add = TRUE)
 
+# The catchments of links, by their link IDs
+links <- read_ihydro(hydro, "stream_links_attr")
+get_catchment(hydro, link_id = links$link_id[1:3])
 }
 
+}
+\seealso{
+\code{\link[=trace_flowpaths]{trace_flowpaths()}} for the upstream links of each link, and
+\code{\link[=fasttrib_points]{fasttrib_points()}} to summarise landscape layers over catchments.
 }

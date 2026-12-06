@@ -18,40 +18,53 @@ prep_weights(
 )
 }
 \arguments{
-\item{input}{An \code{ihydro} object.}
+\item{input}{An \code{ihydro} object from \code{\link[=trace_flowpaths]{trace_flowpaths()}} or
+\code{\link[=process_hydrology]{process_hydrology()}}.}
 
-\item{output_filename}{Path of the GeoPackage to write the weights to. Must
-end in \code{.gpkg} and not exist yet.}
+\item{output_filename}{Character. Path of the GeoPackage to write the
+weights to. It must end in \code{.gpkg} and not exist yet.}
 
-\item{sample_points}{Character vector of site IDs, or \code{NULL} for all.}
+\item{sample_points}{Character vector of site IDs (values of the
+\code{site_id_col} column given to \code{\link[=generate_vectors]{generate_vectors()}}), or \code{NULL} (default).}
 
-\item{link_id}{Character vector of link IDs, or \code{NULL}.}
+\item{link_id}{Character vector of link IDs, or \code{NULL} (default). With both
+\code{sample_points} and \code{link_id} \code{NULL}, the outlet-targeted weights of all links are computed; with both
+given, the links of either.}
 
-\item{weighting_scheme}{Character vector of weighting schemes.}
+\item{weighting_scheme}{Character vector. The weights to compute: any of
+\code{"iFLS"}, \code{"HAiFLS"}, \code{"iFLO"} and \code{"HAiFLO"}. Default: all of them.}
 
-\item{inv_function}{Inverse distance function.}
+\item{inv_function}{Function of the flow distance (in meters) that gives
+the weight. Default \code{function(x) (x * 0.001 + 1)^-1}.}
 
 \item{return_products}{Logical. If \code{TRUE}, the weight rasters are also
-returned in the result.}
+returned in the result, one element per scheme: a single-layer
+\code{SpatRaster} for iFLS and HAiFLS, and for iFLO and HAiFLO a \code{SpatRaster}
+with one layer per unnested group. Default \code{FALSE}.}
 
-\item{mem_fraction}{Not used (terra manages memory for the windowed
-per-group computations); kept for compatibility.}
+\item{mem_fraction}{Not used (terra manages the memory of the per-group
+computations); kept for compatibility.}
 
-\item{temp_dir}{Temporary file directory. Removed at the end only if this
-call created it.}
+\item{temp_dir}{Character, or \code{NULL} (default) for a new temporary
+directory. Directory for intermediate files. It is removed at the end
+only if this call created it.}
 
-\item{verbose}{Logical.}
+\item{verbose}{Logical. If \code{TRUE}, progress messages are printed. Default
+\code{FALSE}.}
 }
 \value{
-An \code{ihydro} object pointing to the weight file.
+An \code{ihydro} object for the weight file. The GeoPackage holds the
+weight rasters, the tables \code{weight_targets} (the targets with
+outlet-targeted weights) and \code{weight_meta} (\code{inv_function}), and the
+polygon \code{DEM_Extent}.
 }
 \description{
-Computes stream-targeted (iFLS, HAiFLS) and point-targeted (iFLO, HAiFLO)
-inverse distance weights and stores them in a GeoPackage.
-Stream-targeted weights are calculated for all stream links, while point-targeted
-weights are calculated for a subset of target points (e.g., sample points) to save time and storage.
-The function checks for existing weights in the output GeoPackage and only calculates missing ones.
-It uses parallel processing to speed up the computation of point-targeted weights, which can be time-consuming.
+Computes the weighting layers used by \code{\link[=fasttrib_points]{fasttrib_points()}} for
+distance-weighted landscape attributes: stream-targeted weights (iFLS,
+HAiFLS), which fall with the flow distance to the nearest stream, and
+outlet-targeted weights (iFLO, HAiFLO), which fall with the flow distance
+to the outlet of a catchment. The weights are written to a new GeoPackage,
+which can be reused for any set of layers of interest.
 }
 \details{
 The weighting layers follow the definitions of \code{hydroweight::hydroweight()},
@@ -65,67 +78,57 @@ the target's upstream subbasins (\code{NA} elsewhere).
 \item \strong{HAiFLO} = \code{iFLO * (dem_accum_d8 + 1)}, with the outlet cell set to \code{NA}.
 }
 
+Stream-targeted weights are one raster each, for the whole DEM.
+Outlet-targeted weights differ for every target, and are computed only for
+the requested targets (\code{sample_points}, \code{link_id}), in parallel over the
+workers of the current \code{\link[future:plan]{future::plan()}}. They are stored unnested: the
+weights of targets whose catchments do not overlap share one raster, one
+per group of the \code{unnest_catchment} table (see \code{\link[=trace_flowpaths]{trace_flowpaths()}}), named
+\verb{iFLO_unn_group<id>} and \verb{HAiFLO_unn_group<id>}. The catchments of a
+group that were not requested are \code{NA} in its raster. The targets are
+listed in the table \code{weight_targets}, and \code{\link[=fasttrib_points]{fasttrib_points()}} refuses an
+\code{iDW_file} that lacks the weights of its targets.
+
 Weight files made by ihydro 0.0.3 and earlier used a different (and for
 many catchments wrong) iFLO/HAiFLO definition and should be rebuilt.
-
-Point-targeted (iFLO, HAiFLO) inverse distance weights are calculated and stored in unnested format,
-meaning that weights for different target points may be stored in the same raster layer, if they do
-not overlap. This allows for more efficient storage and retrieval of weights for specific target points
-without having to load many layers.
 }
 \examples{
 \dontrun{
-# Example usage
-
-future::plan(future::multisession(workers = 3))
-
-tdir <- tempdir()
-
-ex_dem <- ex_data("elev_ned_30m.tif")
-ex_streams <- ex_data("streams.shp")
-ex_points <- ex_data("sites_nc.shp")
-output_gpkg <- file.path(tdir, "output.gpkg")
-
-# Process Hydrology
-ihydro_obj <- ihydro::process_hydrology(
-   dem = ex_dem,
-   threshold = 1000,
-   burn_streams = ex_streams,
-   burn_depth = 5,
-   burn_slope_dist = 250,
-   burn_slope_depth = 5,
-   min_length = 3,
-   depression_corr = "breach",
-   points = ex_points,
-   site_id_col = "site_id",
-   snap_distance = 150,
-   break_on_noSnap = FALSE,
-   pwise_dist = TRUE,
-   pwise_all_links = TRUE,
-   output_filename = output_gpkg,
-   return_products = TRUE,
-   verbose = TRUE
+# A stream network with sampling points, from the example data
+hydro <- process_hydrology(
+  dem = ex_data("elev_ned_30m.tif"),
+  output_filename = file.path(tempdir(), "hydro.gpkg"),
+  threshold = 1000L,
+  burn_streams = ex_data("streams.shp"),
+  burn_depth = 5,
+  depression_corr = "breach",
+  points = ex_data("sites_nc.shp"),
+  site_id_col = "site_id",
+  snap_distance = 250,
+  break_on_noSnap = FALSE
 )
 
-# Prep Weights
-weight_file <- file.path(tdir, "weights.gpkg")
-ihydro_weights <- ihydro::prep_weights(
-   input = ihydro_obj,
-   output_filename = weight_file,
-   sample_points = c("1", "25", "80"),
-   link_id = c("100", "200", "800"),
-   weighting_scheme = c("iFLS", "HAiFLS", "iFLO", "HAiFLO"),
-   inv_function = function(x) (x * 0.001 + 1)^-1,
-   verbose = TRUE
+weights <- prep_weights(
+  input = hydro,
+  output_filename = file.path(tempdir(), "weights.gpkg"),
+  sample_points = c("1", "25", "80"),
+  weighting_scheme = c("iFLS", "HAiFLS", "iFLO", "HAiFLO")
 )
 
-lookup_tbl <- ihydro::read_ihydro(ihydro_weights,"unnest_catchment")
-weight_id <- dplyr::filter(lookup_tbl, link_id == "800")$unn_group
+ihydro_layers(weights)
 
-weight_rast <- ihydro::read_ihydro(ihydro_weights, paste0("iFLO_unn_group", weight_id))
+# The stream-targeted weights of the whole DEM
+terra::plot(read_ihydro(weights, "iFLS"))
 
-terra::plot(weight_rast)
-
+# The outlet-targeted weights of a target are in the raster of its group
+targets <- read_ihydro(weights, "weight_targets")
+targets
+terra::plot(read_ihydro(weights, paste0("iFLO_unn_group", targets$unn_group[1])))
 }
 
+}
+\seealso{
+\code{\link[=fasttrib_points]{fasttrib_points()}}, which uses the weights (and computes them in
+a temporary file when it is given none), and
+\code{vignette("landscape-attributes")}.
 }

@@ -8,12 +8,35 @@
 \description{
 \if{html}{\figure{logo.png}{options: style='float: right' alt='logo' width='120'}}
 
-Implements workflows associated with geospatial analysis of aquatic systems. Uses user defined Digital Elevation Models (DEM) to produce attributed stream line vectors, catchment and subcatchment polygons, and pairwise distances among stream segments. Sampling points may be inserted to stream network. Landscape attributes of upstream catchments are summarised with lumped and inverse-distance weighting schemes (iFLS, HAiFLS, iFLO, HAiFLO) defined as in 'hydroweight' (Kielstra et al. 2021).
+Implements workflows associated with geospatial analysis of aquatic systems. Uses user defined Digital Elevation Models (DEM) to produce attributed stream line vectors, catchment and subcatchment polygons, and pairwise distances among stream segments. Sampling points may be inserted to stream network. Landscape attributes of upstream catchments are summarised with lumped and inverse-distance weighting schemes (iFLS, HAiFLS, iFLO, HAiFLO) defined as in 'hydroweight' (Kielstra et al. 2021). Spatial autocorrelation along the network can be accounted for with distance matrices between reaches, autocovariates of a response at nearby reaches (also as a 'tidymodels' recipe step), and spatial stream network ('SSN') models.
+}
+\details{
+Start with \code{\link[=process_hydrology]{process_hydrology()}}, which builds the stream network of a DEM
+and returns an \code{ihydro} object. The object stands for a GeoPackage that
+holds every layer: \link[=print.ihydro]{print()} lists the layers,
+\link[=summary.ihydro]{summary()} gives the size of the network and the steps of
+the workflow that have been run, and \link[=plot.ihydro]{plot()} maps it.
+\code{\link[=ihydro_layers]{ihydro_layers()}} and \code{\link[=read_ihydro]{read_ihydro()}} give access to the layers, and
+\code{\link[=as_ihydro]{as_ihydro()}} reopens the file in a later session.
+
+From the network: \code{\link[=get_catchment]{get_catchment()}} delineates the catchment of any reach
+or sampling point; \code{\link[=process_loi]{process_loi()}}, \code{\link[=prep_weights]{prep_weights()}} and
+\code{\link[=fasttrib_points]{fasttrib_points()}} summarise the landscape upstream of them, lumped or
+weighted by flow distance; and \code{\link[=generate_pdist]{generate_pdist()}} measures the distances
+between them along the streams. For the spatial autocorrelation of what
+is measured in streams, \code{\link[=pairwise_matrix]{pairwise_matrix()}} makes distance matrices
+between reaches (e.g. to group sites for spatial cross-validation),
+\code{\link[=autocovariate]{autocovariate()}} and \code{\link[=step_autocovariate]{step_autocovariate()}} summarise a response at
+nearby reaches as a predictor, and \code{\link[=ihydro_to_ssn]{ihydro_to_ssn()}} prepares a spatial
+stream network model.
+
+\code{vignette("ihydro")} goes through the whole workflow.
 }
 \seealso{
 Useful links:
 \itemize{
   \item \url{https://github.com/p-schaefer/ihydro}
+  \item \url{https://p-schaefer.github.io/ihydro/}
   \item Report bugs at \url{https://github.com/p-schaefer/ihydro/issues}
 }
 

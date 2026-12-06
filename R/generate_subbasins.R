@@ -1,7 +1,16 @@
-#' Extract polygon subbasins from flow direction products
+#' Delineate the subbasin of every stream link
 #'
+#' Subbasins come from the D8 flow directions and the stream raster
+#' ([whitebox::wbt_subbasins()]); the subbasins of links with sampling points
+#' are split at the points. Writes `Subbasins_poly`, and adds `sbbsn_area` to
+#' `stream_links_attr`.
+#'
+#' @param input An `ihydro` object with the outputs of `.attrib_streamline()`.
+#' @param points The sampling points given to [generate_vectors()], or `NULL`.
+#' @param return_products,temp_dir,verbose As in [generate_vectors()].
+#' @return The `ihydro` object.
 #' @noRd
-generate_subbasins <- function(
+.generate_subbasins <- function(
   input,
   points,
   return_products = FALSE,
@@ -9,239 +18,189 @@ generate_subbasins <- function(
   verbose = FALSE
 ) {
   .check_ihydro(input)
-  if (!is.logical(return_products)) {
-    cli::cli_abort(
-      "{.arg return_products} must be {.code TRUE} or {.code FALSE}."
-    )
-  }
-  if (!is.logical(verbose)) {
-    cli::cli_abort("{.arg verbose} must be {.code TRUE} or {.code FALSE}.")
-  }
+  .check_flag(return_products)
+  .check_flag(verbose)
 
   temp_dir <- .ensure_temp_dir(temp_dir)
   on.exit(.cleanup_temp_dir(temp_dir), add = TRUE)
   db_fp <- input$outfile
 
-  old_tool_opts <- .snapshot_tool_options()
-  on.exit(.restore_tool_options(old_tool_opts), add = TRUE)
-  whitebox::wbt_options(
-    exe_path = whitebox::wbt_exe_path(),
-    verbose = verbose > 2,
-    wd = temp_dir
-  )
-  terra::terraOptions(verbose = verbose > 3, tempdir = temp_dir)
-
-  # Extract required rasters
-
-  for (lyr in c("dem_d8", "dem_streams_d8_sub")) {
+  # WhiteboxTools reads and writes the rasters below as files in temp_dir
+  .local_tool_options(temp_dir)
+  for (layer in c("dem_d8", "dem_streams_d8_sub")) {
     terra::writeRaster(
-      read_ihydro(input, lyr),
-      file.path(temp_dir, paste0(lyr, ".tif")),
+      read_ihydro(input, layer),
+      file.path(temp_dir, paste0(layer, ".tif")),
       overwrite = TRUE,
       datatype = "FLT4S"
     )
   }
 
-  site_id_col <- .read_site_id_col(db_fp)
-
-  con <- DBI::dbConnect(RSQLite::SQLite(), db_fp)
-  on.exit(DBI::dbDisconnect(con), add = TRUE)
-
-  # ── Generate subbasin polygons ──────────────────────────────────────────
+  # ── One polygon per link: the area that drains to it, not through another ─
   whitebox::wbt_subbasins(
     d8_pntr = "dem_d8.tif",
     streams = "dem_streams_d8_sub.tif",
     output = "Subbasins.tif"
   )
 
-  if (verbose) {
-    cli::cli_alert_info("Converting subbasins to polygons")
-  }
-  subb_rast <- terra::rast(file.path(temp_dir, "Subbasins.tif"))
-  # subb_rast_cells <- subb_rast
-  # subb_rast_cells[] <- 1
-  # names(subb_rast_cells) <- "sum_nCells"
-  #
-  # subb_cells <- terra::zonal(subb_rast_cells, subb_rast, fun = "sum")
-
-  subb <- subb_rast |>
+  .say(verbose, "Converting subbasins to polygons")
+  subbasins <- terra::rast(file.path(temp_dir, "Subbasins.tif")) |>
     terra::as.polygons(dissolve = TRUE) |>
     sf::st_as_sf() |>
-    dplyr::mutate(sbbsn_area = sf::st_area(geometry)) #|>
-  #dplyr::left_join(subb_cells, by = "Subbasins")
-  names(subb)[1] <- "link_id"
+    dplyr::mutate(sbbsn_area = sf::st_area(geometry))
+  names(subbasins)[1] <- "link_id"
 
-  sf::write_sf(subb, file.path(temp_dir, "Subbasins_poly.shp"))
+  site_id_col <- .read_site_id_col(db_fp)
+  stream_links <- dplyr::left_join(
+    read_ihydro(input, "stream_links"),
+    .read_link_attrs(input, site_id_col),
+    by = "link_id"
+  )
 
-  # ── Read existing link attributes ───────────────────────────────────────
-  read_links <- function(con, input, site_id_col) {
-    attrs <- read_ihydro(input, "stream_links_attr") |>
-      dplyr::mutate(
-        dplyr::across(
-          c(link_id, tidyselect::any_of(site_id_col)),
-          as.character
-        ),
-        dplyr::across(
-          tidyselect::any_of(site_id_col),
-          ~ dplyr::na_if(., "")
-        )
-      )
-    geom <- sf::read_sf(input$outfile, layer = "stream_links") |>
-      dplyr::mutate(dplyr::across(
-        c(link_id, tidyselect::any_of(site_id_col)),
-        as.character
-      ))
-    dplyr::left_join(geom, attrs, by = "link_id")
-  }
-
-  # ── Split subbasins at sampling points ──────────────────────────────────
   if (!is.null(points)) {
-    if (verbose) {
-      cli::cli_alert_info("Splitting subbasins at sampling points")
-    }
-    stream_links <- read_links(con, input, site_id_col) |>
-      dplyr::mutate(link_id = as.numeric(link_id))
-
-    # Identify links with sample points
-    links_with_pts <- stream_links |>
-      dplyr::mutate(target_crs = list(sf::st_crs(subb))) |>
-      dplyr::filter(
-        floor(link_id) %in%
-          floor(link_id[!is.na(!!rlang::sym(site_id_col))])
-      )
-
-    new_data <- links_with_pts |>
-      dplyr::mutate(link_id_base = floor(link_id)) |>
-      dplyr::select(
-        link_id_base,
-        link_id,
-        tidyselect::any_of(site_id_col),
-        target_crs
-      ) |>
-      tibble::as_tibble() |>
-      dplyr::rename(point = geom) |>
-      dplyr::group_by(link_id_base) |>
-      tidyr::nest() |>
-      dplyr::ungroup() |>
-      dplyr::left_join(
-        subb |>
-          dplyr::select(-sbbsn_area) |> #, -sum_nCells
-          tibble::as_tibble() |>
-          dplyr::rename(subb_poly = geometry),
-        by = c("link_id_base" = "link_id")
-      )
-
-    p <- progressr::progressor(steps = nrow(new_data))
-    progressr::with_progress(enable = verbose, {
-      new_data$new_subb <- furrr::future_pmap(
-        list(
-          data = new_data$data,
-          link_id = new_data$link_id_base,
-          subb_poly = new_data$subb_poly,
-          temp_dir = rep(list(temp_dir), nrow(new_data)),
-          p = rep(list(p), nrow(new_data))
-        ),
-        .options = furrr::furrr_options(
-          globals = FALSE,
-          seed = NULL,
-          scheduling = 1L
-        ),
-        split_subbasin_worker
-      )
-    })
-
-    subb2 <- new_data |>
-      dplyr::select(new_subb) |>
-      tidyr::unnest(cols = new_subb) |>
-      sf::st_as_sf() |>
-      dplyr::mutate(sbbsn_area = sf::st_area(geometry))
-
-    subb <- subb |>
-      dplyr::filter(!link_id %in% new_data$link_id_base) |>
-      dplyr::bind_rows(subb2) |>
-      dplyr::arrange(link_id)
-
-    sf::write_sf(subb, file.path(temp_dir, "Subbasins_poly.shp"))
-
-    # Re-read and join area
-    all_links <- read_links(con, input, site_id_col)
-    final_links <- all_links |>
-      dplyr::left_join(
-        subb |>
-          tibble::as_tibble() |>
-          dplyr::select(link_id, sbbsn_area) |>
-          dplyr::mutate(link_id = as.character(link_id)),
-        by = "link_id"
-      )
-  } else {
-    stream_links <- read_links(con, input, site_id_col)
-    final_links <- stream_links |>
-      dplyr::left_join(
-        subb |>
-          tibble::as_tibble() |>
-          dplyr::mutate(dplyr::across(
-            c(link_id, tidyselect::any_of(site_id_col)),
-            as.character
-          )) |>
-          dplyr::select(link_id, sbbsn_area),
-        by = "link_id"
-      )
+    .say(verbose, "Splitting subbasins at sampling points")
+    subbasins <- .split_subbasins_at_points(
+      subbasins,
+      stream_links,
+      site_id_col,
+      temp_dir,
+      verbose
+    )
   }
 
-  # ── Write outputs ───────────────────────────────────────────────────────
-  sf::write_sf(
-    final_links |> dplyr::select(link_id),
-    file.path(temp_dir, "stream_links.shp")
-  )
+  stream_links <- stream_links |>
+    dplyr::left_join(
+      subbasins |>
+        tibble::as_tibble() |>
+        dplyr::select(link_id, sbbsn_area) |>
+        dplyr::mutate(link_id = .link_id_chr(link_id)),
+      by = "link_id"
+    )
 
-  dplyr::copy_to(
-    con,
-    final_links |>
-      tibble::as_tibble() |>
-      dplyr::select(-tidyselect::any_of(c("geom", "geometry"))),
+  # ── Write to the GeoPackage ─────────────────────────────────────────────
+  .write_table(
+    db_fp,
+    sf::st_drop_geometry(stream_links),
     "stream_links_attr",
-    overwrite = TRUE,
-    temporary = FALSE,
-    indexes = c("link_id", "trib_id"),
-    analyze = TRUE,
-    in_transaction = TRUE
+    indexes = c("link_id", "trib_id")
   )
-
-  for (lyr in c("Subbasins_poly", "stream_links")) {
-    shp <- file.path(temp_dir, paste0(lyr, ".shp"))
-    if (file.exists(shp)) {
-      sf::write_sf(
-        sf::read_sf(shp),
-        db_fp,
-        layer = lyr,
-        append = TRUE,
-        delete_layer = TRUE
-      )
-    }
-  }
-  # write_sf(delete_layer = TRUE) drops any index; lookups are by link_id
+  # one geometry type for the whole layer, which is what a GIS expects of it
+  .write_layer(
+    db_fp,
+    sf::st_cast(subbasins, "MULTIPOLYGON"),
+    "Subbasins_poly"
+  )
+  .write_layer(db_fp, dplyr::select(stream_links, link_id), "stream_links")
+  # writing a layer anew drops its indexes; lookups are by link_id
   .index_link_id(db_fp, c("Subbasins_poly", "stream_links"))
 
   # ── Return ──────────────────────────────────────────────────────────────
   output <- input[!names(input) %in% c("subbasins", "links")]
   if (return_products) {
-    output <- c(list(subbasins = subb, links = final_links), output)
+    output <- c(list(subbasins = subbasins, links = stream_links), output)
   }
 
-  clean_temp_files(temp_dir)
+  .clean_temp_files(temp_dir)
   structure(output, class = "ihydro")
+}
+
+#' Split the subbasins of links with sampling points at the points
+#'
+#' @param subbasins `sf` polygons, one per link of the unsplit network, with
+#'   numeric `link_id` and `sbbsn_area`.
+#' @param stream_links `sf` points: the outlets of the links after the split
+#'   (text `link_id`), with the site ID column.
+#' @return `subbasins`, with one polygon per piece in place of each polygon of
+#'   a split link.
+#' @noRd
+.split_subbasins_at_points <- function(
+  subbasins,
+  stream_links,
+  site_id_col,
+  temp_dir,
+  verbose
+) {
+  # The pieces of every link that has a sampling point, with the outlet of
+  # each piece, nested by the link they were cut from
+  pieces <- stream_links |>
+    dplyr::mutate(
+      link_id = as.numeric(link_id),
+      target_crs = list(sf::st_crs(subbasins))
+    ) |>
+    dplyr::filter(
+      floor(link_id) %in%
+        floor(link_id[!is.na(!!rlang::sym(site_id_col))])
+    ) |>
+    dplyr::mutate(link_id_base = floor(link_id)) |>
+    dplyr::select(
+      link_id_base,
+      link_id,
+      tidyselect::any_of(site_id_col),
+      target_crs
+    ) |>
+    tibble::as_tibble() |>
+    dplyr::rename(point = geom) |>
+    dplyr::group_by(link_id_base) |>
+    tidyr::nest() |>
+    dplyr::ungroup() |>
+    dplyr::left_join(
+      subbasins |>
+        dplyr::select(-sbbsn_area) |>
+        tibble::as_tibble() |>
+        dplyr::rename(subb_poly = geometry),
+      by = c("link_id_base" = "link_id")
+    )
+
+  progressr::with_progress(enable = verbose, {
+    p <- progressr::progressor(steps = nrow(pieces))
+    pieces$new_subb <- furrr::future_pmap(
+      list(
+        data = pieces$data,
+        link_id = pieces$link_id_base,
+        subb_poly = pieces$subb_poly,
+        temp_dir = rep(list(temp_dir), nrow(pieces)),
+        p = rep(list(p), nrow(pieces))
+      ),
+      .options = furrr::furrr_options(
+        globals = FALSE,
+        seed = NULL,
+        scheduling = 1L
+      ),
+      .split_subbasin_worker
+    )
+  })
+
+  split_subbasins <- pieces |>
+    dplyr::select(new_subb) |>
+    tidyr::unnest(cols = new_subb) |>
+    sf::st_as_sf() |>
+    dplyr::mutate(sbbsn_area = sf::st_area(geometry))
+
+  subbasins |>
+    dplyr::filter(!link_id %in% pieces$link_id_base) |>
+    dplyr::bind_rows(split_subbasins) |>
+    dplyr::arrange(link_id)
 }
 
 
 # ── Worker function for parallel subbasin splitting ───────────────────────────
 
+#' Split the subbasin of a link at its sampling points (parallel worker)
+#'
+#' @param data The pieces of the link: their `link_id`, outlet `point` and
+#'   `target_crs`.
+#' @param link_id ID of the link the pieces were cut from.
+#' @param subb_poly The link's subbasin polygon.
+#' @param temp_dir Directory with `dem_d8.tif`; the worker's files go there
+#'   too, named after `link_id` so that workers do not share any.
+#' @param p A `progressr` progressor.
+#' @return `sf` polygons of the pieces (`link_id`, `sbbsn_area`).
 #' @noRd
-split_subbasin_worker <- carrier::crate(
+.split_subbasin_worker <- carrier::crate(
   function(data, link_id, subb_poly, temp_dir, p) {
     `%>%` <- magrittr::`%>%`
 
-    # Single-point case: no splitting needed
-
+    # A link with a single piece keeps its subbasin
     if (nrow(data) == 1) {
       catch_poly <- data %>%
         dplyr::select(link_id) %>%
@@ -253,7 +212,7 @@ split_subbasin_worker <- carrier::crate(
       return(catch_poly)
     }
 
-    # Multi-point case: use unnest basins
+    # Several pieces: the basins of their outlets, inside the link's subbasin
     pnt_file <- file.path(temp_dir, paste0("Tempsite_", link_id, ".shp"))
     sf::write_sf(
       data %>% dplyr::select(link_id, point) %>% sf::st_as_sf(),

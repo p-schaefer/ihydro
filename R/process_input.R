@@ -1,9 +1,26 @@
-#' Process and align spatial inputs (refactored to use package helpers)
+#' Read a spatial input and bring it onto a target grid or CRS
 #'
-#' This version reuses .ensure_temp_dir, .set_terra_options, and .restore_terra_options.
-#' It adds write_for_whitebox to produce a single GeoTIFF path for downstream tools.
+#' Reads `input` (a file path or an sf, terra or raster object) as a terra
+#' object, keeps the chosen variables, aligns it with `align_to` (projecting,
+#' rasterising, resampling or vectorising as needed), and clips it to
+#' `clip_region`.
+#'
+#' @param input File path (`.shp`, `.tif`, `.tiff`) or spatial object; `NULL`
+#'   is returned as it is.
+#' @param input_variable_names Layers (rasters) or attributes (vectors) to
+#'   keep, or `NULL` for all.
+#' @param align_to Raster or vector to align with, or `NULL`. A vector `input`
+#'   aligned with a raster is rasterised; a raster aligned with a vector is
+#'   vectorised to the vector's geometry type.
+#' @param clip_region Region to clip (and mask) to, or `NULL`.
+#' @param resample_type `"bilinear"` for numeric layers, or `"near"` for
+#'   categorical ones, which become one layer per class.
+#' @param snap Passed to [terra::crop()].
+#' @param working_dir Directory for temporary files.
+#' @param ... Passed to the terra functions that do the work.
+#' @return A `SpatRaster` or `SpatVector`.
 #' @noRd
-process_input <- function(
+.process_input <- function(
   input = NULL,
   input_variable_names = NULL,
   align_to = NULL,
@@ -57,7 +74,7 @@ process_input <- function(
   } else if (inherits(input, c("SpatRaster", "SpatVector"))) {
     output <- input
   } else {
-    stop("'input' is not a supported spatial type")
+    cli::cli_abort("{.arg input} is not a supported spatial type")
   }
 
   if (
@@ -90,7 +107,7 @@ process_input <- function(
 
   # Align to align_to if provided (reuse same working_root)
   if (!is.null(align_to)) {
-    align_to <- process_input(
+    align_to <- .process_input(
       input = align_to,
       working_dir = working_root
     )
@@ -202,12 +219,9 @@ process_input <- function(
     if (!is.null(align_to)) {
       align_crs <- sf::st_crs(align_to)
     }
-    cr <- process_input(
+    cr <- .process_input(
       input = clip_region,
-      align_to = terra::vect(sf::st_as_sfc(
-        "POLYGON ((0 -5, 10 0, 10 -10, 0 -5))",
-        crs = align_crs
-      )),
+      align_to = .crs_template(align_crs$wkt),
       working_dir = working_root
     )
     if (inherits(output, "SpatVector")) {

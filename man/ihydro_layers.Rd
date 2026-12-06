@@ -2,58 +2,56 @@
 % Please edit documentation in R/utils_access.R
 \name{ihydro_layers}
 \alias{ihydro_layers}
-\title{List layers stored in an ihydro GeoPackage}
+\title{List the layers of an ihydro GeoPackage}
 \usage{
 ihydro_layers(input)
 }
 \arguments{
-\item{input}{An object of class \code{ihydro}, as returned by \code{\link[=as.ihydro]{as.ihydro()}},
-\code{\link[=process_flowdir]{process_flowdir()}}, or any other ihydro function.}
+\item{input}{An \code{ihydro} object.}
 }
 \value{
-A \link[tibble:tibble]{tibble} with columns:
-\describe{
-\item{\code{layer_name}}{Name of the layer in the GeoPackage.}
-\item{\code{data_type}}{One of \code{"Raster"}, \code{"Vector"}, or \code{"Table"}.}
-\item{\code{data_group}}{Logical grouping label (see \strong{Details}).}
+A data frame with one row per layer:
+\itemize{
+\item \code{layer_name}: the name of the layer in the GeoPackage;
+\item \code{data_type}: \code{"Raster"}, \code{"Vector"} or \code{"Table"};
+\item \code{data_group}: the group (see Details).
 }
 }
 \description{
-Queries the GeoPackage database to enumerate every raster, vector, and
-plain-table layer it contains, along with a logical grouping label
-(\code{data_group}). This is useful for inspecting what has been computed so
-far and for verifying that all required layers are present before running
-downstream functions.
+Lists every raster, vector layer and table in the GeoPackage of an \code{ihydro}
+object, with the group it belongs to. Use it to see what has been computed
+so far, and for the layer names to give to \code{\link[=read_ihydro]{read_ihydro()}}.
 }
 \details{
-Layers are classified into the following groups:
-\describe{
-\item{\code{hydro}}{DEM-derived rasters and stream network vectors
-(e.g., \code{dem_final}, \code{stream_links}, \code{Subbasins_poly}).}
-\item{\code{flow_path}}{Upstream / downstream lookup tables (\code{us_flowpaths},
-\code{ds_flowpaths}).}
-\item{\code{pwise_dist}}{Pairwise distance matrices (\code{fcon_pwise_dist},
-\code{funcon_pwise_dist}).}
-\item{\code{sample_points}}{Original and snapped sampling-point layers.}
-\item{\code{loi}}{Layers of interest (landscape rasters processed by
-\code{\link[=process_loi]{process_loi()}}).}
-\item{\code{iDW}}{Inverse distance weight rasters (\code{iFLS}, \code{HAiFLO}, etc.).}
-\item{\code{meta}}{Metadata tables (\code{site_id_col}, \code{loi_meta}, etc.).}
+The groups (\code{data_group}):
+\itemize{
+\item \code{hydro}: the DEM-derived rasters (\verb{dem_*}) and the stream network
+(\code{stream_lines}, \code{stream_links}, \code{stream_points}, \code{Subbasins_poly},
+\code{Catchment_poly} and the attribute tables);
+\item \code{flow_path}: the upstream and downstream lookup tables (\code{us_flowpaths},
+\code{ds_flowpaths});
+\item \code{pwise_dist}: the pairwise distance tables (\code{fcon_pwise_dist},
+\code{funcon_pwise_dist});
+\item \code{sample_points}: the sampling points as supplied and as snapped;
+\item \code{loi}: the layers of interest from \code{\link[=process_loi]{process_loi()}};
+\item \code{iDW}: the inverse distance weights from \code{\link[=prep_weights]{prep_weights()}};
+\item \code{meta}: metadata (\code{site_id_col}, \code{loi_meta}, \code{unnest_catchment}, ...).
 }
 }
 \examples{
 \dontrun{
-hydro <- as.ihydro("my_watershed.gpkg")
+hydro <- as.ihydro("path/to/hydro.gpkg")
 
-# List everything
 ihydro_layers(hydro)
 
-# Filter to just the hydrology layers
-ihydro_layers(hydro) |>
-  dplyr::filter(data_group == "hydro")
+# The hydrology layers only
+layers <- ihydro_layers(hydro)
+layers[layers$data_group == "hydro", ]
 }
 
 }
 \seealso{
-\code{\link[=as.ihydro]{as.ihydro()}} to create an \code{ihydro} object.
+\code{\link[=read_ihydro]{read_ihydro()}} to read a layer, \code{\link[=as.ihydro]{as.ihydro()}} to open a
+GeoPackage, and \link[=print.ihydro]{print()} and
+\link[=summary.ihydro]{summary()} for an overview of one.
 }

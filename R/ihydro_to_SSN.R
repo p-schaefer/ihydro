@@ -53,7 +53,8 @@
 #'   created if it does not exist. Defaults to a new temporary directory.
 #' @param ssn_path Path of the `.ssn` directory to write. Defaults to
 #'   `file.path(lsn_path, "ihydro.ssn")`. Overwritten if it exists.
-#' @param verbose Logical. Passed to the SSNbler functions.
+#' @param verbose Logical. If `TRUE`, progress messages are printed, also by
+#'   the SSNbler functions. Default `FALSE`.
 #'
 #' @return An `SSN` object (see [SSN2::ssn_import()]) with
 #' - `edges`: the stream lines with the ihydro link attributes, `rid`,
@@ -63,9 +64,8 @@
 #' - `preds$pred`: the prediction sites (if `pred` was given);
 #' - `path`: `ssn_path`.
 #'
-#' @seealso [SSN2::ssn_create_distmat()], [SSN2::ssn_lm()],
-#'   [SSN2::ssn_glm()]
-#' @export
+#' @seealso [SSN2::ssn_create_distmat()], [SSN2::ssn_lm()] and
+#'   [SSN2::ssn_glm()] for the models, and `vignette("ssn")`.
 #'
 #' @examples
 #' \dontrun{
@@ -115,6 +115,8 @@
 #' summary(mod)
 #' predict(mod, newdata = "pred")
 #' }
+#'
+#' @export
 ihydro_to_ssn <- function(
     ihydro_obj,
     obs = NULL,
@@ -229,7 +231,7 @@ ihydro_to_ssn <- function(
     read_ihydro(ihydro_obj, "stream_lines"),
     link_id = as.character(link_id)
   )
-  lns0 <- lns <- dplyr::left_join(
+  lns <- dplyr::left_join(
     lns,
     stream_points,
     by = "link_id"
@@ -253,9 +255,7 @@ ihydro_to_ssn <- function(
 
   err_fl <- file.path(lsn_path, "node_errors.gpkg")
   if (file.exists(err_fl)) {
-    if (verbose) {
-      cli::cli_alert_info("Attempting to fix topology errors")
-    }
+    .say(verbose, "Attempting to fix topology errors")
 
     ers <- sf::read_sf(err_fl)
 

@@ -7,7 +7,7 @@ skip_on_cran()
 # - the inverse-distance weighting layers (iFLS, HAiFLS, iFLO, HAiFLO);
 # - the catchment statistics computed from given weights
 #   (hydroweight_attributes() vs fasttrib_points());
-# - process_input(), which ihydro adapted from hydroweight.
+# - .process_input(), which ihydro adapted from hydroweight.
 # hydroweight works one target at a time, so a few catchments are compared:
 # the largest terminal link and the two largest non-terminal links.
 
@@ -238,9 +238,9 @@ test_that("fasttrib_points() statistics equal hydroweight_attributes() for the s
   }
 })
 
-# ── process_input() ──────────────────────────────────────────────────────────
+# ── .process_input() ──────────────────────────────────────────────────────────
 
-test_that("process_input() gives the same layers as hydroweight::process_input()", {
+test_that(".process_input() gives the same layers as hydroweight::process_input()", {
   skip_if_not_installed("hydroweight")
   wd <- file.path(tempdir(), "ihydro_hw_pi")
   dir.create(wd, showWarnings = FALSE)
@@ -257,7 +257,7 @@ test_that("process_input() gives the same layers as hydroweight::process_input()
   )
   for (nm in names(cases)) {
     cs <- cases[[nm]]
-    a <- ihydro:::process_input(
+    a <- ihydro:::.process_input(
       cs$input,
       input_variable_names = cs$vars,
       align_to = target,

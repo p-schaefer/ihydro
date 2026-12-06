@@ -1,6 +1,6 @@
 Package: ihydro
 Title: Integrated hydrology tools for aquatic environmental science
-Version: 0.1.2
+Version: 0.2.0
 Authors@R: c(
     person(given = "Patrick",
            family = "Schaefer",
@@ -14,8 +14,11 @@ Description: Implements workflows associated with geospatial
     may be inserted to stream network. Landscape attributes of upstream
     catchments are summarised with lumped and inverse-distance weighting
     schemes (iFLS, HAiFLS, iFLO, HAiFLO) defined as in 'hydroweight'
-    (Kielstra et al. 2021).
-URL: https://github.com/p-schaefer/ihydro
+    (Kielstra et al. 2021). Spatial autocorrelation along the network can be
+    accounted for with distance matrices between reaches, autocovariates of
+    a response at nearby reaches (also as a 'tidymodels' recipe step), and
+    spatial stream network ('SSN') models.
+URL: https://github.com/p-schaefer/ihydro, https://p-schaefer.github.io/ihydro/
 BugReports: https://github.com/p-schaefer/ihydro/issues
 License: MIT + file LICENSE
 Encoding: UTF-8
@@ -47,21 +50,26 @@ Imports:
     Matrix,
     dbplyr,
     exactextractr,
+    grDevices,
     stats,
     utils
 Depends:
     R (>= 4.2.0)
 Suggests:
+    ggplot2,
     hexbin,
     Hmisc,
     hydroweight,
     knitr,
     mapview,
+    recipes,
     rmarkdown,
+    scales,
     SSN2,
-    testthat (>= 3.0.0)
+    testthat (>= 3.0.0),
+    tmap (>= 4.0)
 Remotes:
     GLFC-WET/hydroweight
 VignetteBuilder: knitr
 Config/testthat/edition: 3
-Config/roxygen2/version: 8.1.1
+Config/roxygen2/version: 8.1.2

@@ -1,17 +1,15 @@
-#' Generate pairwise distances
+#' Compute pairwise in-stream distances between links
 #'
-#' Computes flow-connected and flow-unconnected pairwise in-stream distances
-#' between stream links, including proportion of shared catchment area.
+#' Computes the in-stream distance between pairs of stream links, for pairs
+#' that are flow-connected (one is upstream of the other) and pairs that are
+#' flow-unconnected (on different branches that meet downstream), and the
+#' proportion of catchment area that flow-connected pairs share. The results
+#' are written to the GeoPackage.
 #'
 #' @details
-#' This function computes pairwise distances between stream links based on the
-#' flow paths traced by [trace_flowpaths()]. It generates two tables in the
-#' GeoPackage database: `fcon_pwise_dist` for flow-connected pairs of links,
-#' and `funcon_pwise_dist` for flow-unconnected pairs.
-#'
-#' Distances are point-to-point in-stream lengths (in the units of
-#' `link_lngth`). Each link is represented by one point, chosen with
-#' `position`:
+#' Distances are point-to-point lengths along the streams, in the units of
+#' `link_lngth`, between one point on each link. `position` chooses the
+#' point:
 #' - `"site_outlet"` (default): links that end at a sampling point are
 #'   measured from their outlet, all other links from their midpoint.
 #'   [generate_vectors()] splits the stream at each sampling point and gives
@@ -22,19 +20,21 @@
 #' - `"midpoint"`: every link is measured from half way along it. Two links
 #'   that meet at one confluence are then a positive distance apart.
 #' - `"outlet"`: every link is measured from its outlet (pour point).
-#' - Flow-connected pairs (`fcon_pwise_dist`; the origin is upstream of, or
-#'   the same link as, the destination): `directed_path_length` is the
-#'   in-stream length from the origin's point down to the destination's
-#'   point, and `undirected_path_length` is the same value. A link with itself
-#'   has distance 0. `prop_shared_catchment` is the origin's catchment area as
-#'   a proportion of the destination's (`prop_shared_logcatchment` the same
-#'   for log-areas).
-#' - Flow-unconnected pairs (`funcon_pwise_dist`; links on different branches
-#'   that share a downstream link): `undirected_path_length` is `a + b`, where
-#'   `a` and `b` are the in-stream lengths from each link's point down to the
-#'   confluence where the two branches meet. The link below that confluence,
-#'   and everything further downstream, are not part of the distance.
-#'   `directed_path_length`, `prop_shared_catchment` and
+#'
+#' The two tables:
+#' - **Flow-connected pairs** (`fcon_pwise_dist`; the origin is upstream of,
+#'   or the same link as, the destination): `directed_path_length` is the
+#'   length from the origin's point down to the destination's point, and
+#'   `undirected_path_length` is the same value. A link with itself has
+#'   distance 0. `prop_shared_catchment` is the origin's catchment area as a
+#'   proportion of the destination's (`prop_shared_logcatchment` the same for
+#'   log-areas).
+#' - **Flow-unconnected pairs** (`funcon_pwise_dist`; links on different
+#'   branches that share a downstream link): `undirected_path_length` is
+#'   `a + b`, where `a` and `b` are the lengths from each link's point down to
+#'   the confluence where the two branches meet. The link below that
+#'   confluence, and everything further downstream, are not part of the
+#'   distance. `directed_path_length`, `prop_shared_catchment` and
 #'   `prop_shared_logcatchment` are 0.
 #'
 #' For example, with `position = "midpoint"`, a link A that flows directly
@@ -46,104 +46,66 @@
 #' links are left out: if A and B are sampled and X is not, A and B are
 #' `len(X)` apart, and A is `len(J)/2` from an unsampled J.
 #'
-#' Distances are rounded to 6 decimal places. The function is designed to be
-#' efficient and can handle large networks, but the runtime may increase with
-#' the size and complexity of the stream network. It is recommended to run
-#' this function on a machine with sufficient resources and to use the
-#' `verbose` option to monitor progress.
+#' Distances are rounded to 6 decimal places. In networks trimmed with
+#' `stream_keep_thresh` (see [process_flowdir()]), they include the virtual
+#' streams. `vignette("pairwise-distances")` has worked examples.
 #'
 #' @param input An `ihydro` object from [trace_flowpaths()].
-#' @param pwise_all_links Logical. Calculate all flow un-connected pairwise distances?
-#' @param verbose Logical.
-#' @param return_products Logical. If `TRUE`, the `funcon_pwise_dist` and
-#'   `fcon_pwise_dist` tables are also returned (as tibbles) in the result,
-#'   in addition to being written to the GeoPackage.
-#' @param position Where on each link the distances are measured from:
-#'   `"site_outlet"` (default) for the outlet of links with a sampling point
-#'   and the midpoint of all others, `"midpoint"` for half way along every
-#'   link, or `"outlet"` for the downstream end (pour point) of every link.
-#'   See Details.
+#' @param verbose Logical. If `TRUE`, progress messages are printed. Default
+#'   `FALSE`.
+#' @param return_products Logical. If `TRUE`, the two tables are also returned
+#'   in the result (`fcon_pwise_dist`, `funcon_pwise_dist`, as tibbles).
+#'   Default `FALSE`.
+#' @param pwise_all_links Logical. If `TRUE`, distances are computed between
+#'   all links, which can be slow and large for big networks. If `FALSE`
+#'   (default), only from the links that end at a sampling point (to every
+#'   link downstream of them, and between them).
+#' @param position Character. Where on each link the distances are measured
+#'   from: `"site_outlet"` (default), `"midpoint"` or `"outlet"`. See Details.
 #'
-#' @return The input `ihydro` object with distance tables added.
-#' The contained tables in the output GeoPackage are:
-#' - `funcon_pwise_dist`: Pairwise flow-unconnected distances between links.
-#' - `fcon_pwise_dist`: Pairwise flow-connected distances between links.
-#' The function returns an `ihydro` object containing references to the flowpath tables, which can be accessed using [read_ihydro()] or listed with [ihydro_layers()].
+#' @return The `ihydro` object `input`. Its GeoPackage gains the tables
+#' - `fcon_pwise_dist`: the flow-connected pairs, with `origin`,
+#'   `destination`, `directed_path_length`, `undirected_path_length`,
+#'   `prop_shared_catchment` and `prop_shared_logcatchment`;
+#' - `funcon_pwise_dist`: the flow-unconnected pairs, with the same columns.
 #'
-#' @export
+#' @seealso [trace_flowpaths()], which can run this function
+#'   (`pwise_dist = TRUE`), and [ihydro_to_ssn()] for spatial stream network
+#'   models.
 #'
 #' @examples
 #' \dontrun{
-#' # Example usage
-#' tdir <- tempdir()
-#'
-#' ex_dem <- ex_data("elev_ned_30m.tif")
-#' ex_streams <- ex_data("streams.shp")
-#' ex_points <- ex_data("sites_nc.shp")
-#' output_gpkg <- file.path(tdir, "output.gpkg")
-#'
-#' ihydro_obj <- ihydro::process_flowdir(
-#'    dem = ex_dem,
-#'    threshold = 1000,
-#'    burn_streams = ex_streams,
-#'    burn_depth = 5,
-#'    burn_slope_dist = 250,
-#'    burn_slope_depth = 5,
-#'    min_length = 3,
-#'    depression_corr = "breach",
-#'    output_filename = output_gpkg,
-#'    return_products = TRUE,
-#'    verbose = TRUE
+#' # A stream network with sampling points, from the example data
+#' hydro <- process_hydrology(
+#'   dem = ex_data("elev_ned_30m.tif"),
+#'   output_filename = file.path(tempdir(), "hydro.gpkg"),
+#'   threshold = 1000L,
+#'   burn_streams = ex_data("streams.shp"),
+#'   burn_depth = 5,
+#'   depression_corr = "breach",
+#'   points = ex_data("sites_nc.shp"),
+#'   site_id_col = "site_id",
+#'   snap_distance = 250,
+#'   break_on_noSnap = FALSE
 #' )
 #'
-#' ihydro::generate_vectors(
-#'    input = ihydro_obj,
-#'    points = ex_points,
-#'    site_id_col = "site_id",
-#'    snap_distance = 150,
-#'    break_on_noSnap = FALSE,
-#'    return_products = TRUE,
-#'    verbose = TRUE
+#' hydro <- generate_pdist(hydro)
+#'
+#' # Distances from the first sampling point to the links below it
+#' site_link <- read_ihydro(hydro, "snapped_points")$link_id[1]
+#' fcon <- read_ihydro(hydro, "fcon_pwise_dist")
+#' from_site <- fcon[fcon$origin == site_link, ]
+#'
+#' lines <- merge(
+#'   read_ihydro(hydro, "stream_lines"),
+#'   from_site,
+#'   by.x = "link_id",
+#'   by.y = "destination"
 #' )
-#'
-#' ihydro::trace_flowpaths(
-#'   input = ihydro_obj,
-#'   pwise_dist = TRUE,
-#'   pwise_all_links = FALSE,
-#'   return_products = TRUE,
-#'   verbose = TRUE
-#' )
-#'
-#' ihydro::generate_pdist(
-#'   input = ihydro_obj,
-#'   pwise_all_links = TRUE,
-#'   return_products = TRUE,
-#'   verbose = TRUE
-#' )
-#'
-#' ihydro::ihydro_layers(ihydro_obj, n = Inf)
-#'
-#' pwise_dist <- dplyr::bind_rows(
-#'   ihydro::read_ihydro(hydro_out,"fcon_pwise_dist") |>
-#'     dplyr::mutate(dist_type = "Flow Connected"),
-#'   ihydro::read_ihydro(hydro_out,"funcon_pwise_dist") |>
-#'     dplyr::mutate(dist_type = "Flow Unconnected")
-#' )
-#'
-#' lines_out <- ihydro::read_ihydro(hydro_out,"stream_lines") |>
-#'   dplyr::mutate(link_id = as.character(link_id)) |>
-#'   dplyr::left_join(
-#'     pwise_dist |>
-#'       dplyr::filter(dist_type == "Flow Connected") |>
-#'       dplyr::filter(origin == "200"),
-#'     by = c("link_id" = "destination")
-#' )
-#'
-#' mapview::mapview(lines_out, zcol = "directed_path_length", layer.name = "Flow-connected distance to link 200")
-#'
+#' plot(lines["directed_path_length"])
 #' }
 #'
-
+#' @export
 generate_pdist <- function(
   input,
   verbose = FALSE,
@@ -154,14 +116,8 @@ generate_pdist <- function(
   .check_ihydro(input)
   position <- rlang::arg_match(position)
 
-  if (!is.logical(verbose)) {
-    cli::cli_abort("{.arg verbose} must be {.code TRUE} or {.code FALSE}.")
-  }
-  if (!is.logical(pwise_all_links)) {
-    cli::cli_abort(
-      "{.arg pwise_all_links} must be {.code TRUE} or {.code FALSE}."
-    )
-  }
+  .check_flag(verbose)
+  .check_flag(pwise_all_links)
 
   if (pwise_all_links) {
     cli::cli_alert_info(
@@ -240,9 +196,7 @@ generate_pdist <- function(
   # ── Flow-connected distances ────────────────────────────────────────────
   DBI::dbExecute(con, "DROP TABLE IF EXISTS fcon_pwise_dist")
 
-  if (verbose) {
-    cli::cli_alert_info("Calculating flow-connected distances")
-  }
+  .say(verbose, "Calculating flow-connected distances")
 
   # Pre-compute catchment areas per pour point
   us_catchment <- dplyr::tbl(con, "us_flowpaths") |>
@@ -313,9 +267,7 @@ generate_pdist <- function(
   # ── Flow-unconnected distances ──────────────────────────────────────────
   DBI::dbExecute(con, "DROP TABLE IF EXISTS funcon_pwise_dist")
 
-  if (verbose) {
-    cli::cli_alert_info("Calculating flow-unconnected distances")
-  }
+  .say(verbose, "Calculating flow-unconnected distances")
 
   # For each origin and each link m downstream of it (m included), the
   # in-stream length from the origin's point down to the top of m. For two

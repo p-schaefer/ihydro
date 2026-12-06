@@ -2,7 +2,7 @@
 % Please edit documentation in R/generate_pdist.R
 \name{generate_pdist}
 \alias{generate_pdist}
-\title{Generate pairwise distances}
+\title{Compute pairwise in-stream distances between links}
 \usage{
 generate_pdist(
   input,
@@ -15,42 +15,41 @@ generate_pdist(
 \arguments{
 \item{input}{An \code{ihydro} object from \code{\link[=trace_flowpaths]{trace_flowpaths()}}.}
 
-\item{verbose}{Logical.}
+\item{verbose}{Logical. If \code{TRUE}, progress messages are printed. Default
+\code{FALSE}.}
 
-\item{return_products}{Logical. If \code{TRUE}, the \code{funcon_pwise_dist} and
-\code{fcon_pwise_dist} tables are also returned (as tibbles) in the result,
-in addition to being written to the GeoPackage.}
+\item{return_products}{Logical. If \code{TRUE}, the two tables are also returned
+in the result (\code{fcon_pwise_dist}, \code{funcon_pwise_dist}, as tibbles).
+Default \code{FALSE}.}
 
-\item{pwise_all_links}{Logical. Calculate all flow un-connected pairwise distances?}
+\item{pwise_all_links}{Logical. If \code{TRUE}, distances are computed between
+all links, which can be slow and large for big networks. If \code{FALSE}
+(default), only from the links that end at a sampling point (to every
+link downstream of them, and between them).}
 
-\item{position}{Where on each link the distances are measured from:
-\code{"site_outlet"} (default) for the outlet of links with a sampling point
-and the midpoint of all others, \code{"midpoint"} for half way along every
-link, or \code{"outlet"} for the downstream end (pour point) of every link.
-See Details.}
+\item{position}{Character. Where on each link the distances are measured
+from: \code{"site_outlet"} (default), \code{"midpoint"} or \code{"outlet"}. See Details.}
 }
 \value{
-The input \code{ihydro} object with distance tables added.
-The contained tables in the output GeoPackage are:
+The \code{ihydro} object \code{input}. Its GeoPackage gains the tables
 \itemize{
-\item \code{funcon_pwise_dist}: Pairwise flow-unconnected distances between links.
-\item \code{fcon_pwise_dist}: Pairwise flow-connected distances between links.
-The function returns an \code{ihydro} object containing references to the flowpath tables, which can be accessed using \code{\link[=read_ihydro]{read_ihydro()}} or listed with \code{\link[=ihydro_layers]{ihydro_layers()}}.
+\item \code{fcon_pwise_dist}: the flow-connected pairs, with \code{origin},
+\code{destination}, \code{directed_path_length}, \code{undirected_path_length},
+\code{prop_shared_catchment} and \code{prop_shared_logcatchment};
+\item \code{funcon_pwise_dist}: the flow-unconnected pairs, with the same columns.
 }
 }
 \description{
-Computes flow-connected and flow-unconnected pairwise in-stream distances
-between stream links, including proportion of shared catchment area.
+Computes the in-stream distance between pairs of stream links, for pairs
+that are flow-connected (one is upstream of the other) and pairs that are
+flow-unconnected (on different branches that meet downstream), and the
+proportion of catchment area that flow-connected pairs share. The results
+are written to the GeoPackage.
 }
 \details{
-This function computes pairwise distances between stream links based on the
-flow paths traced by \code{\link[=trace_flowpaths]{trace_flowpaths()}}. It generates two tables in the
-GeoPackage database: \code{fcon_pwise_dist} for flow-connected pairs of links,
-and \code{funcon_pwise_dist} for flow-unconnected pairs.
-
-Distances are point-to-point in-stream lengths (in the units of
-\code{link_lngth}). Each link is represented by one point, chosen with
-\code{position}:
+Distances are point-to-point lengths along the streams, in the units of
+\code{link_lngth}, between one point on each link. \code{position} chooses the
+point:
 \itemize{
 \item \code{"site_outlet"} (default): links that end at a sampling point are
 measured from their outlet, all other links from their midpoint.
@@ -62,19 +61,23 @@ sampling points this is the same as \code{"midpoint"}.
 \item \code{"midpoint"}: every link is measured from half way along it. Two links
 that meet at one confluence are then a positive distance apart.
 \item \code{"outlet"}: every link is measured from its outlet (pour point).
-\item Flow-connected pairs (\code{fcon_pwise_dist}; the origin is upstream of, or
-the same link as, the destination): \code{directed_path_length} is the
-in-stream length from the origin's point down to the destination's
-point, and \code{undirected_path_length} is the same value. A link with itself
-has distance 0. \code{prop_shared_catchment} is the origin's catchment area as
-a proportion of the destination's (\code{prop_shared_logcatchment} the same
-for log-areas).
-\item Flow-unconnected pairs (\code{funcon_pwise_dist}; links on different branches
-that share a downstream link): \code{undirected_path_length} is \code{a + b}, where
-\code{a} and \code{b} are the in-stream lengths from each link's point down to the
-confluence where the two branches meet. The link below that confluence,
-and everything further downstream, are not part of the distance.
-\code{directed_path_length}, \code{prop_shared_catchment} and
+}
+
+The two tables:
+\itemize{
+\item \strong{Flow-connected pairs} (\code{fcon_pwise_dist}; the origin is upstream of,
+or the same link as, the destination): \code{directed_path_length} is the
+length from the origin's point down to the destination's point, and
+\code{undirected_path_length} is the same value. A link with itself has
+distance 0. \code{prop_shared_catchment} is the origin's catchment area as a
+proportion of the destination's (\code{prop_shared_logcatchment} the same for
+log-areas).
+\item \strong{Flow-unconnected pairs} (\code{funcon_pwise_dist}; links on different
+branches that share a downstream link): \code{undirected_path_length} is
+\code{a + b}, where \code{a} and \code{b} are the lengths from each link's point down to
+the confluence where the two branches meet. The link below that
+confluence, and everything further downstream, are not part of the
+distance. \code{directed_path_length}, \code{prop_shared_catchment} and
 \code{prop_shared_logcatchment} are 0.
 }
 
@@ -86,81 +89,45 @@ through X to a confluence with B, A and B are \code{len(A)/2 + len(X) + len(B)/2
 links are left out: if A and B are sampled and X is not, A and B are
 \code{len(X)} apart, and A is \code{len(J)/2} from an unsampled J.
 
-Distances are rounded to 6 decimal places. The function is designed to be
-efficient and can handle large networks, but the runtime may increase with
-the size and complexity of the stream network. It is recommended to run
-this function on a machine with sufficient resources and to use the
-\code{verbose} option to monitor progress.
+Distances are rounded to 6 decimal places. In networks trimmed with
+\code{stream_keep_thresh} (see \code{\link[=process_flowdir]{process_flowdir()}}), they include the virtual
+streams. \code{vignette("pairwise-distances")} has worked examples.
 }
 \examples{
 \dontrun{
-# Example usage
-tdir <- tempdir()
-
-ex_dem <- ex_data("elev_ned_30m.tif")
-ex_streams <- ex_data("streams.shp")
-ex_points <- ex_data("sites_nc.shp")
-output_gpkg <- file.path(tdir, "output.gpkg")
-
-ihydro_obj <- ihydro::process_flowdir(
-   dem = ex_dem,
-   threshold = 1000,
-   burn_streams = ex_streams,
-   burn_depth = 5,
-   burn_slope_dist = 250,
-   burn_slope_depth = 5,
-   min_length = 3,
-   depression_corr = "breach",
-   output_filename = output_gpkg,
-   return_products = TRUE,
-   verbose = TRUE
+# A stream network with sampling points, from the example data
+hydro <- process_hydrology(
+  dem = ex_data("elev_ned_30m.tif"),
+  output_filename = file.path(tempdir(), "hydro.gpkg"),
+  threshold = 1000L,
+  burn_streams = ex_data("streams.shp"),
+  burn_depth = 5,
+  depression_corr = "breach",
+  points = ex_data("sites_nc.shp"),
+  site_id_col = "site_id",
+  snap_distance = 250,
+  break_on_noSnap = FALSE
 )
 
-ihydro::generate_vectors(
-   input = ihydro_obj,
-   points = ex_points,
-   site_id_col = "site_id",
-   snap_distance = 150,
-   break_on_noSnap = FALSE,
-   return_products = TRUE,
-   verbose = TRUE
+hydro <- generate_pdist(hydro)
+
+# Distances from the first sampling point to the links below it
+site_link <- read_ihydro(hydro, "snapped_points")$link_id[1]
+fcon <- read_ihydro(hydro, "fcon_pwise_dist")
+from_site <- fcon[fcon$origin == site_link, ]
+
+lines <- merge(
+  read_ihydro(hydro, "stream_lines"),
+  from_site,
+  by.x = "link_id",
+  by.y = "destination"
 )
-
-ihydro::trace_flowpaths(
-  input = ihydro_obj,
-  pwise_dist = TRUE,
-  pwise_all_links = FALSE,
-  return_products = TRUE,
-  verbose = TRUE
-)
-
-ihydro::generate_pdist(
-  input = ihydro_obj,
-  pwise_all_links = TRUE,
-  return_products = TRUE,
-  verbose = TRUE
-)
-
-ihydro::ihydro_layers(ihydro_obj, n = Inf)
-
-pwise_dist <- dplyr::bind_rows(
-  ihydro::read_ihydro(hydro_out,"fcon_pwise_dist") |>
-    dplyr::mutate(dist_type = "Flow Connected"),
-  ihydro::read_ihydro(hydro_out,"funcon_pwise_dist") |>
-    dplyr::mutate(dist_type = "Flow Unconnected")
-)
-
-lines_out <- ihydro::read_ihydro(hydro_out,"stream_lines") |>
-  dplyr::mutate(link_id = as.character(link_id)) |>
-  dplyr::left_join(
-    pwise_dist |>
-      dplyr::filter(dist_type == "Flow Connected") |>
-      dplyr::filter(origin == "200"),
-    by = c("link_id" = "destination")
-)
-
-mapview::mapview(lines_out, zcol = "directed_path_length", layer.name = "Flow-connected distance to link 200")
-
+plot(lines["directed_path_length"])
 }
 
+}
+\seealso{
+\code{\link[=trace_flowpaths]{trace_flowpaths()}}, which can run this function
+(\code{pwise_dist = TRUE}), and \code{\link[=ihydro_to_ssn]{ihydro_to_ssn()}} for spatial stream network
+models.
 }

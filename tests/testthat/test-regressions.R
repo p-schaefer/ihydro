@@ -190,6 +190,25 @@ test_that("get_catchment() computes, caches and returns catchments in target ord
   expect_equal(nrow(cp2), nrow(cp))
 })
 
+test_that("get_catchment() works with colour output on", {
+  # The worker SQL used to be the printed show_query(), which dbplyr
+  # highlights with ANSI codes when colour is on: "cannot open layer".
+  fx <- .reg_fixture()
+  future::plan(future::sequential)
+  fp <- tempfile(fileext = ".gpkg")
+  file.copy(fx$hy$outfile, fp)
+  on.exit(unlink(fp), add = TRUE)
+  # compute afresh rather than read catchments cached by earlier tests
+  if ("Catchment_poly" %in% sf::st_layers(fp)$name) {
+    sf::st_delete(fp, layer = "Catchment_poly", quiet = TRUE)
+  }
+  old <- options(cli.num_colors = 256)
+  on.exit(options(old), add = TRUE)
+
+  cp <- ihydro::get_catchment(ihydro::as_ihydro(fp), link_id = fx$links)
+  expect_setequal(as.character(cp$link_id), fx$links)
+})
+
 test_that(".order_by_catchment_cost() puts the largest catchments first", {
   fx <- .reg_fixture()
   ord <- ihydro:::.order_by_catchment_cost(fx$hy$outfile, fx$links)
@@ -230,12 +249,12 @@ test_that("get_catchment() writes finished batches so an interrupted run resumes
 
   ord <- ihydro:::.order_by_catchment_cost(db, fx$links)
   fail_on <- ord[25] # third batch of 10
-  real_fun <- ihydro:::compute_single_catchment
+  real_fun <- ihydro:::.catchment_worker
 
   old_opt <- options(ihydro.catchment_batch_size = 10L)
   on.exit(options(old_opt), add = TRUE)
   local_mocked_bindings(
-    compute_single_catchment = function(link_id, db_loc, p) {
+    .catchment_worker = function(link_id, db_loc, p) {
       if (identical(link_id, fail_on)) stop("simulated crash")
       real_fun(link_id, db_loc, p)
     }
@@ -245,7 +264,7 @@ test_that("get_catchment() writes finished batches so an interrupted run resumes
   expect_setequal(done, ord[1:20])
 
   # resume without the crash: no duplicates, same polygons as a single run
-  local_mocked_bindings(compute_single_catchment = real_fun)
+  local_mocked_bindings(.catchment_worker = real_fun)
   res <- ihydro::get_catchment(hy2, link_id = fx$links)
   all_rows <- ihydro::read_ihydro(hy2, "Catchment_poly")
   ref <- ihydro::read_ihydro(fx$hy, "Catchment_poly")
@@ -443,6 +462,66 @@ test_that("lumped statistics do not depend on which other weighting schemes are 
   utils::head(ids, n)
 }
 
+test_that("columns of the sampling points keep names longer than 10 characters", {
+  # the point layers used to be written through a shapefile, which cut
+  # `station_identifier` to `sttn_dn` in them, but not in `site_id_col`
+  fx <- .reg_fixture()
+  future::plan(future::sequential)
+  network <- file.path(fx$wd, "long_names.gpkg")
+  unlink(network)
+  file.copy(fx$hy$outfile, network)
+  dem <- terra::rast(network, "dem_d8")
+  sites <- sf::st_transform(sf::st_as_sf(ihydro::ex_data("sites_nc.shp")), sf::st_crs(dem))
+  sites <- sites[seq_len(8), ]
+  sites$station_identifier <- paste0("S", seq_len(nrow(sites)))
+  sites$a_rather_long_measurement <- seq_len(nrow(sites)) / 4
+  hy <- ihydro::generate_vectors(
+    ihydro::as_ihydro(network),
+    points = sites[, c("station_identifier", "a_rather_long_measurement")],
+    site_id_col = "station_identifier",
+    snap_distance = Inf,
+    break_on_noSnap = FALSE,
+    verbose = FALSE
+  )
+  snapped <- ihydro::read_ihydro(hy, "snapped_points")
+  original <- ihydro::read_ihydro(hy, "original_points")
+  expect_setequal(snapped$station_identifier, sites$station_identifier)
+  expect_setequal(
+    names(sf::st_drop_geometry(original)),
+    c("station_identifier", "a_rather_long_measurement")
+  )
+  expect_equal(
+    original$a_rather_long_measurement[match(sites$station_identifier, original$station_identifier)],
+    sites$a_rather_long_measurement
+  )
+  links <- ihydro::read_ihydro(hy, "stream_links_attr")
+  expect_setequal(stats::na.omit(links$station_identifier), sites$station_identifier)
+})
+
+test_that("fasttrib_points() takes the weights as a path or as an ihydro object", {
+  fx <- .reg_fixture()
+  future::plan(future::sequential)
+  ids <- .multi_subbasin_links(fx, n = 2)
+  weight_path <- file.path(fx$wd, "w_as_path.gpkg")
+  unlink(weight_path)
+  weights <- ihydro::prep_weights(fx$hy, weight_path, link_id = ids, weighting_scheme = c("iFLS", "iFLO"))
+  attributes_with <- function(idw, schemes) {
+    ihydro::fasttrib_points(
+      input = fx$hy,
+      loi_file = fx$loi_gp,
+      iDW_file = idw,
+      link_id = ids,
+      weighting_scheme = schemes,
+      loi_numeric_stats = "mean",
+      verbose = FALSE
+    )
+  }
+  all_schemes <- c("lumped", "iFLS", "iFLO")
+  expect_identical(attributes_with(weight_path, all_schemes), attributes_with(weights, all_schemes))
+  expect_identical(attributes_with(weight_path, "lumped"), attributes_with(weights, "lumped"))
+  expect_error(attributes_with(file.path(fx$wd, "no_such_weights.gpkg"), all_schemes))
+})
+
 # ── Issues 8, 10: distance-weighted statistics over all catchment cells ─────
 
 test_that("distance-weighted means and SDs equal the statistics over all catchment cells", {
@@ -548,6 +627,101 @@ test_that("outlet weights are 1 at the outlet, never above 1, and HAiFLO = iFLO 
     k <- roi & !is.na(ha)
     expect_equal(ha[k], iflo[k] * (acc[k] + 1), tolerance = 1e-6, info = lk)
   }
+})
+
+test_that("prep_weights(return_products = TRUE) returns every scheme", {
+  # It looked for layers named "iFLO" and "HAiFLO", but outlet weights are
+  # stored per unnested group (iFLO_unn_group<id>): "Layer not found".
+  fx <- .reg_fixture()
+  future::plan(future::sequential)
+  ids <- .multi_subbasin_links(fx)
+  wf <- file.path(fx$wd, "w_return.gpkg")
+  unlink(wf)
+  schemes <- c("iFLS", "HAiFLS", "iFLO", "HAiFLO")
+  w <- ihydro::prep_weights(fx$hy, wf, link_id = ids, weighting_scheme = schemes, return_products = TRUE)
+
+  expect_s3_class(w, "ihydro")
+  expect_true(all(schemes %in% names(w)))
+  for (s in schemes) expect_s4_class(w[[s]], "SpatRaster")
+  expect_equal(terra::nlyr(w$iFLS), 1)
+  layers <- ihydro::ihydro_layers(w)$layer_name
+  for (s in c("iFLO", "HAiFLO")) {
+    groups <- grep(paste0("^", s, "_unn_group"), layers, value = TRUE)
+    expect_gt(length(groups), 0)
+    expect_setequal(names(w[[s]]), groups)
+  }
+})
+
+test_that("prep_weights() computes outlet weights only for the requested targets", {
+  # It used to compute every catchment of each target's unnested group.
+  fx <- .reg_fixture()
+  future::plan(future::sequential)
+  uc <- ihydro::read_ihydro(fx$hy, "unnest_catchment")
+  uc <- uc[as.character(uc$link_id) %in% fx$links, ]
+  g <- names(which(table(uc$unn_group) >= 2))[1]
+  skip_if(is.na(g), "no unnested group with two catchments")
+  pair <- utils::head(as.character(uc$link_id[uc$unn_group == g]), 2)
+
+  wf <- file.path(fx$wd, "w_only_targets.gpkg")
+  unlink(wf)
+  w <- ihydro::prep_weights(fx$hy, wf, link_id = pair[1], weighting_scheme = "iFLO")
+
+  expect_identical(as.character(ihydro::read_ihydro(w, "weight_targets")$link_id), pair[1])
+  dem <- ihydro::read_ihydro(fx$hy, "dem_final")
+  iflo <- terra::values(terra::rast(wf, paste0("iFLO_unn_group", g)), mat = FALSE)
+  catchment <- terra::values(.upstream_cells(fx, pair[1], dem), mat = FALSE)
+  expect_identical(!is.na(iflo), !is.na(catchment)) # the target's catchment only
+
+  # a target of the same group that was not requested: an error, not NA weights
+  expect_error(
+    ihydro::fasttrib_points(fx$hy, loi_file = fx$loi_gp, iDW_file = w, link_id = pair[2], weighting_scheme = "iFLO"),
+    "no iFLO/HAiFLO weights"
+  )
+  out <- ihydro::fasttrib_points(fx$hy, loi_file = fx$loi_gp, iDW_file = w, link_id = pair[1], weighting_scheme = "iFLO")
+  expect_identical(as.character(out$link_id), pair[1])
+})
+
+test_that(".write_raster_gpkg() tags cells as areas, without moving them", {
+  # GDAL's GeoPackage default (grid-value-is-center) tags rasters
+  # AREA_OR_POINT=Point, for which WhiteboxTools writes vector coordinates on
+  # the cell corners.
+  r <- terra::rast(nrows = 3, ncols = 4, xmin = 0, xmax = 120, ymin = 0, ymax = 90, crs = "EPSG:32617")
+  terra::values(r) <- as.numeric(1:12)
+  names(r) <- "x"
+  f <- tempfile(fileext = ".gpkg")
+  on.exit(unlink(f), add = TRUE)
+  ihydro:::.write_raster_gpkg(r, f)
+
+  expect_true(any(grepl("AREA_OR_POINT=Area", terra::describe(f))))
+  back <- terra::rast(f)
+  expect_equal(as.vector(terra::ext(back)), as.vector(terra::ext(r)))
+  expect_equal(terra::values(back, mat = FALSE), as.numeric(1:12))
+})
+
+test_that(".lines_to_cell_centres() moves wbt lines onto the stream cells", {
+  r <- terra::rast(nrows = 4, ncols = 4, xmin = 0, xmax = 120, ymin = 0, ymax = 120, crs = "EPSG:32617")
+  terra::values(r) <- NA
+  cells <- c(2, 6, 10, 11) # a stream down the second column, then east
+  r[cells] <- 1
+  centres <- terra::xyFromCell(r, cells)
+  ln <- function(xy) sf::st_sf(id = 1, geometry = sf::st_sfc(sf::st_linestring(xy), crs = 32617))
+
+  # half a cell right and down, as WhiteboxTools 2.4.0 writes them
+  shifted <- ihydro:::.lines_to_cell_centres(ln(sweep(centres, 2, c(15, -15), "+")), r)
+  expect_equal(unname(sf::st_coordinates(shifted)[, 1:2]), unname(centres))
+  expect_identical(sf::st_crs(shifted), sf::st_crs(32617))
+
+  # lines already on the centres are not moved
+  same <- ihydro:::.lines_to_cell_centres(ln(centres), r)
+  expect_equal(unname(sf::st_coordinates(same)[, 1:2]), unname(centres))
+
+  # the shift is half a cell on each axis, whatever the resolution
+  r2 <- terra::rast(nrows = 4, ncols = 4, xmin = 0, xmax = 240, ymin = 0, ymax = 120, crs = "EPSG:32617")
+  terra::values(r2) <- NA
+  r2[cells] <- 1
+  centres2 <- terra::xyFromCell(r2, cells)
+  shifted2 <- ihydro:::.lines_to_cell_centres(ln(sweep(centres2, 2, c(30, -15), "+")), r2)
+  expect_equal(unname(sf::st_coordinates(shifted2)[, 1:2]), unname(centres2))
 })
 
 test_that(".run_rolling() hands over every value, in order", {

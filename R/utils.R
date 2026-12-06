@@ -56,6 +56,70 @@
   invisible(x)
 }
 
+# ── Argument checks ───────────────────────────────────────────────────────────
+
+#' Check that an argument is `TRUE` or `FALSE`
+#' @noRd
+.check_flag <- function(
+  x,
+  arg = rlang::caller_arg(x),
+  call = rlang::caller_env()
+) {
+  if (!is.logical(x)) {
+    cli::cli_abort(
+      "{.arg {arg}} must be {.code TRUE} or {.code FALSE}.",
+      call = call
+    )
+  }
+  invisible(x)
+}
+
+#' Check that an argument is numeric, if it is given
+#' @noRd
+.check_numeric_or_null <- function(
+  x,
+  arg = rlang::caller_arg(x),
+  call = rlang::caller_env()
+) {
+  if (!is.null(x) && !is.numeric(x)) {
+    cli::cli_abort("{.arg {arg}} must be numeric.", call = call)
+  }
+  invisible(x)
+}
+
+#' Check the path of a GeoPackage to write
+#'
+#' @param new If `TRUE`, the file must not exist yet.
+#' @noRd
+.check_gpkg_path <- function(
+  path,
+  new = FALSE,
+  arg = rlang::caller_arg(path),
+  call = rlang::caller_env()
+) {
+  if (!grepl("\\.gpkg$", path)) {
+    cli::cli_abort("{.arg {arg}} must end in {.val .gpkg}.", call = call)
+  }
+  if (new && file.exists(path)) {
+    cli::cli_abort("{.arg {arg}} already exists.", call = call)
+  }
+  invisible(path)
+}
+
+#' Print a progress message when `verbose`
+#'
+#' @param msg A message for [cli::cli_alert_info()]; `{}` expressions are
+#'   evaluated where `.say()` is called.
+#' @noRd
+.say <- function(verbose, msg, .envir = parent.frame()) {
+  if (verbose) {
+    cli::cli_alert_info(msg, .envir = .envir)
+  }
+  invisible(NULL)
+}
+
+# ── Reading and writing the GeoPackage ───────────────────────────────────────
+
 #' Read the site_id_col metadata from the database
 #' @noRd
 .read_site_id_col <- function(db_fp) {
@@ -64,9 +128,104 @@
   dplyr::collect(dplyr::tbl(con, "site_id_col"))$site_id_col
 }
 
-#' Resolve target link IDs from sample points and/or link IDs
+#' Read the link attributes, with IDs as text
+#'
+#' @param input An `ihydro` object.
+#' @param site_id_col Name of the site ID column.
+#' @return `stream_links_attr` with `link_id` and the site ID as text (see
+#'   `.link_id_chr()`), and `NA` for links without a site.
 #' @noRd
-.target_id_fun <- function(
+.read_link_attrs <- function(input, site_id_col) {
+  read_ihydro(input, "stream_links_attr") |>
+    dplyr::mutate(
+      dplyr::across(
+        c(link_id, tidyselect::any_of(site_id_col)),
+        .link_id_chr
+      ),
+      dplyr::across(
+        tidyselect::any_of(site_id_col),
+        ~ dplyr::na_if(., "")
+      )
+    )
+}
+
+#' Write a table to the GeoPackage, replacing it if it exists
+#'
+#' The connection is opened for this one write and closed again, so that none
+#' is held while other functions (or GDAL) write to the file.
+#' @noRd
+.write_table <- function(db_fp, x, name, indexes = NULL, unique_indexes = NULL) {
+  con <- DBI::dbConnect(RSQLite::SQLite(), db_fp)
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
+  dplyr::copy_to(
+    con,
+    x,
+    name,
+    overwrite = TRUE,
+    temporary = FALSE,
+    indexes = indexes,
+    unique_indexes = unique_indexes,
+    analyze = TRUE,
+    in_transaction = TRUE
+  )
+  invisible(NULL)
+}
+
+#' Write a vector layer to the GeoPackage
+#'
+#' @param x `sf` object.
+#' @param layer Name of the layer; an existing layer is replaced.
+#' @noRd
+.write_layer <- function(db_fp, x, layer) {
+  sf::write_sf(x, db_fp, layer = layer, delete_layer = TRUE, append = TRUE)
+  invisible(NULL)
+}
+
+#' A geometry that only carries a CRS
+#'
+#' `.process_input()` projects its input to the CRS of `align_to`. This gives
+#' it something to align with when only the CRS is known.
+#' @param crs A CRS (anything [terra::vect()] accepts).
+#' @param lines If `TRUE`, a line; otherwise a polygon.
+#' @return `SpatVector`.
+#' @noRd
+.crs_template <- function(crs, lines = FALSE) {
+  template <- terra::vect("POLYGON ((0 -5, 10 0, 10 -10, 0 -5))", crs = crs)
+  if (lines) terra::as.lines(template) else template
+}
+
+#' Link IDs as text
+#'
+#' `as.character()` writes some whole numbers in scientific notation
+#' (`as.character(100000)` is `"1e+05"`), which does not match the same ID
+#' written by SQLite or GDAL (`"100000"`). Whole numbers are written in full
+#' here; every other value is as `as.character()` gives it (`10.1` is
+#' `"10.1"`). Text is returned unchanged.
+#'
+#' @param x Link IDs (numeric or character), or any other ID column.
+#' @return Character vector.
+#' @noRd
+.link_id_chr <- function(x) {
+  if (!is.numeric(x)) {
+    return(as.character(x))
+  }
+  out <- as.character(x)
+  whole <- is.finite(x) & x == round(x)
+  out[whole] <- sprintf("%.0f", x[whole])
+  out
+}
+
+#' Resolve target link IDs from sample points and/or link IDs
+#'
+#' @param db_fp Path of the GeoPackage, or an `ihydro` object.
+#' @param sample_points Site IDs, or `NULL`.
+#' @param link_id Link IDs, or `NULL`.
+#' @return A tibble of the targets (`link_id` as text, and the site ID
+#'   column): all links if neither argument is given, otherwise the links of
+#'   either. Requested targets that are not in the network give a warning, or
+#'   an error if none is.
+#' @noRd
+.resolve_targets <- function(
   db_fp,
   sample_points = NULL,
   link_id = NULL
@@ -75,23 +234,10 @@
     db_fp <- as_ihydro(db_fp)
   }
   site_id_col <- read_ihydro(db_fp, "site_id_col")$site_id_col
+  all_points <- .read_link_attrs(db_fp, site_id_col)
 
-  all_points <- read_ihydro(db_fp, "stream_links_attr") |>
-    dplyr::mutate(
-      dplyr::across(
-        c(link_id, tidyselect::any_of(site_id_col)),
-        as.character
-      )
-    ) |>
-    dplyr::mutate(
-      dplyr::across(
-        tidyselect::any_of(site_id_col),
-        ~ dplyr::na_if(., "")
-      )
-    )
-
-  sample_points <- as.character(sample_points)
-  link_id <- as.character(link_id)
+  sample_points <- .link_id_chr(sample_points)
+  link_id <- .link_id_chr(link_id)
 
   # When neither filter is provided, return all link_ids
 
@@ -122,7 +268,43 @@
 
   target_ids <- dplyr::distinct(target_ids)
 
-  dplyr::mutate(target_ids, link_id = as.character(link_id))
+  # Requested targets that are not in the network. They used to be dropped
+  # without a message, and a request with none left failed later on with an
+  # error about the database.
+  known_sites <- if (site_id_col != "link_id") {
+    all_points[[site_id_col]]
+  } else {
+    character(0)
+  }
+  unknown <- c(
+    "{.arg sample_points}" = list(setdiff(sample_points, known_sites)),
+    "{.arg link_id}" = list(setdiff(link_id, all_points$link_id))
+  )
+  unknown <- unknown[lengths(unknown) > 0L]
+  if (length(unknown) > 0L) {
+    details <- vapply(
+      names(unknown),
+      function(arg) {
+        ids <- unknown[[arg]]
+        shown <- paste0('"', utils::head(ids, 10), '"', collapse = ", ")
+        paste0(arg, ": ", shown, if (length(ids) > 10L) ", ..." else "")
+      },
+      character(1)
+    )
+    names(details) <- rep("x", length(details))
+    if (nrow(target_ids) == 0L) {
+      cli::cli_abort(c(
+        "None of the requested targets are in the stream network.",
+        details
+      ))
+    }
+    cli::cli_warn(c(
+      "Some of the requested targets are not in the stream network, and are left out.",
+      details
+    ))
+  }
+
+  dplyr::mutate(target_ids, link_id = .link_id_chr(link_id))
 }
 
 #' Build a SQL IN-clause query for reading from gpkg
@@ -220,6 +402,13 @@
       paste0("UOM=", layer_name),
       paste0("QUANTITY_DEFINITION=", layer_name),
       "TILE_FORMAT=TIFF",
+      # Cells are areas (AREA_OR_POINT=Area), as in the input DEM. GDAL's
+      # default for GeoPackage, grid-value-is-center, tags the layers
+      # AREA_OR_POINT=Point; rasters read back from the GeoPackage keep that
+      # tag, and WhiteboxTools then writes vector coordinates half a cell off
+      # the cell centres (see .lines_to_cell_centres()). Only the tag changes:
+      # extent and values are the same.
+      "GRID_CELL_ENCODING=grid-value-is-area",
       "METADATA_TABLES=YES",
       "COMPRESS=LZW",
       "TILED=YES",
@@ -267,6 +456,13 @@
   out <- normalizePath(temp_dir)
   attr(out, "created") <- created
   out
+}
+
+#' Remove the files in a temporary folder, and keep the folder
+#' @noRd
+.clean_temp_files <- function(temp_dir) {
+  files <- list.files(temp_dir, full.names = TRUE, recursive = TRUE)
+  suppressWarnings(file.remove(files))
 }
 
 #' Remove a temporary folder if `.ensure_temp_dir()` created it
@@ -376,6 +572,39 @@
   )
 }
 
+#' Point WhiteboxTools and terra at a working directory until the caller exits
+#'
+#' WhiteboxTools then reads and writes files by name in `temp_dir`, and terra
+#' puts its temporary files there. The options of both are put back as they
+#' were when the calling function exits.
+#'
+#' @param temp_dir Working directory, or `NULL` to leave the directories as
+#'   they are.
+#' @param compress If given, whether WhiteboxTools compresses the rasters it
+#'   writes.
+#' @param frame The frame of the calling function.
+#' @noRd
+.local_tool_options <- function(
+  temp_dir = NULL,
+  compress = NULL,
+  frame = parent.frame()
+) {
+  old <- .snapshot_tool_options()
+  restore <- function() .restore_tool_options(old)
+  do.call(on.exit, list(as.call(list(restore)), add = TRUE), envir = frame)
+
+  whitebox::wbt_options(
+    exe_path = whitebox::wbt_exe_path(),
+    verbose = FALSE,
+    wd = temp_dir,
+    compress_rasters = compress
+  )
+  if (!is.null(temp_dir)) {
+    terra::terraOptions(verbose = FALSE, tempdir = temp_dir)
+  }
+  invisible(NULL)
+}
+
 #' Restore options captured by `.snapshot_tool_options()`
 #' @noRd
 .restore_tool_options <- function(old) {
@@ -390,7 +619,7 @@
   invisible(NULL)
 }
 
-# Calculate an appropriate per-worker memory limit based on total system RAM and number of workers
+#' Memory each worker may use: its share of `mem_fraction` of the RAM
 #' @noRd
 .avail_mem <- function(
   n_cores = 1L,
@@ -404,6 +633,7 @@
 }
 
 
+#' Number of raster cells a worker can hold in memory
 #' @noRd
 .max_cells_in_memory_helper <- function(
   n_cores = 1L,
@@ -427,3 +657,59 @@
   return(max_cells_in_memory)
 }
 
+
+#' Move stream lines from `wbt_raster_streams_to_vector()` onto cell centres
+#'
+#' For rasters tagged `AREA_OR_POINT=Point` (PixelIsPoint), WhiteboxTools
+#' (2.4.0) writes the vertices of the vectorised streams half a cell off the
+#' centres of the stream cells they trace (on the cell corners), so the lines
+#' run beside the rasters and point layers. ihydro GeoPackages made before
+#' rasters were written with `GRID_CELL_ENCODING=grid-value-is-area` (see
+#' `.write_raster_gpkg()`) are tagged so. The shift back is found from the
+#' data: the half-cell offset (from the raster's resolution) that puts the
+#' most vertices on centres of stream cells of `streams`. Lines already on
+#' cell centres, as from `Area` rasters, are returned unchanged.
+#'
+#' @param x `sf` lines read from `wbt_raster_streams_to_vector()`.
+#' @param streams `SpatRaster` of the stream cells that were vectorised
+#'   (stream cells non-zero, `NA` elsewhere).
+#' @return `x`, shifted onto the cell centres.
+#' @noRd
+.lines_to_cell_centres <- function(x, streams) {
+  xy <- unique(sf::st_coordinates(x)[, 1:2, drop = FALSE])
+  if (nrow(xy) == 0L) {
+    return(x)
+  }
+  h <- terra::res(streams) / 2
+  shifts <- rbind(
+    c(0, 0),
+    c(-h[1], h[2]),
+    c(h[1], -h[2]),
+    c(-h[1], -h[2]),
+    c(h[1], h[2])
+  )
+  on_stream_centre <- function(d) {
+    p <- cbind(xy[, 1] + d[1], xy[, 2] + d[2])
+    cell <- terra::cellFromXY(streams, p)
+    ok <- !is.na(cell)
+    if (!any(ok)) {
+      return(0)
+    }
+    centre <- terra::xyFromCell(streams, cell[ok])
+    v <- terra::extract(streams, cell[ok])[, 1]
+    tol <- 1e-6 * min(h)
+    sum(
+      abs(centre[, 1] - p[ok, 1]) < tol &
+        abs(centre[, 2] - p[ok, 2]) < tol &
+        !is.na(v) & v != 0
+    ) / nrow(xy)
+  }
+  d <- shifts[which.max(apply(shifts, 1, on_stream_centre)), ]
+  if (all(d == 0)) {
+    return(x)
+  }
+  crs <- sf::st_crs(x)
+  sf::st_geometry(x) <- sf::st_geometry(x) + d
+  sf::st_crs(x) <- crs
+  x
+}

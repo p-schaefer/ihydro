@@ -3,44 +3,48 @@
 \name{as.ihydro}
 \alias{as.ihydro}
 \alias{as_ihydro}
-\title{Create an ihydro object from a GeoPackage file}
+\title{Open an ihydro GeoPackage}
 \usage{
 as.ihydro(file)
 
 as_ihydro(file)
 }
 \arguments{
-\item{file}{Character. File path to a GeoPackage file (\code{.gpkg}). The file
-must already exist on disk.}
+\item{file}{Character. Path of an existing GeoPackage (\code{.gpkg}).}
 }
 \value{
-An object of class \code{ihydro}, which is a list with element \code{outfile}
-containing the normalised path to the GeoPackage.
+An \code{ihydro} object: a list with the element \code{outfile}, the
+normalised path of the GeoPackage.
 }
 \description{
-Loads an existing ihydro GeoPackage (\code{.gpkg}) file and wraps it in an
-\code{ihydro} S3 object. The resulting object stores the file path and can be
-passed to any other function in the package (e.g., \code{\link[=generate_vectors]{generate_vectors()}},
-\code{\link[=trace_flowpaths]{trace_flowpaths()}}, \code{\link[=process_loi]{process_loi()}}).
+Wraps the path of an existing ihydro GeoPackage in an \code{ihydro} object,
+which can be passed to the other functions of the package. Use it to
+continue with a GeoPackage made in an earlier session.
 }
 \details{
-\code{as_ihydro()} is provided as a snake_case alias for convenience.
+An \code{ihydro} object does not hold the data: it is a list whose element
+\code{outfile} is the path of the GeoPackage, and the layers are read from the
+file when they are needed (see \code{\link[=read_ihydro]{read_ihydro()}}). \code{as_ihydro()} is the same
+function under a snake case name.
 }
 \examples{
 \dontrun{
-# Open an existing ihydro GeoPackage
-my_hydro <- as.ihydro("path/to/hydrology.gpkg")
+hydro <- as.ihydro("path/to/hydro.gpkg")
 
-# Inspect the layers stored inside
-ihydro_layers(my_hydro)
+hydro # the layers, by group
+summary(hydro) # the size of the network, and the steps that were run
+plot(hydro) # a map of the network
 
-# The snake_case alias works identically
-my_hydro <- as_ihydro("path/to/hydrology.gpkg")
+ihydro_layers(hydro)
+
+# the same
+hydro <- as_ihydro("path/to/hydro.gpkg")
 }
 
 }
 \seealso{
-\code{\link[=ihydro_layers]{ihydro_layers()}} to inspect the contents of an \code{ihydro} object,
-\code{\link[=process_flowdir]{process_flowdir()}} or \code{\link[=process_hydrology]{process_hydrology()}} to create a new GeoPackage
+\link[=print.ihydro]{print()}, \link[=summary.ihydro]{summary()} and
+\link[=plot.ihydro]{plot()} to look at the GeoPackage, \code{\link[=ihydro_layers]{ihydro_layers()}} and
+\code{\link[=read_ihydro]{read_ihydro()}} for its contents, and \code{\link[=process_hydrology]{process_hydrology()}} to make one
 from a DEM.
 }

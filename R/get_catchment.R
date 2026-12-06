@@ -1,62 +1,65 @@
-#' Generate upstream catchment areas
+#' Get the upstream catchments of links or sampling points
 #'
-#' Retrieves complete upstream catchment polygons for specified reaches or
-#' sampling points. Results are cached in the `Catchment_poly` layer.
+#' Returns the catchment of each requested link: the union of its subbasin
+#' and the subbasins of all links upstream of it. Catchments are stored in
+#' the `Catchment_poly` layer of the GeoPackage when they are first computed,
+#' and read from there afterwards.
 #'
-#' @param input An `ihydro` object.
-#' @param sample_points Character vector of site IDs (must exist in the `site_id_col` column provided in [generate_vectors()]), or `NULL`.
-#' @param link_id Character vector of link IDs, or `NULL`.
-#' @param temp_dir Temporary file directory.
-#' @param verbose Logical.
+#' @details
+#' Catchments that are not stored yet are computed in parallel over the
+#' workers of the current [future::plan()], and written to the GeoPackage by
+#' the main process.
+#'
+#' @param input An `ihydro` object from [trace_flowpaths()] or
+#'   [process_hydrology()].
+#' @param sample_points Character vector of site IDs (values of the
+#'   `site_id_col` column given to [generate_vectors()]), or `NULL` (default).
+#' @param link_id Character vector of link IDs, or `NULL` (default). With both
+#'   `sample_points` and `link_id` `NULL`, all links are used; with both
+#'   given, the links of either.
+#' @param temp_dir Character, or `NULL` (default) for a new temporary
+#'   directory. Directory for intermediate files. It is removed at the end
+#'   only if this call created it.
+#' @param verbose Logical. If `TRUE`, progress messages are printed. Default
+#'   `FALSE`.
 #' @param return Logical. If `FALSE`, the catchments are only computed and
-#'   cached in `Catchment_poly`, and `NULL` is returned invisibly.
+#'   stored, and `NULL` is returned invisibly. Default `TRUE`.
 #'
-#' @return An `sf` object of upstream catchments: one `MULTIPOLYGON` row per
-#'   link, the exact union of the link's upstream subbasins.
+#' @return An `sf` object with one `MULTIPOLYGON` row per requested link
+#'   (`link_id`), in the order of the request: the exact union of the link's
+#'   upstream subbasins.
 #'
-#' @export
+#' @seealso [trace_flowpaths()] for the upstream links of each link, and
+#'   [fasttrib_points()] to summarise landscape layers over catchments.
+#'
 #' @examples
 #' \dontrun{
-#' # Example usage
-#' tdir <- tempdir()
-#'
-#' ex_dem <- ex_data("elev_ned_30m.tif")
-#' ex_streams <- ex_data("streams.shp")
-#' ex_points <- ex_data("sites_nc.shp")
-#' output_gpkg <- file.path(tdir, "output.gpkg")
-#'
-#' ihydro_obj <- ihydro::process_hydrology(
-#'    dem = ex_dem,
-#'    threshold = 1000,
-#'    burn_streams = ex_streams,
-#'    burn_depth = 5,
-#'    burn_slope_dist = 250,
-#'    burn_slope_depth = 5,
-#'    min_length = 3,
-#'    depression_corr = "breach",
-#'    points = ex_points,
-#'    site_id_col = "site_id",
-#'    snap_distance = 150,
-#'    break_on_noSnap = FALSE,
-#'    pwise_dist = TRUE,
-#'    pwise_all_links = TRUE,
-#'    output_filename = output_gpkg,
-#'    return_products = TRUE,
-#'    verbose = TRUE
+#' # A stream network with sampling points, from the example data
+#' hydro <- process_hydrology(
+#'   dem = ex_data("elev_ned_30m.tif"),
+#'   output_filename = file.path(tempdir(), "hydro.gpkg"),
+#'   threshold = 1000L,
+#'   burn_streams = ex_data("streams.shp"),
+#'   burn_depth = 5,
+#'   depression_corr = "breach",
+#'   points = ex_data("sites_nc.shp"),
+#'   site_id_col = "site_id",
+#'   snap_distance = 250,
+#'   break_on_noSnap = FALSE
 #' )
 #'
-#' catch_poly <- ihydro::get_catchment(
-#'   input = ihydro_obj,
-#'   sample_points = c("101.1"),
-#'   link_id = c("800"),
-#' )
+#' # The catchments of three sampling points
+#' catchments <- get_catchment(hydro, sample_points = c("1", "25", "80"))
 #'
-#' mapview::mapview(catch_poly) +
-#'   mapview::mapview(ihydro::read_ihydro(ihydro_obj, "streams"))
+#' plot(sf::st_geometry(catchments), border = "red")
+#' plot(sf::st_geometry(read_ihydro(hydro, "stream_lines")), col = "blue", add = TRUE)
 #'
+#' # The catchments of links, by their link IDs
+#' links <- read_ihydro(hydro, "stream_links_attr")
+#' get_catchment(hydro, link_id = links$link_id[1:3])
 #' }
 #'
-
+#' @export
 get_catchment <- function(
   input,
   sample_points = NULL,
@@ -90,7 +93,7 @@ get_catchment <- function(
   existing_ids <- .cached_catchment_ids(db_fp, ihydro_tbl)
 
   # Resolve targets
-  target_ids <- .target_id_fun(
+  target_ids <- .resolve_targets(
     db_fp = db_fp,
     sample_points = sample_points,
     link_id = link_id
@@ -102,11 +105,13 @@ get_catchment <- function(
   n_cached <- length(target_link_ids) - length(still_needed)
 
   if (length(still_needed) > 0) {
-    if (verbose) {
-      cli::cli_alert_info(
-        "Generating catchments for {.val {length(still_needed)}} targets ({.val {n_cached}} already cached)."
-      )
+    if (!"us_flowpaths" %in% ihydro_tbl$layer_name) {
+      cli::cli_abort(c(
+        "{.arg input} has no flow paths, which catchments are built from.",
+        "i" = "Run {.fn trace_flowpaths} (or {.fn process_hydrology}) first."
+      ))
     }
+    .say(verbose, "Generating catchments for {.val {length(still_needed)}} targets ({.val {n_cached}} already cached).")
 
     # ── Order by cost (largest first) for load balancing ───────────────────
     # A catchment's cost grows with its number of upstream subbasins.
@@ -138,10 +143,10 @@ get_catchment <- function(
         )
         catch <- furrr::future_map(
           bins,
-          compute_catchment_bin,
+          .catchment_bin_worker,
           db_loc = db_fp,
           p = p,
-          fun = compute_single_catchment,
+          fun = .catchment_worker,
           .options = furrr::furrr_options(
             globals = FALSE,
             seed = NULL,
@@ -223,8 +228,9 @@ get_catchment <- function(
 
 # ── Worker for a bin of catchments ────────────────────────────────────────────
 
+#' Compute the catchments of a bin of links (parallel worker)
 #' @noRd
-compute_catchment_bin <- carrier::crate(
+.catchment_bin_worker <- carrier::crate(
   function(ids, db_loc, p, fun) {
     lapply(ids, fun, db_loc = db_loc, p = p)
   }
@@ -233,8 +239,9 @@ compute_catchment_bin <- carrier::crate(
 
 # ── Worker for single-catchment computation ───────────────────────────────────
 
+#' Union the upstream subbasins of one link into its catchment (parallel worker)
 #' @noRd
-compute_single_catchment <- carrier::crate(
+.catchment_worker <- carrier::crate(
   function(link_id, db_loc, p) {
     `%>%` <- magrittr::`%>%`
 
@@ -247,10 +254,11 @@ compute_single_catchment <- carrier::crate(
         dplyr::tbl(con, "Subbasins_poly") %>% dplyr::select(link_id, geom),
         by = "link_id"
       ) %>%
-      dplyr::show_query() %>%
-      utils::capture.output() %>%
-      utils::tail(-1) %>%
-      paste(collapse = "")
+      # sql_render(), not the printed show_query(): with colour output on
+      # (e.g. R_CLI_NUM_COLORS, as pkgdown and some IDEs set), dbplyr
+      # highlights the printed SQL with ANSI codes, which GDAL cannot parse.
+      dbplyr::sql_render() %>%
+      as.character()
 
     DBI::dbDisconnect(con)
 

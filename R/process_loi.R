@@ -1,106 +1,94 @@
-#' When run in parallel, the function processes each LOI independently across multiple cores.
-#' All layers are processed in parallel first, then written to the GeoPackage in a single
-#' sequential pass.al.
+#' Prepare landscape layers of interest
 #'
-#' When run in parallel, the function processes each LOI independently across multiple cores.
-#' The `write_strategy` argument controls how processed rasters are persisted to the GeoPackage:
-#' * `"sequential"` (default): all layers are processed in parallel first, then written to the
-#'   GeoPackage in a single sequential pass. This approach is faster but uses more disk space temporarily.
-#'   (note: this may trigger nested-future connection warnings in some environments, but these can be safely ignored).
-#' * `"batched"`: layers are processed in chunks (one chunk per batch of `n_cores` layers).
-#'   After each chunk finishes, its rasters are written to the GeoPackage before the next
-#'   chunk begins. This reduces peak temporary disk usage at the cost of slightly more
-#'   scheduling overhead.
+#' Brings landscape layers (layers of interest, LOI) onto the grid of the DEM
+#' and stores them in a GeoPackage, ready to be summarised over catchments
+#' with [fasttrib_points()]. Numeric and categorical layers, as rasters or
+#' vectors, can be mixed.
 #'
-#' @param input `NULL` or an `ihydro` object. If `NULL`, `dem` is required.
-#' @param dem `NULL` or a DEM (path, `SpatRaster`, etc.).
-#' @param clip_region Optional clip polygon/raster.
-#' @param num_inputs Named list of numeric raster layers.
-#' @param cat_inputs Named list of categorical raster layers.
-#' @param output_filename `NULL` or path ending in `.gpkg`. If `NULL`, must be appended to `input`.
-#' @param variable_names Named list of variable names to keep per input.
-#' @param return_products Logical. Return raster products?
-#' @param temp_dir Temporary file directory.
-#' @param verbose Logical.
-#' @param overwrite Logical. Overwrite existing layers?
+#' @details
+#' Each input is projected to the CRS of the DEM, clipped to `clip_region`,
+#' and aligned with the DEM cells:
+#' - **Numeric layers** (`num_inputs`) keep their values. Rasters are
+#'   resampled bilinearly; vectors are rasterised by the value of each chosen
+#'   attribute.
+#' - **Categorical layers** (`cat_inputs`) become one raster per class, with 1
+#'   where the class is present. Rasters are resampled to the nearest
+#'   neighbour; vectors are rasterised by the classes of each chosen
+#'   attribute. The rasters are named `<variable>_<class>`.
 #'
-#' @return An `ihydro` object.
-#' The contained rasters are the processed LOI layers, aligned to the DEM and saved in the specified GeoPackage. If `return_products` is `TRUE`, the rasters are also returned as `SpatRaster` objects within the `ihydro` object for immediate use in R.
+#' Layers are processed in parallel over the workers of the current
+#' [future::plan()], and then written to the GeoPackage one after the other.
+#' The table `loi_meta` lists the layers written (`loi_var_nms`), the input
+#' they came from (`loi_lyr_nms`) and whether they are numeric or categorical
+#' (`loi_type`).
 #'
-#' @export
+#' @param input An `ihydro` object, or `NULL` (default). The layers are
+#'   aligned with its `dem_final`, and written to its GeoPackage unless
+#'   `output_filename` is given.
+#' @param dem The DEM to align with, if `input` is `NULL`: a file path, or a
+#'   `SpatRaster` or `PackedSpatRaster`.
+#' @param clip_region Region to clip the layers to: a file path, or an `sf`,
+#'   `SpatVector` or `SpatRaster`. `NULL` (default) for the extent of the DEM.
+#' @param num_inputs Named list of numeric layers. Each element is a file path
+#'   (`.tif` or `.shp`) or an `sf`, `SpatVector` or `SpatRaster`.
+#' @param cat_inputs Named list of categorical layers, in the same forms.
+#'   Names cannot be shared with `num_inputs`.
+#' @param output_filename Character, or `NULL` (default) to write to the
+#'   GeoPackage of `input`. Path of the GeoPackage to write; it must end in
+#'   `.gpkg`. Needed if `input` is `NULL`.
+#' @param variable_names Named list, or `NULL` (default) to use every layer or
+#'   attribute of every input. For the inputs named in it, the layers (of
+#'   rasters) or attributes (of vectors) to use.
+#' @param return_products Logical. If `TRUE`, the processed layers are also
+#'   returned in the result (`num_inputs` and `cat_inputs`, as `SpatRaster`s).
+#'   Default `FALSE`.
+#' @param temp_dir Character, or `NULL` (default) for a new temporary
+#'   directory. Directory for intermediate files. It is removed at the end
+#'   only if this call created it.
+#' @param verbose Logical. If `TRUE`, progress messages are printed. Default
+#'   `FALSE`.
+#' @param overwrite Logical. If `TRUE` (default), layers that already exist
+#'   in the GeoPackage are replaced.
+#'
+#' @return An `ihydro` object (`input`, or one for `output_filename`). Its
+#'   GeoPackage gains one raster per layer, and the table `loi_meta`.
+#'
+#' @seealso [fasttrib_points()] to summarise the layers over catchments, and
+#'   `vignette("landscape-attributes")`.
 #'
 #' @examples
 #' \dontrun{
-#' # Example usage
-#' ex_loc <- tempdir()
+#' dem <- ex_data("elev_ned_30m.tif")
 #'
-#' ex_dem <- ex_data("elev_ned_30m.tif")
-#' ex_data("landuse_r.tif") %>%
-#'  setNames("LC") %>%
-#'  terra::writeRaster(file.path(ex_loc, "LC.tif"), overwrite = T)
-#'
-#' terra::writeVector(
-#'  ex_data("geology.shp"),
-#'  file.path(ex_loc, "geology.shp"),
-#'  overwrite = T
-#' )
-#' terra::writeVector(
-#'  ex_data("pointsources.shp"),
-#'  file.path(ex_loc, "pointsources.shp"),
-#'  overwrite = T
-#' )
-#'
-#' landuse_r_path <- file.path(ex_loc, "LC.tif")
-#' geology_path <- file.path(ex_loc, "geology.shp")
-#' pointsources_path <- file.path(ex_loc, "pointsources.shp")
-#'
-#' sf::read_sf(pointsources_path) %>%
-#'  mutate(pointsource = "pontsrc") %>%
-#'  st_buffer(60) %>%
-#'  sf::write_sf(file.path(ex_loc, "pointsources.shp"), overwrite = T)
-#'
-#' pointsources_path <- file.path(ex_loc, "pointsources.shp")
-#'
-#'
-#' # Numeric Raster
-#'
+#' # A numeric layer: slope, from the DEM
+#' terra::writeRaster(dem, file.path(tempdir(), "dem.tif"), overwrite = TRUE)
 #' whitebox::wbt_slope(
-#'  dem = file.path(ex_loc, "toy_dem.tif"),
-#'  output = file.path(ex_loc, "slope.tif")
+#'   dem = file.path(tempdir(), "dem.tif"),
+#'   output = file.path(tempdir(), "slope.tif")
 #' )
 #'
-#' # Combine loi layers
-#' output_filename_loi <- file.path(ex_loc, "Processed_loi.gpkg")
+#' # Categorical layers: a land cover raster and geology polygons
+#' landcover <- ex_data("landuse_r.tif")
+#' names(landcover) <- "LC"
+#' terra::writeRaster(landcover, file.path(tempdir(), "LC.tif"), overwrite = TRUE)
 #'
-#'
-#' loi_combined <- ihydro::process_loi(
-#'  dem = toy_dem,
-#'  num_inputs = list(
-#'    # Can be given as a mixture of input types (file paths, or any sf or terra format)
-#'    slope = file.path(ex_loc, "slope.tif")
-#'  ),
-#'  cat_inputs = list(
-#'    # Can be given as a mixture of input types (file paths, or any sf or terra format)
-#'    landcover = landuse_r_path,
-#'    geology = geology_path,
-#'    pointsources = pointsources_path
-#'  ),
-#'  variable_names = list(
-#'    # any unlisted inputs will be used in their entirety
-#'    geology = "GEO_NAME", # names listed here will subset those attributes or layers from the inputs
-#'    pointsources = "pontsrc"
-#'  ),
-#'  output_filename = output_filename_loi,
-#'  return_products = T,
-#'  temp_dir = NULL,
-#'  verbose = T
+#' loi <- process_loi(
+#'   dem = dem,
+#'   num_inputs = list(slope = file.path(tempdir(), "slope.tif")),
+#'   cat_inputs = list(
+#'     landcover = file.path(tempdir(), "LC.tif"),
+#'     geology = ex_data("geology.shp")
+#'   ),
+#'   # of the geology polygons, use the attribute GEO_NAME only
+#'   variable_names = list(geology = "GEO_NAME"),
+#'   output_filename = file.path(tempdir(), "loi.gpkg")
 #' )
 #'
-#' ihydro::ihydro_layers(loi_combined, n = Inf)
-#'
+#' ihydro_layers(loi)
+#' read_ihydro(loi, "loi_meta")
 #' }
 #'
-
+#' @export
 process_loi <- function(
   input = NULL,
   dem = NULL,
@@ -118,44 +106,22 @@ process_loi <- function(
   if (!is.null(input)) {
     .check_ihydro(input)
   }
-  if (!is.logical(return_products)) {
-    cli::cli_abort(
-      "{.arg return_products} must be {.code TRUE} or {.code FALSE}."
-    )
-  }
-  if (!is.logical(verbose)) {
-    cli::cli_abort("{.arg verbose} must be {.code TRUE} or {.code FALSE}.")
-  }
-  if (!is.logical(overwrite)) {
-    cli::cli_abort("{.arg overwrite} must be {.code TRUE} or {.code FALSE}.")
-  }
+  .check_flag(return_products)
+  .check_flag(verbose)
+  .check_flag(overwrite)
 
   temp_dir <- .ensure_temp_dir(temp_dir)
   on.exit(.cleanup_temp_dir(temp_dir), add = TRUE)
 
-  if (!inherits(num_inputs, "list")) {
-    cli::cli_abort("{.arg num_inputs} must be a named list.")
-  }
-  if (length(num_inputs) > 0 && is.null(names(num_inputs))) {
-    cli::cli_abort("Objects in {.arg num_inputs} must be named.")
-  }
-  if (!inherits(cat_inputs, "list")) {
-    cli::cli_abort("{.arg cat_inputs} must be a named list.")
-  }
-  if (length(cat_inputs) > 0 && is.null(names(cat_inputs))) {
-    cli::cli_abort("Objects in {.arg cat_inputs} must be named.")
-  }
+  .check_named_list(num_inputs)
+  .check_named_list(cat_inputs)
   if (any(names(num_inputs) %in% names(cat_inputs))) {
     cli::cli_abort(
       "{.arg num_inputs} and {.arg cat_inputs} cannot share names."
     )
   }
   if (is.null(variable_names)) {
-    if (verbose) {
-      cli::cli_alert_info(
-        "No variables specified in 'variable_names'; all variables will be used."
-      )
-    }
+    .say(verbose, "No variables specified in 'variable_names'; all variables will be used.")
   }
   if (is.null(input) && is.null(dem)) {
     cli::cli_abort("Either {.arg input} or {.arg dem} must be specified.")
@@ -170,32 +136,21 @@ process_loi <- function(
     output_filename <- input$outfile
   }
   output_filename <- normalizePath(output_filename, mustWork = FALSE)
-  if (!grepl("\\.gpkg$", output_filename)) {
-    cli::cli_abort("{.arg output_filename} must end in {.val .gpkg}.")
-  }
+  .check_gpkg_path(output_filename)
   if (dirname(output_filename) == temp_dir) {
     cli::cli_abort("{.arg output_filename} must not be inside {.arg temp_dir}.")
   }
 
   dir.create(dirname(output_filename), showWarnings = FALSE, recursive = TRUE)
 
-  old_tool_opts <- .snapshot_tool_options()
-  on.exit(.restore_tool_options(old_tool_opts), add = TRUE)
-  whitebox::wbt_options(
-    exe_path = whitebox::wbt_exe_path(),
-    verbose = verbose > 2,
-    wd = temp_dir
-  )
-  terra::terraOptions(verbose = verbose > 3, tempdir = temp_dir)
+  .local_tool_options(temp_dir)
 
   # ── Prepare DEM ─────────────────────────────────────────────────────────
-  if (verbose) {
-    cli::cli_alert_info("Preparing DEM")
-  }
+  .say(verbose, "Preparing DEM")
   if (!is.null(input)) {
     dem <- read_ihydro(input, "dem_final")
   } else {
-    dem <- process_input(dem, working_dir = temp_dir)
+    dem <- .process_input(dem, working_dir = temp_dir)
     if (!inherits(dem, "SpatRaster")) {
       cli::cli_abort("{.arg dem} must resolve to a {.cls SpatRaster}.")
     }
@@ -213,13 +168,10 @@ process_loi <- function(
     clip_region <- terra::clamp(dem, 1, 1)
     clip_region <- terra::as.polygons(clip_region)
   } else {
-    clip_region <- process_input(
+    clip_region <- .process_input(
       clip_region,
       working_dir = temp_dir,
-      align_to = terra::vect(
-        "POLYGON ((0 -5, 10 0, 10 -10, 0 -5))",
-        crs = terra::crs(dem)
-      )
+      align_to = .crs_template(terra::crs(dem))
     )
   }
   terra::writeVector(
@@ -239,30 +191,7 @@ process_loi <- function(
     rep("cat_rast", length(cat_inputs))
   )
 
-  # Resolve individual layer names for every input source.
-  # process_input() is called here for metadata only (no align_to/clip_region)
-  # to discover the full set of layer names, which are then subsetted by
-  # variable_names if provided.
-  lyr_variables <- lapply(seq_along(all_names), function(i) {
-    nm <- all_names[[i]]
-    src <- all_inputs[[i]]
-
-    all_lyrs <- names(process_input(src))
-
-    requested <- variable_names[[nm]]
-    if (!is.null(requested)) {
-      missing_lyrs <- setdiff(requested, all_lyrs)
-      if (length(missing_lyrs) > 0) {
-        cli::cli_abort(
-          "Variable(s) {.val {missing_lyrs}} not found in input {.val {nm}}."
-        )
-      }
-      requested
-    } else {
-      all_lyrs
-    }
-  })
-  names(lyr_variables) <- all_names
+  lyr_variables <- .loi_variables(all_inputs, variable_names)
 
   # ── Create gpkg if needed ───────────────────────────────────────────────
   if (!file.exists(output_filename)) {
@@ -285,11 +214,7 @@ process_loi <- function(
   temp_dir_save <- file.path(temp_dir, basename(tempfile()))
   dir.create(temp_dir_save)
 
-  if (verbose) {
-    cli::cli_alert_info(
-      "Processing layers of interest (LOI) across {n_cores} cores"
-    )
-  }
+  .say(verbose, "Processing layers of interest (LOI) across {n_cores} cores")
 
   arg_list <- unlist(
     lapply(seq_along(all_names), function(i) {
@@ -334,21 +259,17 @@ process_loi <- function(
   })
 
   # ── Write outputs to gpkg sequentially ──────────────────────────────────
-  if (verbose) {
-    cli::cli_alert_info("Writing outputs")
-  }
-  fl <- list.files(temp_dir_save, "\\.tif$", full.names = TRUE)
-  for (f in fl) {
-    r <- terra::rast(f)
-    if (verbose) {
-      cli::cli_alert_info("Writing: {names(r)}")
+  .say(verbose, "Writing outputs")
+  for (file in list.files(temp_dir_save, "\\.tif$", full.names = TRUE)) {
+    layer <- terra::rast(file)
+    .say(verbose, "Writing: {names(layer)}")
+    written <- try(.write_raster_gpkg(layer, output_filename), silent = TRUE)
+    if (inherits(written, "try-error")) {
+      msg <- attr(written, "condition")$message
+      # terra reports these two for a layer that was written all the same
+      if (!msg %in% c("stoi", "stol")) cli::cli_abort("{msg}")
     }
-    res <- try(.write_raster_gpkg(r, output_filename), silent = TRUE)
-    if (inherits(res, "try-error")) {
-      msg <- attr(res, "condition")$message
-      if (!msg %in% c("stoi", "stol")) cli::cli_abort(msg)
-    }
-    file.remove(f)
+    file.remove(file)
   }
 
   # future_proc is now flat: one element per individual layer
@@ -361,59 +282,89 @@ process_loi <- function(
     )
   )
 
-  if (verbose) {
-    cli::cli_alert_info("Saving metadata")
-  }
-  con <- DBI::dbConnect(RSQLite::SQLite(), output_filename)
-  dplyr::copy_to(
-    con,
-    meta,
-    "loi_meta",
-    overwrite = TRUE,
-    temporary = FALSE,
-    analyze = TRUE,
-    in_transaction = TRUE
-  )
-  DBI::dbDisconnect(con)
+  .say(verbose, "Saving metadata")
+  .write_table(output_filename, meta, "loi_meta")
 
   # ── Return ──────────────────────────────────────────────────────────────
   output <- if (is.null(input)) list(outfile = output_filename) else input
 
   if (return_products) {
-    ott <- purrr::map(
-      meta |> split(meta$loi_type),
-      ~ purrr::map(.$loi_var_nms, ~ terra::rast(output_filename, lyrs = .))
-    )
-    rast_lists <- list(
-      num_inputs = try(
-        terra::rast(
-          unlist(
-            ott["num_rast"],
-            use.names = FALSE
-          )
-        ),
-        silent = TRUE
-      ),
-      cat_inputs = try(
-        terra::rast(
-          unlist(
-            ott["cat_rast"],
-            use.names = FALSE
-          )
-        ),
-        silent = TRUE
-      )
-    )
-    rast_lists <- rast_lists[!sapply(rast_lists, inherits, "try-error")]
-    output <- c(rast_lists, output)
+    output <- c(.loi_products(meta, output_filename), output)
   }
 
-  clean_temp_files(temp_dir)
+  .clean_temp_files(temp_dir)
   structure(output, class = "ihydro")
 }
 
 
 # ── Internal helpers ──────────────────────────────────────────────────────────
+
+#' Check that an argument is a list whose elements are named
+#' @noRd
+.check_named_list <- function(
+  x,
+  arg = rlang::caller_arg(x),
+  call = rlang::caller_env()
+) {
+  if (!inherits(x, "list")) {
+    cli::cli_abort("{.arg {arg}} must be a named list.", call = call)
+  }
+  if (length(x) > 0 && is.null(names(x))) {
+    cli::cli_abort("Objects in {.arg {arg}} must be named.", call = call)
+  }
+  invisible(x)
+}
+
+#' The variables to take from every LOI input
+#'
+#' @param inputs Named list of the inputs (file paths).
+#' @param variable_names Named list of the variables asked for; inputs that
+#'   are not in it give all of their variables.
+#' @return Named list: for each input, the names of its layers (rasters) or
+#'   attributes (vectors) to process.
+#' @noRd
+.loi_variables <- function(inputs, variable_names) {
+  variables <- lapply(names(inputs), function(input_name) {
+    # read for the names only: nothing is aligned or clipped here
+    available <- names(.process_input(inputs[[input_name]]))
+    requested <- variable_names[[input_name]]
+    if (is.null(requested)) {
+      return(available)
+    }
+    not_found <- setdiff(requested, available)
+    if (length(not_found) > 0) {
+      cli::cli_abort(
+        "Variable(s) {.val {not_found}} not found in input {.val {input_name}}."
+      )
+    }
+    requested
+  })
+  stats::setNames(variables, names(inputs))
+}
+
+#' The LOI layers of a GeoPackage, as returned with `return_products = TRUE`
+#'
+#' @param meta The `loi_meta` table.
+#' @return List with `num_inputs` and `cat_inputs` (`SpatRaster`s of the
+#'   numeric and of the categorical layers); a kind without layers is left
+#'   out.
+#' @noRd
+.loi_products <- function(meta, output_filename) {
+  layers_of <- function(loi_type) {
+    layer_names <- meta$loi_var_nms[meta$loi_type == loi_type]
+    if (length(layer_names) == 0L) {
+      return(NULL)
+    }
+    terra::rast(lapply(layer_names, function(layer) {
+      terra::rast(output_filename, lyrs = layer)
+    }))
+  }
+  products <- list(
+    num_inputs = layers_of("num_rast"),
+    cat_inputs = layers_of("cat_rast")
+  )
+  products[!vapply(products, is.null, logical(1))]
+}
 
 #' Write in-memory R objects to disk so workers can read them
 #' @noRd
@@ -460,7 +411,7 @@ process_loi <- function(
     }
 
     suppressMessages(
-      output <- ihydro:::process_input(
+      output <- ihydro:::.process_input(
         input = unlist(lyr),
         input_variable_names = if (!is.null(lyr_variables)) {
           unlist(lyr_variables)
@@ -474,7 +425,7 @@ process_loi <- function(
       )
     )
 
-    # process_input() crops to the bounding box of the clip region, which is
+    # .process_input() crops to the bounding box of the clip region, which is
     # smaller than the DEM when the DEM has all-NA edge rows/columns. Restore
     # the DEM extent (cells outside the clip region stay NA) so every LOI layer
     # is on the DEM grid.

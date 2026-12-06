@@ -2,7 +2,7 @@
 % Please edit documentation in R/process_hydrology.R
 \name{process_hydrology}
 \alias{process_hydrology}
-\title{Process Hydrology}
+\title{Build a stream network from a DEM in one call}
 \usage{
 process_hydrology(
   dem,
@@ -16,9 +16,8 @@ process_hydrology(
   chunk_size = 250,
   stream_keep_burnbuff = 25,
   stream_keep_dembuff = 1,
-  stream_keep_connect = c("reconnect", "fill", "none"),
   min_length = NULL,
-  depression_corr = c(NULL, "fill", "breach"),
+  depression_corr = c("fill", "breach", "none"),
   extra_attr = c("link_slope", "cont_slope", "USChnLn_To", "Elevation", "StOrd_Hack",
     "StOrd_Str", "StOrd_Hort", "StOrd_Shr"),
   points = NULL,
@@ -35,131 +34,161 @@ process_hydrology(
 )
 }
 \arguments{
-\item{dem}{Character path, \code{SpatRaster}, or \code{PackedSpatRaster} for a DEM.}
+\item{dem}{The DEM: a file path, or a \code{SpatRaster} or \code{PackedSpatRaster}.
+It must have a projected CRS.}
 
-\item{output_filename}{Character path ending in \code{.gpkg}.}
+\item{output_filename}{Character. Path of the GeoPackage to write. It must
+end in \code{.gpkg} and not exist yet.}
 
-\item{threshold}{Integer. Flow accumulation threshold for stream initiation.}
+\item{threshold}{Integer. Flow accumulation (number of upstream cells) at
+which a stream starts.}
 
-\item{burn_streams}{Optional stream layer to burn into the DEM.}
+\item{burn_streams}{Mapped streams to burn into the DEM: a file path, or an
+\code{sf}, \code{SpatVector} or \code{PackedSpatVector} of lines. \code{NULL} (default) for no
+burning. See the section on stream burning.}
 
-\item{burn_depth}{Numeric burn depth in map elevation units (default \code{NULL}).}
+\item{burn_depth}{Numeric, or \code{NULL} (default). Depth of the burn along
+\code{burn_streams}, in the elevation units of the DEM.}
 
-\item{burn_slope_dist}{Numeric burn slope width in meters (default \code{NULL}).}
+\item{burn_slope_dist}{Numeric, or \code{NULL} (default). Distance from
+\code{burn_streams}, in meters, over which the sloped burn is applied.}
 
-\item{burn_slope_depth}{Numeric burn slope depth in map elevation units (default \code{NULL}).}
+\item{burn_slope_depth}{Numeric, or \code{NULL} (default). Depth of the sloped
+burn at \code{burn_streams}, in the elevation units of the DEM.}
 
-\item{stream_keep_thresh}{Numeric in (0, 1], or \code{NULL} (default, keep all
-DEM-derived streams). Minimum proportion of a DEM-derived stream piece
-that must lie within \code{stream_keep_burnbuff} of \code{burn_streams} (see
-Details in \code{\link[=process_flowdir]{process_flowdir()}}).}
+\item{stream_keep_thresh}{Numeric in (0, 1], or \code{NULL} (default) to keep
+all DEM-derived streams. The overlap with \code{burn_streams} that a piece of a
+DEM-derived stream must exceed to be kept. Needs \code{burn_streams}. See the
+section on trimming.}
 
-\item{chunk_size}{Numeric, in meters (default 250). Only used with
-\code{stream_keep_thresh}: each DEM-derived stream link is cut into pieces of
-about this length before its overlap with \code{burn_streams} is measured.
-Smaller pieces trim links more precisely but take longer.}
+\item{chunk_size}{Numeric. Only used with \code{stream_keep_thresh}: length, in
+meters, of the pieces each DEM-derived stream link is cut into before its
+overlap with \code{burn_streams} is measured. Smaller pieces trim links more
+precisely; a piece is never shorter than one cell. Default 250.}
 
-\item{stream_keep_burnbuff}{Numeric, in meters (default 25). Only used with
-\code{stream_keep_thresh}: half-width of the buffer (flat ends) around
-\code{burn_streams} that a DEM-derived stream must fall into to count as
-overlapping. Larger values tolerate more positional error in
-\code{burn_streams}.}
+\item{stream_keep_burnbuff}{Numeric. Only used with \code{stream_keep_thresh}:
+half-width, in meters, of the buffer around \code{burn_streams} that a
+DEM-derived stream must fall into to count as overlapping. Larger values
+tolerate more positional error in \code{burn_streams}. Default 25.}
 
-\item{stream_keep_dembuff}{Numeric, in meters (default 1). Only used with
-\code{stream_keep_thresh}: half-width of the buffer (flat ends) drawn around
-each DEM-derived stream piece; its share inside the \code{burn_streams} buffer
-is the piece's overlap.}
+\item{stream_keep_dembuff}{Numeric. Only used with \code{stream_keep_thresh}:
+half-width, in meters, of the buffer around each DEM-derived stream
+piece; its share inside the \code{burn_streams} buffer is the piece's overlap.
+Default 1.}
 
-\item{stream_keep_connect}{How to handle gaps that \code{stream_keep_thresh}
-cuts into the stream network (a stretch removed between two kept ones;
-see Details in \code{\link[=process_flowdir]{process_flowdir()}}):
+\item{min_length}{Numeric, or \code{NULL} (default) to keep all streams. First
+order tributaries shorter than this, in meters, are removed
+(\code{\link[whitebox:wbt_remove_short_streams]{whitebox::wbt_remove_short_streams()}}).}
+
+\item{depression_corr}{Character. How depressions in the DEM are removed
+before the flow directions are derived: \code{"fill"} (default;
+\code{\link[whitebox:wbt_fill_depressions]{whitebox::wbt_fill_depressions()}}), \code{"breach"}
+(\code{\link[whitebox:wbt_breach_depressions]{whitebox::wbt_breach_depressions()}}), or \code{"none"} for a DEM that is
+already hydrologically conditioned. \code{NULL} is read as \code{"none"}.}
+
+\item{extra_attr}{Character vector. Optional attributes to compute for
+every stream cell and link; any of
 \itemize{
-\item \code{"reconnect"} (default): keep the trimmed network, and point each link
-that ends at a gap to the link its D8 flow path reaches
-(\code{reconnect_gaps = TRUE} in \code{\link[=generate_vectors]{generate_vectors()}}). Catchments are
-complete; stream lines, raster-derived attributes (stream orders,
-\code{USChnLn_Fr}, ...) and distances along the network still have the gaps.
-\item \code{"fill"}: keep the D8 flow path downstream of every kept stream cell
-(\code{stream_keep_fill = TRUE} in \code{\link[=process_flowdir]{process_flowdir()}}). The network has no
-gaps, and all attributes are computed on it, but it gains links that do
-not follow \code{burn_streams}.
-\item \code{"none"}: leave them (the behaviour before 0.1.1). A warning reports
-links that end at a gap; catchments of the links below a gap miss the
-area above it.
+\item \code{"link_slope"}: average slope of the link;
+\item \code{"cont_slope"}: slope of the stream at each cell;
+\item \code{"USChnLn_To"}: total length of the channels upstream;
+\item \code{"Elevation"}: elevation (\code{dem_final});
+\item \code{"StOrd_Hack"}, \code{"StOrd_Str"}, \code{"StOrd_Hort"}, \code{"StOrd_Shr"}: Hack,
+Strahler and Horton stream orders, and Shreve magnitude.
 }
 
-Ignored without \code{stream_keep_thresh}.}
+Default: all of them.}
 
-\item{min_length}{Numeric. Minimum tributary length in meters; shorter 1st-order
-tributaries are removed.}
+\item{points}{Sampling points to snap to the network: a file path, or an
+\code{sf}, \code{SpatVector} or \code{PackedSpatVector} of points. \code{NULL} (default) for
+none.}
 
-\item{depression_corr}{\code{NULL}, \code{"fill"} \code{\link[whitebox:wbt_fill_depressions]{whitebox::wbt_fill_depressions()}}, or \code{"breach"} \code{\link[whitebox:wbt_breach_depressions]{whitebox::wbt_breach_depressions()}}.}
+\item{snap_distance}{Numeric, or \code{NULL} (default) for no limit. The largest
+distance, in meters, a point may be moved to reach a stream.}
 
-\item{extra_attr}{Character vector of optional stream attributes.}
+\item{break_on_noSnap}{Logical. What to do with points further than
+\code{snap_distance} from a stream: \code{TRUE} (default) stops with an error,
+\code{FALSE} drops them with a warning.}
 
-\item{points}{Optional spatial points for sampling locations.}
+\item{site_id_col}{Character. Name of the column of \code{points} that holds the
+site IDs. Needed with \code{points}; it cannot be \code{"link_id"}.}
 
-\item{snap_distance}{Numeric. Max snapping distance in map units.}
+\item{pwise_dist}{Logical. If \code{TRUE}, pairwise in-stream distances are
+computed with \code{\link[=generate_pdist]{generate_pdist()}}. Default \code{FALSE}.}
 
-\item{break_on_noSnap}{Logical. Error if any point can't be snapped?}
+\item{pwise_all_links}{Logical. Only used with \code{pwise_dist}: if \code{TRUE},
+distances are computed between all links; if \code{FALSE} (default), only from
+the links that end at a sampling point. Passed to \code{\link[=generate_pdist]{generate_pdist()}}.}
 
-\item{site_id_col}{Character. Column name in \code{points} for site IDs.}
+\item{pwise_position}{Character. Only used with \code{pwise_dist}: where on each
+link the distances are measured from, \code{"site_outlet"} (default),
+\code{"midpoint"} or \code{"outlet"}. Passed to \code{\link[=generate_pdist]{generate_pdist()}} as \code{position}.}
 
-\item{pwise_dist}{Logical. Calculate all downstream flow-connected pairwise distances?}
+\item{return_products}{Logical. If \code{TRUE}, the products of the three steps
+are also returned in the result (see \code{return_products} of each). Default
+\code{FALSE}.}
 
-\item{pwise_all_links}{Logical. Calculate all flow un-connected pairwise distances?}
+\item{temp_dir}{Character, or \code{NULL} (default) for a new temporary
+directory. Directory for intermediate files. It is removed at the end
+only if this call created it.}
 
-\item{pwise_position}{Where on each link pairwise distances are measured
-from: \code{"site_outlet"} (default; sampled links from their outlet, others
-from their midpoint), \code{"midpoint"} or \code{"outlet"}. Passed to
-\code{\link[=generate_pdist]{generate_pdist()}} as \code{position}.}
+\item{compress}{Logical. If \code{TRUE}, the intermediate rasters written by
+WhiteboxTools are compressed. Default \code{FALSE}.}
 
-\item{return_products}{Logical. Return raster products in addition to the
-file path?}
-
-\item{temp_dir}{Character directory for temporary files.}
-
-\item{compress}{Logical. Compress output rasters?}
-
-\item{verbose}{Logical.}
+\item{verbose}{Logical. If \code{TRUE}, progress messages are printed. Default
+\code{FALSE}.}
 }
 \value{
-An \code{ihydro} object.
+An \code{ihydro} object: a list whose element \code{outfile} is the path of
+the GeoPackage. The GeoPackage holds the layers and tables written by
+\code{\link[=process_flowdir]{process_flowdir()}}, \code{\link[=generate_vectors]{generate_vectors()}} and \code{\link[=trace_flowpaths]{trace_flowpaths()}}.
 }
 \description{
-This function processes hydrology data by performing flow direction analysis, generating vectors, and tracing flowpaths. It takes a digital elevation model (DEM) and various parameters to customize the processing steps. The function returns an \code{ihydro} object containing the processed hydrology data.
+Runs the hydrology workflow: \code{\link[=process_flowdir]{process_flowdir()}} (flow direction, flow
+accumulation and streams), \code{\link[=generate_vectors]{generate_vectors()}} (stream lines, links,
+sampling points and subbasins) and \code{\link[=trace_flowpaths]{trace_flowpaths()}} (upstream and
+downstream flow paths, and optionally pairwise in-stream distances). All
+results are written to one GeoPackage.
+}
+\details{
+The arguments are those of the three functions; their help pages describe
+each step and the layers it writes.
+
+With \code{stream_keep_thresh}, the DEM-derived streams are trimmed to those
+that follow \code{burn_streams}. Flow direction, flow accumulation and
+catchments remain those of the DEM. Where a stretch is trimmed away below a
+kept stream, the D8 flow path across it is kept as a \emph{virtual} stream, so
+the network stays connected; see \code{\link[=process_flowdir]{process_flowdir()}}, \code{\link[=generate_vectors]{generate_vectors()}}
+and \code{vignette("stream-keep")}.
 }
 \examples{
 \dontrun{
-# Example usage
-tdir <- tempdir()
-
-ex_dem <- ex_data("elev_ned_30m.tif")
-ex_streams <- ex_data("streams.shp")
-ex_points <- ex_data("sites_nc.shp")
-output_gpkg <- file.path(tdir, "output.gpkg")
-
-# Process Hydrology
-ihydro_obj <- ihydro::process_hydrology(
-   dem = ex_dem,
-   threshold = 1000,
-   burn_streams = ex_streams,
-   burn_depth = 5,
-   burn_slope_dist = 250,
-   burn_slope_depth = 5,
-   min_length = 3,
-   depression_corr = "breach",
-   points = ex_points,
-   site_id_col = "site_id",
-   snap_distance = 150,
-   break_on_noSnap = FALSE,
-   pwise_dist = TRUE,
-   pwise_all_links = TRUE,
-   output_filename = output_gpkg,
-   return_products = TRUE,
-   verbose = TRUE
+hydro <- process_hydrology(
+  dem = ex_data("elev_ned_30m.tif"),
+  output_filename = file.path(tempdir(), "hydro.gpkg"),
+  threshold = 1000L,
+  burn_streams = ex_data("streams.shp"),
+  burn_depth = 5,
+  depression_corr = "breach",
+  points = ex_data("sites_nc.shp"),
+  site_id_col = "site_id",
+  snap_distance = 250,
+  break_on_noSnap = FALSE,
+  pwise_dist = TRUE
 )
 
+# The layers of the GeoPackage, the size of the network, and a map of it
+hydro
+summary(hydro)
+plot(hydro)
+
+ihydro_layers(hydro)
 }
 
+}
+\seealso{
+\code{vignette("ihydro")} for the whole workflow, and
+\code{vignette("hydrology")} for its steps. \link[=summary.ihydro]{summary()} and
+\link[=plot.ihydro]{plot()} for a first look at the result. \code{\link[=get_catchment]{get_catchment()}},
+\code{\link[=process_loi]{process_loi()}} and \code{\link[=fasttrib_points]{fasttrib_points()}} for what comes next.
 }

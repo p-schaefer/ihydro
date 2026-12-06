@@ -2,7 +2,7 @@
 % Please edit documentation in R/generate_vectors.R
 \name{generate_vectors}
 \alias{generate_vectors}
-\title{Generate polygon subbasins and attributed stream lines/points}
+\title{Build the stream network: lines, links, points and subbasins}
 \usage{
 generate_vectors(
   input,
@@ -12,7 +12,6 @@ generate_vectors(
   site_id_col = NULL,
   snap_distance = NULL,
   break_on_noSnap = TRUE,
-  reconnect_gaps = TRUE,
   return_products = FALSE,
   temp_dir = NULL,
   compress = FALSE,
@@ -22,128 +21,160 @@ generate_vectors(
 \arguments{
 \item{input}{An \code{ihydro} object from \code{\link[=process_flowdir]{process_flowdir()}}.}
 
-\item{extra_attr}{Character vector of optional stream attributes.}
+\item{extra_attr}{Character vector. Optional attributes to compute for
+every stream cell and link; any of
+\itemize{
+\item \code{"link_slope"}: average slope of the link;
+\item \code{"cont_slope"}: slope of the stream at each cell;
+\item \code{"USChnLn_To"}: total length of the channels upstream;
+\item \code{"Elevation"}: elevation (\code{dem_final});
+\item \code{"StOrd_Hack"}, \code{"StOrd_Str"}, \code{"StOrd_Hort"}, \code{"StOrd_Shr"}: Hack,
+Strahler and Horton stream orders, and Shreve magnitude.
+}
 
-\item{points}{Optional spatial points for sampling locations.}
+Default: all of them.}
 
-\item{site_id_col}{Character. Column name in \code{points} for site IDs.}
+\item{points}{Sampling points to snap to the network: a file path, or an
+\code{sf}, \code{SpatVector} or \code{PackedSpatVector} of points. \code{NULL} (default) for
+none.}
 
-\item{snap_distance}{Numeric. Max snapping distance in map units.}
+\item{site_id_col}{Character. Name of the column of \code{points} that holds the
+site IDs. Needed with \code{points}; it cannot be \code{"link_id"}.}
 
-\item{break_on_noSnap}{Logical. Error if any point can't be snapped?}
+\item{snap_distance}{Numeric, or \code{NULL} (default) for no limit. The largest
+distance, in meters, a point may be moved to reach a stream.}
 
-\item{reconnect_gaps}{Logical (default \code{TRUE}). A network trimmed with
-\code{stream_keep_thresh} (see \code{\link[=process_flowdir]{process_flowdir()}}) can have gaps: a link ends
-without a downstream link, but its D8 flow path reaches another link
-further down. With \code{TRUE}, such a link gets the link its flow path reaches
-as its downstream link (\code{dslink_id1}, \code{dstrib_id1}), and is added to the
-upstream links of that link, so catchments include the area above the
-gap. Only the topology is repaired: the stream lines still have the gap,
-and attributes computed by WhiteboxTools from the stream raster (stream
-orders, \code{link_class}, \code{USChnLn_Fr}, \code{USChnLn_To}) and distances along the
-network do not include the stretch above the gap. With \code{FALSE} (the
-behaviour before 0.1.1), a warning reports such links. A network without
-gaps is not changed.}
+\item{break_on_noSnap}{Logical. What to do with points further than
+\code{snap_distance} from a stream: \code{TRUE} (default) stops with an error,
+\code{FALSE} drops them with a warning.}
 
-\item{return_products}{Logical. Return GIS products?}
+\item{return_products}{Logical. If \code{TRUE}, the vector layers are also
+returned in the result (\code{stream_lines}, \code{stream_lines_virtual}, \code{links},
+\code{points}, \code{snapped_points}, \code{original_points} and \code{subbasins}, as \code{sf}
+objects). Default \code{FALSE}.}
 
-\item{temp_dir}{Character. Temporary file directory.}
+\item{temp_dir}{Character, or \code{NULL} (default) for a new temporary
+directory. Directory for intermediate files. It is removed at the end
+only if this call created it.}
 
-\item{compress}{Logical. Compress rasters?}
+\item{compress}{Logical. If \code{TRUE}, the intermediate rasters written by
+WhiteboxTools are compressed. Default \code{FALSE}.}
 
-\item{verbose}{Logical.}
+\item{verbose}{Logical. If \code{TRUE}, progress messages are printed. Default
+\code{FALSE}.}
 }
 \value{
-An \code{ihydro} object.
-The contained vector layers in the output GeoPackage are:
+The \code{ihydro} object \code{input}. Its GeoPackage gains the layers
 \itemize{
-\item \code{stream_lines}: Line features representing the stream network, with attributes for each link.
-\item \code{stream_links}: Point features representing pour-points for subbasins, attributed with \code{link_id} and extra attributes.
-\item \code{stream_points}: Point features representing points along stream lines identifying 'nodes' (confluence points), vs 'links' segments joining 'nodes', and also attributed with \code{link_id}, \code{trib_id}, upstream and downstream link and trib IDS and a number of extra attributes
-\item \code{snapped_points}: Point features representing the snapped locations on the stream network Any points beyond snap distance are removed, with a warning if \code{break_on_noSnap} is \code{FALSE}.
-\item \code{original_points}: Point features representing the original sampling locations
-\item \code{subbasins}: Polygon features representing the subbasins (reach contributing areas) delineated from the D8 flow direction and stream raster, optionally split at sampling points.
-The function returns an \code{ihydro} object containing references to these layers, which can be accessed using \code{\link[=read_ihydro]{read_ihydro()}} or listed with \code{\link[=ihydro_layers]{ihydro_layers()}}.
+\item \code{stream_lines}: one line per link, with \code{link_id};
+\item \code{stream_lines_virtual}: only for trimmed networks with virtual streams:
+the lines along the virtual cells, one per link that has any, with
+\code{link_id} and \code{virt_lngth};
+\item \code{stream_links}: the pour point (downstream-most cell) of every link, with
+\code{link_id};
+\item \code{stream_points}: one point per stream cell, with \code{ID};
+\item \code{Subbasins_poly}: the subbasin of every link, with \code{link_id} and
+\code{sbbsn_area};
+\item \code{snapped_points} and \code{original_points}: with \code{points}, the sampling
+points on the network and as supplied;
+
+and the tables
+\item \code{stream_links_attr}: the attributes of every link, including its
+upstream and downstream links (\verb{uslink_id*}, \verb{dslink_id*}) and
+tributaries (\verb{ustrib_id*}, \verb{dstrib_id*}), and the site ID of links that
+end at a sampling point;
+\item \code{stream_points_attr}: the attributes of every stream cell;
+\item \code{site_id_col}: the name of the site ID column.
 }
 }
 \description{
-Creates stream vector layers with D8-derived attributes, optionally
-snapping user-supplied sampling points to the network and splitting
-reaches at those locations. Then generates subbasin polygons using the D8 pointer and stream rasters,
-optionally splitting them at sampling points.
+Turns the stream raster of \code{\link[=process_flowdir]{process_flowdir()}} into an attributed stream
+network, and delineates the subbasin of every stream link. Sampling points
+can be snapped to the network; they split the link they fall on, and its
+subbasin. This is the second step of the hydrology workflow.
 }
 \details{
-The function also computes optional stream attributes based on the \code{extra_attr} argument, which can include:
-\itemize{
-\item link_slope: Average slope of each stream link.
-\item cont_slope: Continuous slope along the stream network.
-\item USChnLn_To: Total length of upstream channels for each link.
-\item StOrd_Hack, StOrd_Str, StOrd_Hort, StOrd_Shr: Different stream order classifications (Hack, Strahler, Horton, Shreve).
-These attributes are calculated using WhiteboxTools and added to the final output.
-}
-
-This function performs several steps to generate and attribute stream lines and points:
+The stream network is split into links: the stretches of stream between two
+confluences, or between a confluence and a channel head or the outlet. The
+function
 \enumerate{
-\item It computes stream link attributes using WhiteboxTools based on the D8 flow direction and stream raster layers.
-\item It vectorizes the stream links into line features and extracts point-level attributes at each link.
-\item If user-supplied sampling points are provided, it snaps them to the nearest stream link (within a specified distance) and splits the stream reaches at those locations, creating new link IDs as needed.
-\item It identifies upstream and downstream adjacent links for each point based on the D8 flow direction.
-Finally, it writes the resulting stream lines, links, and points (with attributes) to a GeoPackage and returns an \code{ihydro} object containing references to these layers.
+\item identifies the links and computes their attributes with WhiteboxTools
+(link and tributary IDs, link class and length, the distance to the
+farthest channel head, and the attributes chosen with \code{extra_attr});
+\item vectorises the links, and extracts the attributes of every stream cell;
+\item snaps \code{points} to the network and splits the links there (see below);
+\item finds the upstream and downstream links of every link from the D8 flow
+directions;
+\item delineates the subbasin of every link, the area that drains to it
+without passing through another link.
 }
 
-If "points" are provided, the function will attempt to snap them to the stream network.
-The \code{site_id_col} argument specifies the column in the input points that contains unique site IDs.
-The \code{snap_distance} argument controls how far a point can be from the stream network to be snapped;
-if any point cannot be snapped within this distance and \code{break_on_noSnap} is \code{TRUE}, an error will be raised.
-Points snapped to the network will be assigned a new link ID, and the stream reaches will be split at those locations.
-The artificial split links will have a \code{link_class} of 6 and a \code{link_type} of "Sample Point" to distinguish them
-from the original stream links. Their link IDs will be generated by appending a decimal suffix to the original
-link ID (e.g., if link 10 is split, the new link might be 10.1; with subsequent splits being 10.2, 10.3, etc.).
+See \code{vignette("network-terms")} for the layers and their columns.
 }
+\section{Sampling points}{
+
+Each point of \code{points} is moved to the nearest stream cell within
+\code{snap_distance}, and becomes the outlet (pour point) of a new link: the
+link it falls on is split there. The new links have a \code{link_class} of 6
+and a \code{link_type} of \code{"Sample Point"}, and \code{link_id}s with decimals. If
+link 10 holds one sampling point, the stretch above the point is link
+\code{10.1} and the stretch below it stays link \code{10}; with more points, \code{10.1},
+\code{10.2}, ... run from downstream to upstream. Each piece has its own
+\code{link_lngth} and its own subbasin. Points that share a \code{site_id_col} value
+are replaced by their centroid.
+}
+
+\section{Virtual streams}{
+
+If the network was trimmed to mapped streams (\code{stream_keep_thresh} in
+\code{\link[=process_flowdir]{process_flowdir()}}), it can contain \emph{virtual} streams: D8 flow paths that
+connect a kept stream to the next kept stream below it (or to the edge of
+the DEM) where no stream was mapped. They are part of the network like any
+other stream cell, so links, stream orders, lengths, subbasins and
+distances include them, and they are flagged in the outputs:
+\itemize{
+\item \code{stream_points_attr$virtual} is 1 for a virtual stream cell and 0
+otherwise;
+\item \code{stream_links_attr$virt_lngth} is the length of the virtual part of each
+link, in the units of \code{link_lngth} (0 for a link without virtual cells,
+\code{link_lngth} for a link that is virtual throughout);
+\item \code{stream_lines_virtual} has the lines along the virtual cells, for
+mapping.
+}
+
+Sampling points are not snapped to virtual stream cells. Networks that were
+not trimmed have no virtual streams (\code{virtual} and \code{virt_lngth} are 0, and
+there is no \code{stream_lines_virtual} layer). See \code{vignette("stream-keep")}.
+}
+
 \examples{
 \dontrun{
-# Example usage
-tdir <- tempdir()
-
-ex_dem <- ex_data("elev_ned_30m.tif")
-ex_streams <- ex_data("streams.shp")
-ex_points <- ex_data("sites_nc.shp")
-output_gpkg <- file.path(tdir, "output.gpkg")
-
-ihydro_obj <- ihydro::process_flowdir(
-   dem = ex_dem,
-   threshold = 1000,
-   burn_streams = ex_streams,
-   burn_depth = 5,
-   burn_slope_dist = 250,
-   burn_slope_depth = 5,
-   min_length = 3,
-   depression_corr = "breach",
-   output_filename = output_gpkg,
-   return_products = TRUE,
-   verbose = TRUE
+flowdir <- process_flowdir(
+  dem = ex_data("elev_ned_30m.tif"),
+  threshold = 1000L,
+  burn_streams = ex_data("streams.shp"),
+  burn_depth = 5,
+  depression_corr = "breach",
+  output_filename = file.path(tempdir(), "network.gpkg")
 )
 
-ihydro::generate_vectors(
-   input = ihydro_obj,
-   points = ex_points,
-   site_id_col = "site_id",
-   snap_distance = 150,
-   break_on_noSnap = FALSE,
-   return_products = TRUE,
-   verbose = TRUE
+network <- generate_vectors(
+  input = flowdir,
+  points = ex_data("sites_nc.shp"),
+  site_id_col = "site_id",
+  snap_distance = 250,
+  break_on_noSnap = FALSE
 )
 
-ihydro::ihydro_layers(ihydro_obj, n = Inf)
+ihydro_layers(network)
 
-mapview::mapview(
- list(
-  ihydro::read_ihydro(ihydro_obj, "stream_lines"),
-  ihydro::read_ihydro(ihydro_obj, "subbasins"),
-  ihydro::read_ihydro(ihydro_obj, "snapped_points"),
- )
-)
-
+plot(sf::st_geometry(read_ihydro(network, "Subbasins_poly")), border = "grey70")
+plot(sf::st_geometry(read_ihydro(network, "stream_lines")), col = "blue", add = TRUE)
+plot(sf::st_geometry(read_ihydro(network, "snapped_points")), pch = 16, add = TRUE)
 }
 
+}
+\seealso{
+\code{\link[=process_flowdir]{process_flowdir()}} for the previous step, \code{\link[=trace_flowpaths]{trace_flowpaths()}} for
+the next one, and \code{\link[=process_hydrology]{process_hydrology()}} for all of them in one call.
 }

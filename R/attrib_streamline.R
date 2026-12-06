@@ -1,7 +1,16 @@
-#' Generate and attribute stream lines and points
+#' Vectorise the stream network and attribute its links and cells
 #'
+#' The first half of [generate_vectors()]: stream link attributes, stream
+#' lines, sampling points, and the upstream and downstream links of every
+#' link. Writes `stream_lines`, `stream_links`, `stream_points`, their
+#' attribute tables, and the sampling point layers.
+#'
+#' @param input An `ihydro` object from [process_flowdir()].
+#' @param extra_attr,points,site_id_col,snap_distance,break_on_noSnap,return_products,temp_dir,compress,verbose
+#'   As in [generate_vectors()].
+#' @return The `ihydro` object.
 #' @noRd
-attrib_streamline <- function(
+.attrib_streamline <- function(
   input,
   extra_attr = c(
     "link_slope",
@@ -17,7 +26,6 @@ attrib_streamline <- function(
   site_id_col = NULL,
   snap_distance = NULL,
   break_on_noSnap = TRUE,
-  reconnect_gaps = TRUE,
   return_products = FALSE,
   temp_dir = NULL,
   compress = FALSE,
@@ -25,267 +33,201 @@ attrib_streamline <- function(
 ) {
   .check_ihydro(input)
   extra_attr <- match.arg(extra_attr, several.ok = TRUE)
-  if (!isTRUE(reconnect_gaps) && !isFALSE(reconnect_gaps)) {
-    cli::cli_abort(
-      "{.arg reconnect_gaps} must be {.code TRUE} or {.code FALSE}."
-    )
-  }
-
-  # Validate point-related args
 
   if (!is.null(points)) {
-    validate_site_id_col(site_id_col)
+    .check_site_id_col(site_id_col)
     if (is.null(snap_distance)) {
       snap_distance <- Inf
     }
     if (!is.numeric(snap_distance)) {
       cli::cli_abort("{.arg snap_distance} must be numeric.")
     }
-    if (!is.logical(break_on_noSnap)) {
-      cli::cli_abort(
-        "{.arg break_on_noSnap} must be {.code TRUE} or {.code FALSE}."
-      )
-    }
+    .check_flag(break_on_noSnap)
   } else {
+    # without sampling points, every link is its own "site"
     site_id_col <- "link_id"
   }
-  if (!is.logical(return_products)) {
-    cli::cli_abort(
-      "{.arg return_products} must be {.code TRUE} or {.code FALSE}."
-    )
-  }
-  if (!is.logical(verbose)) {
-    cli::cli_abort("{.arg verbose} must be {.code TRUE} or {.code FALSE}.")
-  }
-  if (!is.logical(compress)) {
-    cli::cli_abort("{.arg compress} must be {.code TRUE} or {.code FALSE}.")
-  }
+  .check_flag(return_products)
+  .check_flag(verbose)
+  .check_flag(compress)
 
   temp_dir <- .ensure_temp_dir(temp_dir)
   on.exit(.cleanup_temp_dir(temp_dir), add = TRUE)
   db_fp <- input$outfile
 
-  # Configure tools
-
-  old_tool_opts <- .snapshot_tool_options()
-  on.exit(.restore_tool_options(old_tool_opts), add = TRUE)
-  whitebox::wbt_options(
-    exe_path = whitebox::wbt_exe_path(),
-    verbose = verbose > 2,
-    wd = temp_dir,
-    compress_rasters = compress
-  )
-  terra::terraOptions(verbose = verbose > 3, tempdir = temp_dir)
+  # WhiteboxTools reads and writes the rasters below as files in temp_dir
+  .local_tool_options(temp_dir, compress = compress)
   gdal_arg <- if (compress) "COMPRESS=NONE" else NULL
+  temp_file <- function(name) file.path(temp_dir, name)
 
-  # Extract rasters from gpkg to temp
-  for (lyr in c("dem_d8", "dem_streams_d8_sub", "dem_final")) {
+  for (layer in c("dem_d8", "dem_streams_d8_sub", "dem_final")) {
     terra::writeRaster(
-      read_ihydro(input, lyr),
-      file.path(temp_dir, paste0(lyr, ".tif")),
+      read_ihydro(input, layer),
+      temp_file(paste0(layer, ".tif")),
       overwrite = TRUE,
       gdal = gdal_arg,
       datatype = "FLT4S"
     )
   }
-
-  dem_final <- terra::rast(file.path(temp_dir, "dem_final.tif"))
+  dem_final <- terra::rast(temp_file("dem_final.tif"))
   names(dem_final) <- "Elevation"
   terra::writeRaster(
     dem_final,
-    file.path(temp_dir, "Elevation.tif"),
+    temp_file("Elevation.tif"),
     overwrite = TRUE,
     gdal = gdal_arg,
     datatype = "FLT4S"
   )
+  d8 <- terra::rast(temp_file("dem_d8.tif"))
+  network_crs <- terra::crs(dem_final)
 
-  # ── Compute stream link attributes ──────────────────────────────────────
-  if (verbose) {
-    cli::cli_alert_info("Calculating stream link attributes")
-  }
-  compute_wbt_stream_attrs(temp_dir, extra_attr)
-
-  # ── Vectorise stream links ──────────────────────────────────────────────
-  whitebox::wbt_raster_streams_to_vector(
-    streams = "link_id.tif",
-    d8_pntr = "dem_d8.tif",
-    output = "strm_link_id.shp"
+  # ── Links: one raster per attribute, and the lines ──────────────────────
+  .say(verbose, "Calculating stream link attributes")
+  .compute_stream_attr_rasters(extra_attr)
+  stream_lines <- .vectorise_links(
+    temp_file("link_id.tif"),
+    temp_file("dem_d8.tif"),
+    network_crs
   )
-  strm <- sf::read_sf(file.path(temp_dir, "strm_link_id.shp")) |>
-    dplyr::select(STRM_VAL)
-  sf::st_crs(strm) <- terra::crs(dem_final)
-  colnames(strm)[1] <- "link_id"
 
-  # ── Extract point-level attributes ──────────────────────────────────────
-  if (verbose) {
-    cli::cli_alert_info("Extracting stream link attributes")
+  # ── Stream cells: one point per cell, with the attributes of its link ───
+  .say(verbose, "Extracting stream link attributes")
+  stream_points <- .stream_cell_attrs(temp_dir, extra_attr)
+
+  # Virtual stream cells: D8 flow paths that process_flowdir() put back below
+  # kept streams when it trimmed the network (stream_keep_thresh)
+  virtual_cells <- NULL
+  if ("dem_streams_d8_virtual" %in% ihydro_layers(input)$layer_name) {
+    virtual_cells <- read_ihydro(input, "dem_streams_d8_virtual")
   }
-  final_points <- extract_stream_point_attrs(temp_dir, extra_attr)
+  stream_points <- .flag_virtual_points(stream_points, virtual_cells)
 
-  # ── Insert sampling points ──────────────────────────────────────────────
+  # ── Sampling points: each one ends a link ───────────────────────────────
   snapped_points <- NULL
   original_points <- NULL
-
+  site_points <- NULL
   if (!is.null(points)) {
-    if (verbose) {
-      cli::cli_alert_info("Snapping points")
-    }
+    .say(verbose, "Snapping points")
+    sites <- .read_sampling_points(points, site_id_col, like = stream_points)
+    original_points <- sites$collapsed
+    site_points <- sites$all
 
-    snap_result <- snap_points_to_network(
-      points,
-      final_points,
+    snapped <- .snap_points_to_streams(
+      sites$collapsed,
+      stream_points,
       site_id_col,
       snap_distance,
-      break_on_noSnap,
-      dem_final,
-      temp_dir
+      break_on_noSnap
     )
-    final_points <- snap_result$final_points
-    snapped_points <- snap_result$snapped_points
-    original_points <- snap_result$original_points
-    strm <- snap_result$strm
+    stream_points <- .split_links_at_points(stream_points, snapped, site_id_col)
+    stream_points$link_lngth <- .split_link_lengths(stream_points, d8)
+    snapped_points <- stream_points |>
+      dplyr::select(link_id, tidyselect::any_of(site_id_col)) |>
+      dplyr::filter(
+        !is.na(link_id),
+        !dplyr::if_any(tidyselect::any_of(site_id_col), is.na)
+      )
+    stream_lines <- .vectorise_split_links(stream_points, temp_dir, network_crs)
   }
 
-  sf::write_sf(strm, file.path(temp_dir, "stream_lines.shp"))
+  # Virtual length of each link (after any split at sampling points), and
+  # lines along the virtual cells
+  virtual <- .virtual_stream_attrs(stream_points, d8 = d8)
+  stream_points <- virtual$final_points
+  stream_lines_virtual <- virtual$lines
 
-  # ── Identify upstream/downstream links ──────────────────────────────────
-  if (verbose) {
-    cli::cli_alert_info("Identifying upstream links")
-  }
-  final_us <- identify_adjacent_links(
-    final_points,
-    temp_dir,
-    direction = "upstream"
-  )
+  # ── Links: attributes at each link's outlet cell, and its neighbours ────
+  .say(verbose, "Identifying upstream and downstream links")
+  neighbours <- .adjacent_links(stream_points, d8)
 
-  if (verbose) {
-    cli::cli_alert_info("Identifying downstream links")
-  }
-  final_ds <- identify_adjacent_links(
-    final_points,
-    temp_dir,
-    direction = "downstream"
-  )
+  # `virtual` describes a stream cell; links have `virt_lngth`
+  stream_links <- .link_outlets(stream_points) |>
+    dplyr::select(-tidyselect::any_of("virtual")) |>
+    dplyr::full_join(neighbours$upstream, by = c("link_id", "trib_id")) |>
+    dplyr::full_join(neighbours$downstream, by = c("link_id", "trib_id"))
 
-  # ── Assemble final link table ───────────────────────────────────────────
-  links <- final_points |>
-    dplyr::group_by(link_id) |>
-    dplyr::filter(USChnLn_Fr == max(USChnLn_Fr)) |>
-    dplyr::ungroup()
-
-  final_links <- links |>
-    dplyr::full_join(final_us, by = c("link_id", "trib_id")) |>
-    dplyr::full_join(final_ds, by = c("link_id", "trib_id"))
-
-  if (any(duplicated(final_links$link_id)) || any(duplicated(final_links$ID))) {
-    warning("Duplicated link_id/ID detected; check upstream/downstream IDs.")
+  if (any(duplicated(stream_links$link_id)) || any(duplicated(stream_links$ID))) {
+    cli::cli_warn("Duplicated link_id/ID detected; check upstream/downstream IDs.")
   }
 
-  # ── Links that end at a gap of a trimmed network ────────────────────────
+  # process_flowdir() bridges the gaps of a trimmed network with virtual
+  # streams. Networks trimmed by ihydro 0.1.2 and earlier can still have them.
   gaps <- .find_stream_gaps(
-    final_links,
-    final_points,
-    d8 = terra::rast(file.path(temp_dir, "dem_d8.tif")),
-    streams = terra::rast(file.path(temp_dir, "dem_streams_d8_sub.tif"))
+    stream_links,
+    stream_points,
+    d8 = d8,
+    streams = terra::rast(temp_file("dem_streams_d8_sub.tif"))
   )
   if (nrow(gaps) > 0L) {
-    if (reconnect_gaps) {
-      final_links <- .reconnect_stream_gaps(final_links, gaps)
-      if (verbose) {
-        cli::cli_alert_info(
-          "Reconnected {nrow(gaps)} link{?s} across gaps in the stream network (up to {max(gaps$gap_cells)} cells)"
-        )
-      }
-    } else {
-      cli::cli_warn(c(
-        "{nrow(gaps)} link{?s} {?has/have} no downstream link, but {?its/their} D8 flow path reaches another link (gaps of up to {max(gaps$gap_cells)} cells).",
-        "i" = "Catchments of the links below the gaps will miss the area above them.",
-        "i" = "This happens when {.arg stream_keep_thresh} removes a stretch between two kept ones. Use {.code stream_keep_connect = \"reconnect\"} (the default) or {.code \"fill\"} in {.fn process_hydrology} ({.code reconnect_gaps = TRUE} in {.fn generate_vectors}, {.arg stream_keep_fill} in {.fn process_flowdir})."
-      ))
-    }
+    cli::cli_warn(c(
+      "{nrow(gaps)} link{?s} {?has/have} no downstream link, but {?its/their} D8 flow path reaches another link (gaps of up to {max(gaps$gap_cells)} cells).",
+      "i" = "Catchments of the links below the gaps will miss the area above them.",
+      "i" = "The stream network was trimmed ({.arg stream_keep_thresh}) by an earlier version of ihydro. Rerun {.fn process_flowdir} (or {.fn process_hydrology}), which now bridges such gaps with virtual streams."
+    ))
   }
 
-  # ── Write to GeoPackage ─────────────────────────────────────────────────
-  sf::write_sf(
-    final_links |> dplyr::select(link_id),
-    file.path(temp_dir, "stream_links.shp")
-  )
-  sf::write_sf(
-    final_points |> dplyr::select(ID),
-    file.path(temp_dir, "stream_points.shp")
-  )
-
-  con <- DBI::dbConnect(RSQLite::SQLite(), db_fp)
-  on.exit(DBI::dbDisconnect(con), add = TRUE)
-
-  dplyr::copy_to(
-    con,
-    final_links |> tibble::as_tibble() |> dplyr::select(-geometry),
+  # ── Write to the GeoPackage ─────────────────────────────────────────────
+  .write_table(
+    db_fp,
+    sf::st_drop_geometry(stream_links),
     "stream_links_attr",
-    overwrite = TRUE,
-    temporary = FALSE,
-    indexes = c("link_id", "trib_id"),
-    analyze = TRUE,
-    in_transaction = TRUE
+    indexes = c("link_id", "trib_id")
   )
-
-  dplyr::copy_to(
-    con,
-    final_points |> tibble::as_tibble() |> dplyr::select(-geometry),
+  .write_table(
+    db_fp,
+    sf::st_drop_geometry(stream_points),
     "stream_points_attr",
-    overwrite = TRUE,
-    temporary = FALSE,
     unique_indexes = "ID",
-    indexes = c("link_id", "trib_id"),
-    analyze = TRUE,
-    in_transaction = TRUE
+    indexes = c("link_id", "trib_id")
   )
+  .write_table(db_fp, tibble::tibble(site_id_col = site_id_col), "site_id_col")
 
-  dplyr::copy_to(
-    con,
-    tibble::tibble(site_id_col = site_id_col),
-    "site_id_col",
-    overwrite = TRUE,
-    temporary = FALSE,
-    analyze = TRUE,
-    in_transaction = TRUE
+  .say(verbose, "Writing vector layers to GeoPackage")
+  layers <- list(
+    snapped_points = snapped_points,
+    original_points = site_points,
+    stream_links = dplyr::select(stream_links, link_id),
+    stream_lines = stream_lines,
+    stream_points = dplyr::select(stream_points, ID)
   )
-
-  if (verbose) {
-    cli::cli_alert_info("Writing vector layers to GeoPackage")
-  }
-  for (lyr in c(
-    "snapped_points",
-    "original_points",
-    "stream_links",
-    "stream_lines",
-    "stream_points"
-  )) {
-    shp <- file.path(temp_dir, paste0(lyr, ".shp"))
-    if (file.exists(shp)) {
-      sf::write_sf(
-        sf::read_sf(shp),
-        db_fp,
-        layer = lyr,
-        delete_layer = TRUE,
-        append = TRUE
-      )
+  for (layer in names(layers)) {
+    if (!is.null(layers[[layer]])) {
+      .write_layer(db_fp, layers[[layer]], layer)
     }
   }
   .index_link_id(db_fp, "stream_links")
 
-  # ── Build return object ─────────────────────────────────────────────────
-  output <- input[
-    !names(input) %in%
-      c("stream_lines", "links", "points", "snapped_points", "original_points")
-  ]
+  # Lines along the virtual stream cells (none: remove the layer of an
+  # earlier run)
+  if (!is.null(stream_lines_virtual)) {
+    sf::write_sf(
+      sf::st_cast(stream_lines_virtual, "MULTILINESTRING"),
+      db_fp,
+      layer = "stream_lines_virtual",
+      delete_layer = TRUE,
+      append = TRUE
+    )
+  } else if ("stream_lines_virtual" %in% ihydro_layers(input)$layer_name) {
+    sf::st_delete(db_fp, layer = "stream_lines_virtual", quiet = TRUE)
+  }
 
+  # ── Return ──────────────────────────────────────────────────────────────
+  products <- c(
+    "stream_lines",
+    "stream_lines_virtual",
+    "links",
+    "points",
+    "snapped_points",
+    "original_points"
+  )
+  output <- input[!names(input) %in% products]
   if (return_products) {
     output <- c(
       list(
-        stream_lines = strm,
-        links = final_links,
-        points = final_points,
+        stream_lines = stream_lines,
+        stream_lines_virtual = stream_lines_virtual,
+        links = stream_links,
+        points = stream_points,
         snapped_points = snapped_points,
         original_points = original_points
       ),
@@ -293,7 +235,7 @@ attrib_streamline <- function(
     )
   }
 
-  clean_temp_files(temp_dir)
+  .clean_temp_files(temp_dir)
   structure(output, class = "ihydro")
 }
 
@@ -302,182 +244,140 @@ attrib_streamline <- function(
 # Internal helpers
 # ══════════════════════════════════════════════════════════════════════════════
 
-#' Validate site_id_col
+# `link_class` (and `link_type`) of the stream cell at a sampling point. Classes
+# 1 to 5 are those of whitebox::wbt_stream_link_class().
+.link_class_sample_point <- 6
+.link_types <- c(
+  "Exterior Link",
+  "Interior Link",
+  "Source Node (head water)",
+  "Link Node",
+  "Sink Node",
+  "Sample Point"
+)
+
+#' Check `site_id_col`
 #' @noRd
-validate_site_id_col <- function(site_id_col) {
+.check_site_id_col <- function(site_id_col, call = rlang::caller_env()) {
   if (!is.character(site_id_col) || length(site_id_col) != 1) {
-    cli::cli_abort("{.arg site_id_col} must be a single character string.")
+    cli::cli_abort(
+      "{.arg site_id_col} must be a single character string.",
+      call = call
+    )
   }
   if (site_id_col == "link_id") {
-    cli::cli_abort("{.arg site_id_col} cannot be {.val link_id}.")
+    cli::cli_abort("{.arg site_id_col} cannot be {.val link_id}.", call = call)
   }
 }
 
-#' Run whitebox stream attribution tools
+#' Compute the stream attributes with WhiteboxTools, one raster each
+#'
+#' Reads `dem_d8.tif`, `dem_streams_d8_sub.tif` and `Elevation.tif` in the
+#' WhiteboxTools working directory, and writes `<attribute>.tif` there.
 #' @noRd
-compute_wbt_stream_attrs <- function(temp_dir, extra_attr) {
-  # Essential attributes
-  whitebox::wbt_stream_link_identifier(
-    d8_pntr = "dem_d8.tif",
-    streams = "dem_streams_d8_sub.tif",
-    output = "link_id.tif"
-  )
-  whitebox::wbt_stream_link_class(
-    d8_pntr = "dem_d8.tif",
-    streams = "dem_streams_d8_sub.tif",
-    output = "link_class.tif"
-  )
-  whitebox::wbt_stream_link_length(
-    d8_pntr = "dem_d8.tif",
-    linkid = "link_id.tif",
-    output = "link_lngth.tif"
-  )
-  whitebox::wbt_tributary_identifier(
-    d8_pntr = "dem_d8.tif",
-    streams = "dem_streams_d8_sub.tif",
-    output = "trib_id.tif"
-  )
-  whitebox::wbt_farthest_channel_head(
-    d8_pntr = "dem_d8.tif",
-    streams = "dem_streams_d8_sub.tif",
-    output = "USChnLn_Fr.tif"
-  )
+.compute_stream_attr_rasters <- function(extra_attr) {
+  d8 <- "dem_d8.tif"
+  streams <- "dem_streams_d8_sub.tif"
 
-  # Optional attributes
-  attr_map <- list(
-    link_slope = list(
-      fn = whitebox::wbt_stream_link_slope,
-      args = list(
-        d8_pntr = "dem_d8.tif",
+  # Always needed
+  whitebox::wbt_stream_link_identifier(d8_pntr = d8, streams = streams, output = "link_id.tif")
+  whitebox::wbt_stream_link_class(d8_pntr = d8, streams = streams, output = "link_class.tif")
+  whitebox::wbt_stream_link_length(d8_pntr = d8, linkid = "link_id.tif", output = "link_lngth.tif")
+  whitebox::wbt_tributary_identifier(d8_pntr = d8, streams = streams, output = "trib_id.tif")
+  whitebox::wbt_farthest_channel_head(d8_pntr = d8, streams = streams, output = "USChnLn_Fr.tif")
+
+  # On request. (`Elevation` needs no tool: it is the DEM.)
+  of_streams <- list(
+    StOrd_Hack = whitebox::wbt_hack_stream_order,
+    StOrd_Str = whitebox::wbt_strahler_stream_order,
+    StOrd_Hort = whitebox::wbt_horton_stream_order,
+    StOrd_Shr = whitebox::wbt_shreve_stream_magnitude,
+    USChnLn_To = whitebox::wbt_length_of_upstream_channels
+  )
+  for (attribute in extra_attr) {
+    output <- paste0(attribute, ".tif")
+    if (attribute == "link_slope") {
+      whitebox::wbt_stream_link_slope(
+        d8_pntr = d8,
         linkid = "link_id.tif",
         dem = "Elevation.tif",
-        output = "link_slope.tif"
+        output = output
       )
-    ),
-    cont_slope = list(
-      fn = whitebox::wbt_stream_slope_continuous,
-      args = list(
-        d8_pntr = "dem_d8.tif",
-        streams = "dem_streams_d8_sub.tif",
+    } else if (attribute == "cont_slope") {
+      whitebox::wbt_stream_slope_continuous(
+        d8_pntr = d8,
+        streams = streams,
         dem = "Elevation.tif",
-        output = "cont_slope.tif"
+        output = output
       )
-    ),
-    StOrd_Hack = list(
-      fn = whitebox::wbt_hack_stream_order,
-      args = list(
-        streams = "dem_streams_d8_sub.tif",
-        d8_pntr = "dem_d8.tif",
-        output = "StOrd_Hack.tif"
-      )
-    ),
-    StOrd_Str = list(
-      fn = whitebox::wbt_strahler_stream_order,
-      args = list(
-        streams = "dem_streams_d8_sub.tif",
-        d8_pntr = "dem_d8.tif",
-        output = "StOrd_Str.tif"
-      )
-    ),
-    StOrd_Hort = list(
-      fn = whitebox::wbt_horton_stream_order,
-      args = list(
-        streams = "dem_streams_d8_sub.tif",
-        d8_pntr = "dem_d8.tif",
-        output = "StOrd_Hort.tif"
-      )
-    ),
-    StOrd_Shr = list(
-      fn = whitebox::wbt_shreve_stream_magnitude,
-      args = list(
-        streams = "dem_streams_d8_sub.tif",
-        d8_pntr = "dem_d8.tif",
-        output = "StOrd_Shr.tif"
-      )
-    ),
-    USChnLn_To = list(
-      fn = whitebox::wbt_length_of_upstream_channels,
-      args = list(
-        d8_pntr = "dem_d8.tif",
-        streams = "dem_streams_d8_sub.tif",
-        output = "USChnLn_To.tif"
-      )
-    )
-  )
-
-  for (attr_name in extra_attr) {
-    if (attr_name %in% names(attr_map)) {
-      entry <- attr_map[[attr_name]]
-      do.call(entry$fn, entry$args)
+    } else if (attribute %in% names(of_streams)) {
+      of_streams[[attribute]](streams = streams, d8_pntr = d8, output = output)
     }
   }
+  invisible(NULL)
 }
 
-#' Extract point-level stream attributes from raster layers
+#' Vectorise a raster of link IDs
+#'
+#' @param link_raster,d8_raster Paths of the rasters of link IDs and of the D8
+#'   pointer.
+#' @param crs CRS of the rasters.
+#' @return `sf` lines with `link_id`, on the cell centres.
 #' @noRd
-extract_stream_point_attrs <- function(temp_dir, extra_attr) {
-  id_rast <- terra::rast(file.path(temp_dir, "link_id.tif"))
-  id_pts <- terra::as.points(id_rast)
-  id_sf <- sf::st_as_sf(id_pts)
-
-  # Core attribute rasters
-  core_files <- c(
-    "link_class.tif",
-    "link_lngth.tif",
-    "trib_id.tif",
-    "USChnLn_Fr.tif"
+.vectorise_links <- function(link_raster, d8_raster, crs) {
+  shp <- sub("\\.tif$", "_lines.shp", link_raster)
+  whitebox::wbt_raster_streams_to_vector(
+    streams = link_raster,
+    d8_pntr = d8_raster,
+    output = shp
   )
-  extra_files <- paste0(extra_attr, ".tif")
-  extra_files <- extra_files[file.exists(file.path(temp_dir, extra_files))]
-  all_files <- c(core_files, extra_files)
+  lines <- sf::read_sf(shp) |>
+    dplyr::select(link_id = STRM_VAL)
+  sf::st_crs(lines) <- crs
+  .lines_to_cell_centres(lines, terra::rast(link_raster))
+}
 
-  attr_rasts <- lapply(file.path(temp_dir, all_files), terra::rast)
-  names(attr_rasts) <- gsub("\\.tif$", "", all_files)
+#' One point per stream cell, with the attributes of the cell
+#'
+#' @return `sf` points with `link_id`, the cell number `ID`, and one column
+#'   per attribute raster (names abbreviated to 10 characters).
+#' @noRd
+.stream_cell_attrs <- function(temp_dir, extra_attr) {
+  link_cells <- terra::as.points(terra::rast(file.path(temp_dir, "link_id.tif")))
 
-  extracted <- suppressWarnings(suppressMessages(
-    terra::extract(do.call(c, unname(attr_rasts)), id_pts)
+  attributes <- c("link_class", "link_lngth", "trib_id", "USChnLn_Fr", extra_attr)
+  files <- file.path(temp_dir, paste0(attributes, ".tif"))
+  rasters <- lapply(files[file.exists(files)], terra::rast)
+
+  values <- suppressWarnings(suppressMessages(
+    terra::extract(do.call(c, rasters), link_cells)
   ))
-
-  extracted <- extracted |>
-    dplyr::mutate(
-      link_type = dplyr::case_when(
-        link_class == 1 ~ "Exterior Link",
-        link_class == 2 ~ "Interior Link",
-        link_class == 3 ~ "Source Node (head water)",
-        link_class == 4 ~ "Link Node",
-        link_class == 5 ~ "Sink Node"
-      )
-    ) |>
+  values <- values |>
+    dplyr::mutate(link_type = .link_types[match(link_class, 1:5)]) |>
     tibble::tibble() |>
     dplyr::select(ID, link_class, link_type, tidyselect::everything())
 
-  names(extracted) <- abbreviate(names(extracted), 10)
-  dplyr::bind_cols(id_sf, extracted)
+  names(values) <- abbreviate(names(values), 10)
+  dplyr::bind_cols(sf::st_as_sf(link_cells), values)
 }
 
-#' Snap sampling points to stream network and split reaches
+#' Read the sampling points
+#'
+#' @param like `sf` whose CRS the points are projected to.
+#' @return `list(all, collapsed)`: the points as given (site ID column first),
+#'   and one point per site (the centroid of the site's points).
 #' @noRd
-snap_points_to_network <- function(
-  points,
-  final_points,
-  site_id_col,
-  snap_distance,
-  break_on_noSnap,
-  dem_final,
-  temp_dir
-) {
-  points <- process_input(
+.read_sampling_points <- function(points, site_id_col, like) {
+  points <- sf::st_as_sf(.process_input(
     points,
-    align_to = terra::vect(utils::head(final_points[, 1]))
-  )
+    align_to = terra::vect(utils::head(like[, 1]))
+  ))
+  if (!site_id_col %in% names(points)) {
+    cli::cli_abort("{.arg site_id_col} must be a column in {.arg points}.")
+  }
 
-  original_sf <- sf::st_as_sf(points) |>
-    dplyr::select(tidyselect::any_of(site_id_col), tidyselect::everything())
-  sf::write_sf(original_sf, file.path(temp_dir, "original_points.shp"))
-
-  # Collapse duplicates to centroids
-  points_sf <- sf::st_as_sf(points) |>
-    dplyr::filter(!sf::st_is_empty(sf::st_as_sf(points))) |>
+  collapsed <- points |>
+    dplyr::filter(!sf::st_is_empty(points)) |>
     dplyr::group_by(!!rlang::sym(site_id_col)) |>
     dplyr::summarize(
       dplyr::across(tidyselect::contains("geom"), sf::st_union)
@@ -485,13 +385,33 @@ snap_points_to_network <- function(
     sf::st_centroid() |>
     dplyr::ungroup()
 
-  if (!site_id_col %in% names(points_sf)) {
-    cli::cli_abort("{.arg site_id_col} must be a column in {.arg points}.")
-  }
+  list(
+    all = dplyr::select(points, tidyselect::any_of(site_id_col), tidyselect::everything()),
+    collapsed = collapsed
+  )
+}
 
-  # Snap to nearest interior/exterior link point
-  snap_targets <- final_points |>
+#' Snap each site to its nearest stream cell
+#'
+#' Sites snap to cells inside links, not to the first or last cell of a link
+#' (so each split leaves two pieces), nor to virtual stream cells (no stream
+#' was mapped there).
+#'
+#' @param sites `sf` points, one per site.
+#' @return `sf` with one row per stream cell that a site snapped to: the
+#'   cell's `ID`, its `link_id` and the site ID (of the first site, when
+#'   several sites snap to one cell).
+#' @noRd
+.snap_points_to_streams <- function(
+  sites,
+  stream_points,
+  site_id_col,
+  snap_distance,
+  break_on_noSnap
+) {
+  snap_targets <- stream_points |>
     dplyr::filter(
+      virtual == 0L,
       !is.na(link_type),
       !link_type %in%
         c(
@@ -507,7 +427,7 @@ snap_points_to_network <- function(
   snapped <- suppressWarnings(
     suppressMessages(
       sf::st_join(
-        points_sf,
+        sites,
         snap_targets,
         join = nngeo::st_nn,
         k = 1,
@@ -517,24 +437,24 @@ snap_points_to_network <- function(
     )
   )
 
+  # Place each site on its stream cell
   snapped <- snapped |>
     tibble::as_tibble() |>
     dplyr::select(-geometry) |>
     dplyr::left_join(
-      final_points |> dplyr::select(ID, link_id),
+      stream_points |> dplyr::select(ID, link_id),
       by = c("ID", "link_id")
     ) |>
     sf::st_as_sf()
 
-  # Handle un-snappable points
   not_snapped <- is.na(snapped$link_id)
   if (any(not_snapped)) {
     failed_ids <- snapped[[site_id_col]][not_snapped]
     msg <- paste0("Could not snap: ", paste(failed_ids, collapse = ", "))
-    if (break_on_noSnap) cli::cli_abort(msg) else warning(msg)
+    if (break_on_noSnap) cli::cli_abort("{msg}") else cli::cli_warn("{msg}")
   }
 
-  snapped <- snapped |>
+  snapped |>
     dplyr::filter(!is.na(link_id)) |>
     dplyr::select(tidyselect::any_of(site_id_col), tidyselect::everything()) |>
     dplyr::group_by(ID) |>
@@ -543,13 +463,29 @@ snap_points_to_network <- function(
       ~ utils::head(., 1)
     )) |>
     dplyr::ungroup()
+}
 
-  # Create new sub-link IDs at snap locations
-  new_pts <- final_points
-  new_pts$link_class[new_pts$ID %in% snapped$ID] <- 6
-  new_pts$link_type[new_pts$ID %in% snapped$ID] <- "Sample Point"
+#' Split the links at the cells that sites snapped to
+#'
+#' A link with sites is cut below each of them. The piece at the downstream
+#' end keeps the link's ID; the pieces above get it with a decimal that counts
+#' the sites from the downstream end (`10.1`, `10.2`; `10.01` when the link has
+#' 10 sites or more), so the outlet of a link with a decimal ID is a sampling
+#' point.
+#'
+#' @param snapped Result of `.snap_points_to_streams()`.
+#' @return `stream_points` with the new `link_id`s, the site ID column (`NA`
+#'   except at the sites' cells), and the `link_class` and `link_type` of a
+#'   sample point at those cells.
+#' @noRd
+.split_links_at_points <- function(stream_points, snapped, site_id_col) {
+  marked <- stream_points
+  at_site <- marked$ID %in% snapped$ID
+  marked$link_class[at_site] <- .link_class_sample_point
+  marked$link_type[at_site] <- .link_types[.link_class_sample_point]
 
-  new_pts <- new_pts |>
+  # The cells of the sites, numbered along their link from its downstream end
+  site_cells <- marked |>
     dplyr::left_join(
       snapped |>
         tibble::as_tibble() |>
@@ -570,9 +506,11 @@ snap_points_to_network <- function(
       link_id_new = as.numeric(paste0(link_id, ".", link_id_new))
     )
 
-  final_points <- final_points |>
-    dplyr::filter(!ID %in% new_pts$ID) |>
-    dplyr::bind_rows(new_pts) |>
+  # Every cell takes the ID of the first site cell at or below it on its
+  # link, or the link's own ID when there is none
+  stream_points |>
+    dplyr::filter(!ID %in% site_cells$ID) |>
+    dplyr::bind_rows(site_cells) |>
     dplyr::group_by(link_id) |>
     dplyr::arrange(link_id, dplyr::desc(USChnLn_Fr)) |>
     dplyr::mutate(
@@ -587,205 +525,142 @@ snap_points_to_network <- function(
     dplyr::select(link_id, tidyselect::everything()) |>
     dplyr::ungroup() |>
     dplyr::arrange(ID)
+}
 
-  snapped_out <- final_points |>
-    dplyr::select(link_id, tidyselect::any_of(site_id_col)) |>
-    dplyr::filter(
-      !is.na(link_id),
-      !dplyr::if_any(tidyselect::any_of(site_id_col), is.na)
-    )
-  sf::write_sf(snapped_out, file.path(temp_dir, "snapped_points.shp"))
+#' `link_lngth` after links were split at sampling points
+#'
+#' Each piece of a split link gets its own length. Its cells carry the length
+#' of the whole original link (read from `link_lngth.tif` before the split),
+#' which [generate_pdist()] would count once per piece. A link's length is the
+#' sum of the D8 steps out of its cells (as WhiteboxTools measures it), so the
+#' pieces add up to the original link's length, and a piece of a single cell
+#' has the length of its one step.
+#'
+#' @return `link_lngth` of every stream point: recomputed for the pieces of
+#'   split links, unchanged for the others.
+#' @noRd
+.split_link_lengths <- function(stream_points, d8) {
+  original_link <- floor(stream_points$link_id)
+  is_piece <- stream_points$link_id != original_link
+  in_split_link <- original_link %in% unique(original_link[is_piece])
 
-  # Rebuild stream raster with new link IDs
-  strm_vect <- final_points |>
+  step <- .d8_step_length(
+    terra::extract(
+      d8,
+      terra::vect(sf::st_geometry(stream_points[in_split_link, ]))
+    )[, 2],
+    terra::res(d8)
+  )
+  piece <- as.character(stream_points$link_id[in_split_link])
+  piece_length <- tapply(step, piece, sum)
+
+  link_lngth <- stream_points$link_lngth
+  link_lngth[in_split_link] <- as.numeric(piece_length[piece])
+  link_lngth
+}
+
+#' Stream lines of the links after the split at sampling points
+#'
+#' The stream cells are rasterised by their new link IDs and vectorised again.
+#' @return `sf` lines with `link_id`.
+#' @noRd
+.vectorise_split_links <- function(stream_points, temp_dir, crs) {
+  cells_file <- file.path(temp_dir, "all_points.shp")
+  link_raster <- file.path(temp_dir, "new_stream_layer.tif")
+
+  stream_points |>
     dplyr::select(link_id) |>
     dplyr::arrange(link_id) |>
-    terra::vect()
-  terra::writeVector(strm_vect, file.path(temp_dir, "all_points.shp"))
-
+    terra::vect() |>
+    terra::writeVector(cells_file)
   whitebox::wbt_vector_points_to_raster(
-    input = file.path(temp_dir, "all_points.shp"),
-    output = file.path(temp_dir, "new_stream_layer.tif"),
+    input = cells_file,
+    output = link_raster,
     field = "link_id",
     assign = "last",
     nodata = TRUE,
     base = file.path(temp_dir, "dem_final.tif")
   )
-  whitebox::wbt_raster_streams_to_vector(
-    streams = file.path(temp_dir, "new_stream_layer.tif"),
-    d8_pntr = file.path(temp_dir, "dem_d8.tif"),
-    output = file.path(temp_dir, "new_stream_layer.shp")
-  )
+  lines <- .vectorise_links(link_raster, file.path(temp_dir, "dem_d8.tif"), crs)
 
-  # Fix rounding from wbt_raster_streams_to_vector
-  un_id <- unique(final_points$link_id)
-  strm <- sf::read_sf(file.path(temp_dir, "new_stream_layer.shp")) |>
-    dplyr::select(STRM_VAL) |>
-    dplyr::rename(link_id = STRM_VAL) |>
+  # WhiteboxTools stores the IDs as single precision numbers (10.1 comes
+  # back as 10.1000004): give each line the ID it is nearest to
+  link_ids <- unique(stream_points$link_id)
+  lines |>
     dplyr::rowwise() |>
-    dplyr::mutate(link_id = un_id[which.min(abs(link_id - un_id))]) |>
+    dplyr::mutate(link_id = link_ids[which.min(abs(link_id - link_ids))]) |>
     dplyr::ungroup()
-  sf::st_crs(strm) <- terra::crs(dem_final)
-
-  list(
-    final_points = final_points,
-    snapped_points = snapped_out,
-    original_points = points_sf,
-    strm = strm
-  )
 }
 
-#' Identify upstream or downstream adjacent links via D8 flow direction
+#' The outlet cell of every link
+#'
+#' @return The row of `stream_points` at the downstream end of each link: the
+#'   link's attributes, at the point where it ends.
 #' @noRd
-identify_adjacent_links <- function(
-  final_points,
-  temp_dir,
-  direction = c("upstream", "downstream")
-) {
-  direction <- match.arg(direction)
-
-  st_r <- terra::rast(file.path(temp_dir, "dem_streams_d8_sub.tif"))
-  d8_pntr <- terra::rast(file.path(temp_dir, "dem_d8.tif"))
-
-  # Select nodes: upstream = min USChnLn_Fr, downstream = max
-  if (direction == "upstream") {
-    nodes <- final_points |>
-      dplyr::group_by(link_id) |>
-      dplyr::filter(USChnLn_Fr == min(USChnLn_Fr)) |>
-      dplyr::ungroup()
-  } else {
-    nodes <- final_points |>
-      dplyr::group_by(link_id) |>
-      dplyr::filter(USChnLn_Fr == max(USChnLn_Fr)) |>
-      dplyr::ungroup()
-  }
-
-  node_vect <- nodes |>
-    dplyr::select(ID) |>
-    dplyr::arrange(ID) |>
-    terra::vect()
-  cv <- terra::cells(d8_pntr, node_vect)
-
-  all_cell <- terra::cells(d8_pntr, terra::vect(final_points))
-  all_cell <- tibble::as_tibble(
-    dplyr::mutate(final_points, cell = all_cell[, 2])
-  )
-
-  # Get queen neighbours
-  adj_names <- c("TL", "TM", "TR", "ML", "MR", "BL", "BM", "BR")
-  cv1 <- tibble::tibble(target = cv[, 2]) |>
-    dplyr::bind_cols(
-      terra::adjacent(d8_pntr, cells = cv[, 2], directions = "queen") |>
-        as.data.frame() |>
-        stats::setNames(adj_names)
-    ) |>
-    tidyr::gather("direction", "cell_num", -target) |>
-    dplyr::arrange(target) |>
-    dplyr::filter(!is.na(cell_num), !is.nan(cell_num))
-
-  # Filter to cells on stream
-  cv1 <- cv1 |>
-    dplyr::mutate(
-      on_stream = data.frame(
-        terra::extract(st_r, terra::xyFromCell(st_r, cell_num))
-      )$dem_streams_d8_sub
-    ) |>
-    dplyr::filter(on_stream == 1)
-
-  # Join link/trib IDs
-  cv1 <- cv1 |>
-    dplyr::left_join(
-      all_cell |> dplyr::select(link_id, cell),
-      by = c("cell_num" = "cell")
-    ) |>
-    dplyr::left_join(
-      all_cell |> dplyr::select(trib_id, cell),
-      by = c("cell_num" = "cell")
-    ) |>
-    dplyr::left_join(
-      all_cell |> dplyr::select(target_link_id = link_id, cell),
-      by = c("target" = "cell")
-    ) |>
-    dplyr::left_join(
-      all_cell |> dplyr::select(target_trib_id = trib_id, cell),
-      by = c("target" = "cell")
-    )
-
-  # Determine flow direction
-  if (direction == "upstream") {
-    # Neighbours whose flow points INTO the target cell
-    flow_dir_col <- "cell_num"
-    flow_map <- c(
-      TL = 4,
-      TM = 8,
-      TR = 16,
-      ML = 2,
-      MR = 32,
-      BL = 1,
-      BM = 128,
-      BR = 64
-    )
-  } else {
-    # Target cell flow direction points to neighbour
-    flow_dir_col <- "target"
-    flow_map <- c(
-      TL = 64,
-      TM = 128,
-      TR = 1,
-      ML = 32,
-      MR = 2,
-      BL = 16,
-      BM = 8,
-      BR = 4
-    )
-  }
-
-  cv2 <- cv1 |>
-    dplyr::mutate(
-      flow_dir = terra::extract(
-        d8_pntr,
-        terra::xyFromCell(d8_pntr, .data[[flow_dir_col]])
-      )$dem_d8
-    ) |>
-    dplyr::mutate(
-      flow_in = purrr::map2_lgl(direction, flow_dir, function(dir, fd) {
-        !is.na(fd) && !is.na(flow_map[dir]) && fd == flow_map[dir]
-      })
-    ) |>
-    dplyr::group_by(target) |>
-    dplyr::mutate(n_inflows = sum(flow_in)) |>
+.link_outlets <- function(stream_points) {
+  stream_points |>
+    dplyr::group_by(link_id) |>
+    dplyr::filter(USChnLn_Fr == max(USChnLn_Fr)) |>
     dplyr::ungroup()
+}
 
-  # Build result table
-  prefix <- if (direction == "upstream") "us" else "ds"
+#' The links directly upstream and downstream of every link
+#'
+#' The last cell of a link drains, under the D8 pointer, into the first cell
+#' of the link below it. Those steps from one link into another are all there
+#' is to know: read forwards they give each link's downstream link, read
+#' backwards the links upstream of it.
+#'
+#' @param stream_points `sf` points, one per stream cell, with `link_id` and
+#'   `trib_id`.
+#' @param d8 `SpatRaster`: whitebox D8 pointer.
+#' @return `list(upstream, downstream)`: tibbles with `link_id`, `trib_id` and
+#'   the neighbours' IDs in `ustrib_id1`, `ustrib_id2`, ..., `uslink_id1`, ...
+#'   (several links can flow into one) and `dstrib_id1`, `dslink_id1`. Links
+#'   without a neighbour on a side have no row in that table.
+#' @noRd
+.adjacent_links <- function(stream_points, d8) {
+  cell <- terra::cells(d8, terra::vect(stream_points))[, 2]
+  drains_to <- .d8_downstream_index(cell, d8)
 
-  result <- cv2 |>
-    dplyr::filter(flow_in) |>
+  steps <- tibble::tibble(
+    from_cell = cell,
+    from_link = stream_points$link_id,
+    from_trib = stream_points$trib_id,
+    to_cell = cell[drains_to],
+    to_link = stream_points$link_id[drains_to],
+    to_trib = stream_points$trib_id[drains_to]
+  )
+  between_links <- dplyr::filter(steps, !is.na(to_cell), from_link != to_link)
+
+  # Links that flow into the same link are numbered by the position of their
+  # last cell (row by row from the top left), as are the tables' rows
+  upstream <- between_links |>
+    dplyr::arrange(to_cell, from_cell) |>
     dplyr::select(
-      n_inflows,
-      link_id,
-      trib_id,
-      target_link_id,
-      target_trib_id
+      link_id = to_link,
+      trib_id = to_trib,
+      ustrib_id = from_trib,
+      uslink_id = from_link
     ) |>
-    dplyr::group_by(target_link_id, target_trib_id) |>
-    dplyr::mutate(nm = dplyr::row_number()) |>
+    dplyr::group_by(link_id, trib_id) |>
+    dplyr::mutate(nth = dplyr::row_number()) |>
     dplyr::ungroup() |>
-    dplyr::rename(
-      !!paste0(prefix, "trib_id") := trib_id,
-      !!paste0(prefix, "link_id") := link_id
-    ) |>
     tidyr::pivot_wider(
-      id_cols = c(target_link_id, target_trib_id),
-      names_from = nm,
+      id_cols = c(link_id, trib_id),
+      names_from = nth,
       names_sep = "",
-      values_from = c(
-        !!paste0(prefix, "trib_id"),
-        !!paste0(prefix, "link_id")
-      )
-    ) |>
-    dplyr::rename(link_id = target_link_id, trib_id = target_trib_id)
+      values_from = c(ustrib_id, uslink_id)
+    )
 
-  names(result) <- abbreviate(names(result), 10)
-  result
+  downstream <- between_links |>
+    dplyr::arrange(from_cell) |>
+    dplyr::transmute(
+      link_id = from_link,
+      trib_id = from_trib,
+      dstrib_id1 = to_trib,
+      dslink_id1 = to_link
+    )
+
+  list(upstream = upstream, downstream = downstream)
 }

@@ -1,0 +1,74 @@
+url: https://p-schaefer.github.io/ihydro/
+
+template:
+  bootstrap: 5
+  bslib:
+    primary: "#1f5f8b"
+
+home:
+  title: "ihydro: Integrated hydrology tools for aquatic environmental science"
+
+navbar:
+  structure:
+    left: [intro, reference, articles, news]
+    right: [search, github]
+
+articles:
+- title: Workflow in detail
+  navbar: Workflow in detail
+  desc: >
+    The workflow of "Get started", one part at a time.
+  contents:
+  - hydrology
+  - network-terms
+  - stream-keep
+  - pairwise-distances
+  - landscape-attributes
+- title: Modelling
+  navbar: Modelling
+  desc: >
+    Using ihydro products in predictive models and spatial stream network
+    models.
+  contents:
+  - articles/modelling
+  - ssn
+
+reference:
+- title: Hydrology workflow
+  desc: >
+    Build the stream network from a DEM. `process_hydrology()` runs the
+    other steps in one call.
+  contents:
+  - process_hydrology
+  - process_flowdir
+  - generate_vectors
+  - trace_flowpaths
+  - generate_pdist
+  - get_catchment
+- title: Landscape attributes
+  desc: Prepare layers of interest and summarise them over catchments.
+  contents:
+  - process_loi
+  - prep_weights
+  - fasttrib_points
+- title: Spatial autocorrelation
+  desc: >
+    Account for the resemblance of nearby reaches: with folds of
+    neighbouring sites for cross-validation, with an autocovariate as a
+    predictor, or with a spatial stream network model.
+  contents:
+  - pairwise_matrix
+  - combine_networks
+  - autocovariate
+  - step_autocovariate
+  - ihydro_to_ssn
+- title: Working with ihydro objects
+  contents:
+  - as.ihydro
+  - ihydro-methods
+  - ihydro_layers
+  - read_ihydro
+- title: Example data and package
+  contents:
+  - ex_data
+  - ihydro-package

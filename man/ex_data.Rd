@@ -2,7 +2,7 @@
 % Please edit documentation in R/ex_data.R
 \name{ex_data}
 \alias{ex_data}
-\title{Access example data layers included in the package}
+\title{Load an example data layer}
 \usage{
 ex_data(
   layer = c("elev_ned_30m.tif", "geology.shp", "lakes.shp", "landuse_r.tif",
@@ -10,28 +10,42 @@ ex_data(
 )
 }
 \arguments{
-\item{layer}{Character. Name of the example layer to load. Must be one of:
-"elev_ned_30m.tif", "geology.shp", "lakes.shp", "landuse_r.tif",
-"pointsources.shp", "sites_nc.shp", "streams.shp"}
+\item{layer}{Character. The layer to load; one of the file names listed in
+Details. Default \code{"elev_ned_30m.tif"}.}
 }
 \value{
-A \code{SpatRaster} or \code{SpatVector} object, depending on the layer.
+A \code{SpatRaster} for the \code{.tif} layers, and a \code{SpatVector} for the
+\code{.shp} layers.
 }
 \description{
-Access example data layers included in the package
+Loads one of the example layers that come with the package: a DEM, mapped
+streams, sampling sites and landscape layers of a small area in North
+Carolina, USA.
 }
 \details{
-Original source of data: https://github.com/MiKatt/openSTARS
+The layers are those of the 'openSTARS' package
+(\url{https://github.com/MiKatt/openSTARS}), and are read from a zip archive
+in the package:
+\itemize{
+\item \code{"elev_ned_30m.tif"}: elevation (DEM), 30 m cells;
+\item \code{"streams.shp"}: mapped streams;
+\item \code{"sites_nc.shp"}: sampling sites, with \code{site_id} and a response \code{value};
+\item \code{"landuse_r.tif"}: land use classes (raster);
+\item \code{"geology.shp"}: geology polygons;
+\item \code{"lakes.shp"}: lake polygons;
+\item \code{"pointsources.shp"}: point sources.
+}
 }
 \examples{
 \dontrun{
-ex_data("elev_ned_30m.tif") # example DEM raster
-ex_data("geology.shp") # example geology vector
-ex_data("lakes.shp") # example lakes vector
-ex_data("landuse_r.tif") # example land use raster
-ex_data("pointsources.shp") # example point sources vector
-ex_data("sites_nc.shp") # example sampling sites vector
-ex_data("streams.shp") # example stream network vector
+dem <- ex_data("elev_ned_30m.tif")
+streams <- ex_data("streams.shp")
+
+terra::plot(dem)
+terra::plot(streams, col = "blue", add = TRUE)
 }
 
+}
+\seealso{
+\code{\link[=process_hydrology]{process_hydrology()}}, whose examples use these layers.
 }

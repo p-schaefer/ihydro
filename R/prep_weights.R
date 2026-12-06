@@ -1,11 +1,11 @@
 #' Prepare inverse distance weights
 #'
-#' Computes stream-targeted (iFLS, HAiFLS) and point-targeted (iFLO, HAiFLO)
-#' inverse distance weights and stores them in a GeoPackage.
-#' Stream-targeted weights are calculated for all stream links, while point-targeted
-#' weights are calculated for a subset of target points (e.g., sample points) to save time and storage.
-#' The function checks for existing weights in the output GeoPackage and only calculates missing ones.
-#' It uses parallel processing to speed up the computation of point-targeted weights, which can be time-consuming.
+#' Computes the weighting layers used by [fasttrib_points()] for
+#' distance-weighted landscape attributes: stream-targeted weights (iFLS,
+#' HAiFLS), which fall with the flow distance to the nearest stream, and
+#' outlet-targeted weights (iFLO, HAiFLO), which fall with the flow distance
+#' to the outlet of a catchment. The weights are written to a new GeoPackage,
+#' which can be reused for any set of layers of interest.
 #'
 #' @details
 #' The weighting layers follow the definitions of `hydroweight::hydroweight()`,
@@ -17,88 +17,89 @@
 #'   the target's upstream subbasins (`NA` elsewhere).
 #' - **HAiFLO** = `iFLO * (dem_accum_d8 + 1)`, with the outlet cell set to `NA`.
 #'
+#' Stream-targeted weights are one raster each, for the whole DEM.
+#' Outlet-targeted weights differ for every target, and are computed only for
+#' the requested targets (`sample_points`, `link_id`), in parallel over the
+#' workers of the current [future::plan()]. They are stored unnested: the
+#' weights of targets whose catchments do not overlap share one raster, one
+#' per group of the `unnest_catchment` table (see [trace_flowpaths()]), named
+#' `iFLO_unn_group<id>` and `HAiFLO_unn_group<id>`. The catchments of a
+#' group that were not requested are `NA` in its raster. The targets are
+#' listed in the table `weight_targets`, and [fasttrib_points()] refuses an
+#' `iDW_file` that lacks the weights of its targets.
+#'
 #' Weight files made by ihydro 0.0.3 and earlier used a different (and for
 #' many catchments wrong) iFLO/HAiFLO definition and should be rebuilt.
 #'
-#' Point-targeted (iFLO, HAiFLO) inverse distance weights are calculated and stored in unnested format,
-#' meaning that weights for different target points may be stored in the same raster layer, if they do
-#' not overlap. This allows for more efficient storage and retrieval of weights for specific target points
-#' without having to load many layers.
-#'
-#' @param input An `ihydro` object.
-#' @param output_filename Path of the GeoPackage to write the weights to. Must
-#'   end in `.gpkg` and not exist yet.
-#' @param sample_points Character vector of site IDs, or `NULL` for all.
-#' @param link_id Character vector of link IDs, or `NULL`.
-#' @param weighting_scheme Character vector of weighting schemes.
-#' @param inv_function Inverse distance function.
+#' @param input An `ihydro` object from [trace_flowpaths()] or
+#'   [process_hydrology()].
+#' @param output_filename Character. Path of the GeoPackage to write the
+#'   weights to. It must end in `.gpkg` and not exist yet.
+#' @param sample_points Character vector of site IDs (values of the
+#'   `site_id_col` column given to [generate_vectors()]), or `NULL` (default).
+#' @param link_id Character vector of link IDs, or `NULL` (default). With both
+#'   `sample_points` and `link_id` `NULL`, the outlet-targeted weights of all links are computed; with both
+#'   given, the links of either.
+#' @param weighting_scheme Character vector. The weights to compute: any of
+#'   `"iFLS"`, `"HAiFLS"`, `"iFLO"` and `"HAiFLO"`. Default: all of them.
+#' @param inv_function Function of the flow distance (in meters) that gives
+#'   the weight. Default `function(x) (x * 0.001 + 1)^-1`.
 #' @param return_products Logical. If `TRUE`, the weight rasters are also
-#'   returned in the result.
-#' @param mem_fraction Not used (terra manages memory for the windowed
-#'   per-group computations); kept for compatibility.
-#' @param temp_dir Temporary file directory. Removed at the end only if this
-#'   call created it.
-#' @param verbose Logical.
+#'   returned in the result, one element per scheme: a single-layer
+#'   `SpatRaster` for iFLS and HAiFLS, and for iFLO and HAiFLO a `SpatRaster`
+#'   with one layer per unnested group. Default `FALSE`.
+#' @param mem_fraction Not used (terra manages the memory of the per-group
+#'   computations); kept for compatibility.
+#' @param temp_dir Character, or `NULL` (default) for a new temporary
+#'   directory. Directory for intermediate files. It is removed at the end
+#'   only if this call created it.
+#' @param verbose Logical. If `TRUE`, progress messages are printed. Default
+#'   `FALSE`.
 #'
-#' @return An `ihydro` object pointing to the weight file.
+#' @return An `ihydro` object for the weight file. The GeoPackage holds the
+#'   weight rasters, the tables `weight_targets` (the targets with
+#'   outlet-targeted weights) and `weight_meta` (`inv_function`), and the
+#'   polygon `DEM_Extent`.
 #'
-#' @export
+#' @seealso [fasttrib_points()], which uses the weights (and computes them in
+#'   a temporary file when it is given none), and
+#'   `vignette("landscape-attributes")`.
+#'
 #' @examples
 #' \dontrun{
-#' # Example usage
-#'
-#' future::plan(future::multisession(workers = 3))
-#'
-#' tdir <- tempdir()
-#'
-#' ex_dem <- ex_data("elev_ned_30m.tif")
-#' ex_streams <- ex_data("streams.shp")
-#' ex_points <- ex_data("sites_nc.shp")
-#' output_gpkg <- file.path(tdir, "output.gpkg")
-#'
-#' # Process Hydrology
-#' ihydro_obj <- ihydro::process_hydrology(
-#'    dem = ex_dem,
-#'    threshold = 1000,
-#'    burn_streams = ex_streams,
-#'    burn_depth = 5,
-#'    burn_slope_dist = 250,
-#'    burn_slope_depth = 5,
-#'    min_length = 3,
-#'    depression_corr = "breach",
-#'    points = ex_points,
-#'    site_id_col = "site_id",
-#'    snap_distance = 150,
-#'    break_on_noSnap = FALSE,
-#'    pwise_dist = TRUE,
-#'    pwise_all_links = TRUE,
-#'    output_filename = output_gpkg,
-#'    return_products = TRUE,
-#'    verbose = TRUE
+#' # A stream network with sampling points, from the example data
+#' hydro <- process_hydrology(
+#'   dem = ex_data("elev_ned_30m.tif"),
+#'   output_filename = file.path(tempdir(), "hydro.gpkg"),
+#'   threshold = 1000L,
+#'   burn_streams = ex_data("streams.shp"),
+#'   burn_depth = 5,
+#'   depression_corr = "breach",
+#'   points = ex_data("sites_nc.shp"),
+#'   site_id_col = "site_id",
+#'   snap_distance = 250,
+#'   break_on_noSnap = FALSE
 #' )
 #'
-#' # Prep Weights
-#' weight_file <- file.path(tdir, "weights.gpkg")
-#' ihydro_weights <- ihydro::prep_weights(
-#'    input = ihydro_obj,
-#'    output_filename = weight_file,
-#'    sample_points = c("1", "25", "80"),
-#'    link_id = c("100", "200", "800"),
-#'    weighting_scheme = c("iFLS", "HAiFLS", "iFLO", "HAiFLO"),
-#'    inv_function = function(x) (x * 0.001 + 1)^-1,
-#'    verbose = TRUE
+#' weights <- prep_weights(
+#'   input = hydro,
+#'   output_filename = file.path(tempdir(), "weights.gpkg"),
+#'   sample_points = c("1", "25", "80"),
+#'   weighting_scheme = c("iFLS", "HAiFLS", "iFLO", "HAiFLO")
 #' )
 #'
-#' lookup_tbl <- ihydro::read_ihydro(ihydro_weights,"unnest_catchment")
-#' weight_id <- dplyr::filter(lookup_tbl, link_id == "800")$unn_group
+#' ihydro_layers(weights)
 #'
-#' weight_rast <- ihydro::read_ihydro(ihydro_weights, paste0("iFLO_unn_group", weight_id))
+#' # The stream-targeted weights of the whole DEM
+#' terra::plot(read_ihydro(weights, "iFLS"))
 #'
-#' terra::plot(weight_rast)
-#'
+#' # The outlet-targeted weights of a target are in the raster of its group
+#' targets <- read_ihydro(weights, "weight_targets")
+#' targets
+#' terra::plot(read_ihydro(weights, paste0("iFLO_unn_group", targets$unn_group[1])))
 #' }
 #'
-
+#' @export
 prep_weights <- function(
   input,
   output_filename,
@@ -112,105 +113,49 @@ prep_weights <- function(
   verbose = FALSE
 ) {
   .check_ihydro(input)
-
-  if (!grepl("\\.gpkg$", output_filename)) {
-    cli::cli_abort("{.arg output_filename} must end in {.val .gpkg}.")
-  }
-  if (file.exists(output_filename)) {
-    cli::cli_abort("{.arg output_filename} already exists.")
-  }
+  .check_gpkg_path(output_filename, new = TRUE)
 
   weighting_scheme <- match.arg(weighting_scheme, several.ok = TRUE)
+  stream_targeted <- any(grepl("iFLS", weighting_scheme)) # iFLS, HAiFLS
+  outlet_targeted <- any(grepl("iFLO", weighting_scheme)) # iFLO, HAiFLO
 
   temp_dir <- .ensure_temp_dir(temp_dir)
   on.exit(.cleanup_temp_dir(temp_dir), add = TRUE)
+  .local_tool_options()
 
-  old_tool_opts <- .snapshot_tool_options()
-  on.exit(.restore_tool_options(old_tool_opts), add = TRUE)
-  whitebox::wbt_options(
-    exe_path = whitebox::wbt_exe_path(),
-    verbose = verbose > 2
-  )
-
-  target_ids <- .target_id_fun(
+  target_ids <- .resolve_targets(
     db_fp = input$outfile,
     sample_points = sample_points,
     link_id = link_id
   )
 
-  # ── Write rasters to temp ───────────────────────────────────────────────
-  if (verbose) {
-    cli::cli_alert_info("Gathering necessary layers")
+  # ── The rasters the weights are computed from ───────────────────────────
+  .say(verbose, "Gathering necessary layers")
+  temp_file <- function(name) file.path(temp_dir, name)
+
+  accum <- read_ihydro(input, "dem_accum_d8")
+  # hydroweight counts the cell itself: flow accumulation + 1
+  flow_accum <- terra::app(accum, fun = function(x) x + 1)
+  terra::writeRaster(
+    accum,
+    temp_file("dem_accum_d8.tif"),
+    overwrite = TRUE,
+    datatype = "FLT4S"
+  )
+
+  dem <- read_ihydro(input, "dem_final")
+  dem_crs <- terra::crs(dem)
+  if (outlet_targeted) {
+    .rasterize_network_outlets(input, dem, temp_dir)
   }
+  terra::writeRaster(
+    dem,
+    temp_file("dem_final.tif"),
+    overwrite = TRUE,
+    datatype = "FLT4S"
+  )
 
-  lyr_sel <- c("dem_accum_d8", "dem_final")
-  target_S <- NULL
-  target_O <- NULL
-
-  n_cores <- .n_workers()
-
-  for (lyr in lyr_sel) {
-    targ_rast <- read_ihydro(input, lyr)
-    if (lyr == "dem_final") {
-      dem_crs <- terra::crs(targ_rast)
-
-      if (any(grepl("iFLO", weighting_scheme))) {
-        target_O <- dplyr::left_join(
-          read_ihydro(input, "stream_links"),
-          read_ihydro(input, "stream_links_attr"),
-          by = "link_id"
-        )
-
-        target_O <- dplyr::filter(
-          target_O,
-          is.na(dstrib_id1)
-        )
-
-        dem_outline <- terra::clamp(targ_rast, 1, 1)
-        dem_outline <- terra::as.polygons(dem_outline)
-        dem_outline <- terra::as.lines(dem_outline)
-        dem_outline <- terra::buffer(
-          dem_outline,
-          width = terra::res(targ_rast)[[1]] * 2
-        )
-        dem_outline <- sf::st_as_sf(dem_outline)
-
-        target_O <- sf::st_filter(
-          target_O,
-          dem_outline
-        )
-
-        target_O <- target_O[, "link_id", drop = FALSE]
-        target_O$link_id <- 1L
-
-        sf::write_sf(
-          target_O,
-          file.path(temp_dir, paste0("target_O.shp"))
-        )
-
-        whitebox::wbt_vector_points_to_raster(
-          input = file.path(temp_dir, paste0("target_O.shp")),
-          output = file.path(temp_dir, paste0("target_O.tif")),
-          base = file.path(temp_dir, paste0(lyr_sel[[1]], ".tif")),
-          field = "link_id",
-          verbose_mode = FALSE,
-          compress_rasters = FALSE
-        )
-      }
-    }
-    if (lyr == "dem_accum_d8") {
-      flow_accum <- terra::app(targ_rast, fun = function(x) x + 1)
-    }
-
-    terra::writeRaster(
-      targ_rast,
-      file.path(temp_dir, paste0(lyr, ".tif")),
-      overwrite = TRUE,
-      datatype = "FLT4S"
-    )
-  }
-
-  # ── Generating Output ──────────────────────────────
+  # ── Write the weights ───────────────────────────────────────────────────
   flow_accum |>
     terra::ext() |>
     terra::as.polygons(crs = terra::crs(flow_accum)) |>
@@ -223,119 +168,32 @@ prep_weights <- function(
       delete_dsn = FALSE
     )
 
-  # ── Stream-targeted weights (iFLS, HAiFLS) ──────────────────────────────
-  if (any(grepl("iFLS", weighting_scheme))) {
-    if (verbose) {
-      cli::cli_alert_info("Preparing stream-targeted inverse distance weights")
-    }
-
-    target_S <- terra::writeRaster(
-      read_ihydro(input, "dem_streams_d8_sub"),
-      file.path(temp_dir, "dem_streams_d8_sub.tif"),
-      overwrite = TRUE,
-      datatype = "FLT4S",
-      gdal = c("COMPRESS=NONE")
+  if (stream_targeted) {
+    .say(verbose, "Preparing stream-targeted inverse distance weights")
+    .write_stream_weights(
+      input,
+      flow_accum = flow_accum,
+      inv_function = inv_function,
+      weighting_scheme = weighting_scheme,
+      dem_crs = dem_crs,
+      temp_dir = temp_dir,
+      output_filename = output_filename
     )
-
-    whitebox::wbt_downslope_distance_to_stream(
-      dem = file.path(temp_dir, "dem_final.tif"),
-      streams = file.path(temp_dir, "dem_streams_d8_sub.tif"),
-      output = file.path(temp_dir, "wbt_dist_to_stream.tif"),
-      verbose_mode = FALSE
-    )
-
-    iFLS <- terra::rast(file.path(temp_dir, "wbt_dist_to_stream.tif"))
-    iFLS_inv <- terra::app(iFLS, fun = inv_function)
-    terra::crs(iFLS_inv) <- dem_crs
-    names(iFLS_inv) <- "iFLS"
-
-    if ("iFLS" %in% weighting_scheme) {
-      .write_raster_gpkg(iFLS_inv, output_filename)
-    }
-
-    if ("HAiFLS" %in% weighting_scheme) {
-      HAiFLS_inv <- iFLS_inv * flow_accum
-      HAiFLS_inv <- terra::mask(HAiFLS_inv, target_S, maskvalues = 1)
-      names(HAiFLS_inv) <- "HAiFLS"
-      .write_raster_gpkg(HAiFLS_inv, output_filename)
-    }
   }
 
-  # ── Outlet-targeted weights (iFLO, HAiFLO) ──────────────────────────────
-  if (any(grepl("iFLO", weighting_scheme))) {
-    if (verbose) {
-      cli::cli_alert_info("Preparing outlet-targeted inverse distance weights")
-    }
-
-    dist_to_outlet_path <- file.path(temp_dir, "wbt_dist_to_outlet.tif")
-
-    whitebox::wbt_downslope_distance_to_stream(
-      dem = file.path(temp_dir, "dem_final.tif"),
-      streams = file.path(temp_dir, "target_O.tif"),
-      output = dist_to_outlet_path,
-      verbose_mode = FALSE
+  if (outlet_targeted) {
+    .say(verbose, "Preparing outlet-targeted inverse distance weights")
+    .write_outlet_weights(
+      input,
+      target_ids = target_ids,
+      flow_accum = flow_accum,
+      inv_function = inv_function,
+      weighting_scheme = weighting_scheme,
+      dem_crs = dem_crs,
+      temp_dir = temp_dir,
+      output_filename = output_filename,
+      verbose = verbose
     )
-
-    unnest_catchment <- read_ihydro(input, "unnest_catchment") |>
-      dplyr::group_by(unn_group) |>
-      dplyr::filter(any(link_id %in% target_ids$link_id)) |>
-      dplyr::ungroup()
-    unnest_catchment$link_id <- as.character(unnest_catchment$link_id)
-
-    o_plan <- .outlet_plan(
-      db_fp = input$outfile,
-      unnest_catchment = unnest_catchment,
-      dist_to_outlet_path = dist_to_outlet_path,
-      temp_dir = temp_dir
-    )
-
-    arg_list <- lapply(names(o_plan$groups), function(g) {
-      list(
-        unn_group = g,
-        group = o_plan$groups[[g]]$table,
-        outlet_xy = o_plan$groups[[g]]$outlet_xy,
-        window = o_plan$groups[[g]]$window,
-        temp_dir = temp_dir,
-        dist_to_outlet_path = dist_to_outlet_path,
-        subb_idx_path = o_plan$subb_idx_path,
-        accum_path = file.path(temp_dir, "dem_accum_d8.tif"),
-        inv_function = list(inv_function),
-        weighting_scheme = list(weighting_scheme),
-        n_cores = n_cores
-      )
-    })
-
-    dem_ext <- terra::ext(flow_accum)
-    write_group <- function(path) {
-      rast_in <- terra::rast(path)
-      terra::crs(rast_in) <- dem_crs
-      for (ii in names(rast_in)) {
-        .write_raster_gpkg(terra::extend(rast_in[[ii]], dem_ext), output_filename)
-      }
-      rm(rast_in)
-      file.remove(path)
-    }
-
-    progressr::handlers(progressr::handler_cli(
-      format = "{cli::pb_bar} {cli::pb_percent} | {cli::pb_eta_str}"
-    ))
-    progressr::with_progress(enable = verbose, {
-      p <- progressr::progressor(steps = length(arg_list))
-      arg_list <- lapply(arg_list, function(args) {
-        args$progressor <- p
-        args
-      })
-      # Each group is written to the GeoPackage (and its temporary file
-      # removed) as soon as it is done, so at most about n_workers group files
-      # exist at once.
-      .run_rolling(
-        arg_list,
-        fun = .O_target_worker,
-        n_workers = n_cores,
-        on_value = write_group,
-        packages = c("terra", "ihydro")
-      )
-    })
   }
 
   sf::write_sf(
@@ -353,14 +211,218 @@ prep_weights <- function(
   output <- list(outfile = output_filename)
 
   if (return_products) {
+    weights <- as_ihydro(output_filename)
+    weight_layers <- ihydro_layers(weights)$layer_name
     rast_list <- lapply(
-      setNames(weighting_scheme, weighting_scheme),
-      function(x) read_ihydro(as_ihydro(output_filename), x)
+      stats::setNames(weighting_scheme, weighting_scheme),
+      function(scheme) {
+        if (scheme %in% weight_layers) {
+          return(read_ihydro(weights, scheme))
+        }
+        # iFLO / HAiFLO are stored as one layer per unnested group
+        group_layers <- grep(
+          paste0("^", scheme, "_unn_group"),
+          weight_layers,
+          value = TRUE
+        )
+        if (length(group_layers) == 0L) {
+          return(NULL)
+        }
+        terra::rast(lapply(group_layers, function(l) read_ihydro(weights, l)))
+      }
     )
-    output <- c(output, rast_list)
+    output <- c(output, rast_list[!vapply(rast_list, is.null, logical(1))])
   }
 
   structure(output, class = "ihydro")
+}
+
+
+#' Rasterise the outlets of the network, as `target_O.tif`
+#'
+#' The outlets are the links without a downstream link that end within two
+#' cells of the edge of the DEM. The outlet-targeted weights are measured
+#' along the flow paths to them.
+#' @noRd
+.rasterize_network_outlets <- function(input, dem, temp_dir) {
+  outlets <- dplyr::left_join(
+    read_ihydro(input, "stream_links"),
+    read_ihydro(input, "stream_links_attr"),
+    by = "link_id"
+  )
+  outlets <- dplyr::filter(outlets, is.na(dstrib_id1))
+
+  dem_edge <- terra::clamp(dem, 1, 1) |>
+    terra::as.polygons() |>
+    terra::as.lines() |>
+    terra::buffer(width = terra::res(dem)[[1]] * 2) |>
+    sf::st_as_sf()
+  outlets <- sf::st_filter(outlets, dem_edge)
+
+  outlets <- outlets[, "link_id", drop = FALSE]
+  outlets$link_id <- 1L
+  sf::write_sf(outlets, file.path(temp_dir, "target_O.shp"))
+
+  whitebox::wbt_vector_points_to_raster(
+    input = file.path(temp_dir, "target_O.shp"),
+    output = file.path(temp_dir, "target_O.tif"),
+    base = file.path(temp_dir, "dem_accum_d8.tif"),
+    field = "link_id",
+    verbose_mode = FALSE,
+    compress_rasters = FALSE
+  )
+  invisible(NULL)
+}
+
+#' Compute and write the stream-targeted weights (iFLS, HAiFLS)
+#'
+#' iFLS = inv(flow distance to the nearest stream); HAiFLS = iFLS * (flow
+#' accumulation + 1), with the stream cells set to `NA`.
+#' @noRd
+.write_stream_weights <- function(
+  input,
+  flow_accum,
+  inv_function,
+  weighting_scheme,
+  dem_crs,
+  temp_dir,
+  output_filename
+) {
+  streams <- terra::writeRaster(
+    read_ihydro(input, "dem_streams_d8_sub"),
+    file.path(temp_dir, "dem_streams_d8_sub.tif"),
+    overwrite = TRUE,
+    datatype = "FLT4S",
+    gdal = c("COMPRESS=NONE")
+  )
+  whitebox::wbt_downslope_distance_to_stream(
+    dem = file.path(temp_dir, "dem_final.tif"),
+    streams = file.path(temp_dir, "dem_streams_d8_sub.tif"),
+    output = file.path(temp_dir, "wbt_dist_to_stream.tif"),
+    verbose_mode = FALSE
+  )
+
+  iFLS <- terra::app(
+    terra::rast(file.path(temp_dir, "wbt_dist_to_stream.tif")),
+    fun = inv_function
+  )
+  terra::crs(iFLS) <- dem_crs
+  names(iFLS) <- "iFLS"
+  if ("iFLS" %in% weighting_scheme) {
+    .write_raster_gpkg(iFLS, output_filename)
+  }
+
+  if ("HAiFLS" %in% weighting_scheme) {
+    HAiFLS <- iFLS * flow_accum
+    HAiFLS <- terra::mask(HAiFLS, streams, maskvalues = 1)
+    names(HAiFLS) <- "HAiFLS"
+    .write_raster_gpkg(HAiFLS, output_filename)
+  }
+  invisible(NULL)
+}
+
+#' Compute and write the outlet-targeted weights (iFLO, HAiFLO)
+#'
+#' One layer per unnested group of targets (catchments that do not overlap),
+#' named `<scheme>_unn_group<group>`, and the table `weight_targets`.
+#' @noRd
+.write_outlet_weights <- function(
+  input,
+  target_ids,
+  flow_accum,
+  inv_function,
+  weighting_scheme,
+  dem_crs,
+  temp_dir,
+  output_filename,
+  verbose
+) {
+  n_cores <- .n_workers()
+  dist_to_outlet_path <- file.path(temp_dir, "wbt_dist_to_outlet.tif")
+
+  whitebox::wbt_downslope_distance_to_stream(
+    dem = file.path(temp_dir, "dem_final.tif"),
+    streams = file.path(temp_dir, "target_O.tif"),
+    output = dist_to_outlet_path,
+    verbose_mode = FALSE
+  )
+
+  # Only the requested targets: the other catchments of their groups are not
+  # computed (their cells stay NA in the group layers). The targets are
+  # listed in `weight_targets`, which fasttrib_points() checks.
+  unnest_catchment <- read_ihydro(input, "unnest_catchment")
+  unnest_catchment$link_id <- as.character(unnest_catchment$link_id)
+  unnest_catchment <- unnest_catchment[
+    unnest_catchment$link_id %in% as.character(target_ids$link_id),
+  ]
+
+  o_plan <- .outlet_plan(
+    db_fp = input$outfile,
+    unnest_catchment = unnest_catchment,
+    dist_to_outlet_path = dist_to_outlet_path,
+    temp_dir = temp_dir
+  )
+
+  arg_list <- lapply(names(o_plan$groups), function(g) {
+    list(
+      unn_group = g,
+      group = o_plan$groups[[g]]$table,
+      outlet_xy = o_plan$groups[[g]]$outlet_xy,
+      window = o_plan$groups[[g]]$window,
+      temp_dir = temp_dir,
+      dist_to_outlet_path = dist_to_outlet_path,
+      subb_idx_path = o_plan$subb_idx_path,
+      accum_path = file.path(temp_dir, "dem_accum_d8.tif"),
+      inv_function = list(inv_function),
+      weighting_scheme = list(weighting_scheme),
+      n_cores = n_cores
+    )
+  })
+
+  dem_ext <- terra::ext(flow_accum)
+  write_group <- function(path) {
+    rast_in <- terra::rast(path)
+    terra::crs(rast_in) <- dem_crs
+    for (ii in names(rast_in)) {
+      .write_raster_gpkg(terra::extend(rast_in[[ii]], dem_ext), output_filename)
+    }
+    rm(rast_in)
+    file.remove(path)
+  }
+
+  progressr::handlers(progressr::handler_cli(
+    format = "{cli::pb_bar} {cli::pb_percent} | {cli::pb_eta_str}"
+  ))
+  progressr::with_progress(enable = verbose, {
+    p <- progressr::progressor(steps = length(arg_list))
+    arg_list <- lapply(arg_list, function(args) {
+      args$progressor <- p
+      args
+    })
+    # Each group is written to the GeoPackage (and its temporary file
+    # removed) as soon as it is done, so at most about n_workers group files
+    # exist at once.
+    .run_rolling(
+      arg_list,
+      fun = .outlet_weights_worker,
+      n_workers = n_cores,
+      on_value = write_group,
+      packages = c("terra", "ihydro")
+    )
+  })
+
+  sf::write_sf(
+    data.frame(
+      link_id = unnest_catchment$link_id,
+      unn_group = as.character(unnest_catchment$unn_group)
+    ),
+    output_filename,
+    layer = "weight_targets",
+    append = FALSE,
+    delete_layer = TRUE,
+    delete_dsn = FALSE
+  )
+  invisible(NULL)
 }
 
 
@@ -495,7 +557,7 @@ prep_weights <- function(
 #' HAiFLO = iFLO * (flow accumulation + 1), with the outlet cell set to NA.
 #' Cells outside the targets' upstream subbasins are NA.
 #' @noRd
-.O_target_worker <- carrier::crate(
+.outlet_weights_worker <- carrier::crate(
   function(
     unn_group,
     group,

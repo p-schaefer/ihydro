@@ -1,45 +1,14 @@
-# ── Gaps in a trimmed stream network (stream_keep_thresh) ───────────────────
+# ── Virtual streams in a trimmed stream network (stream_keep_thresh) ────────
 #
 # Trimming DEM streams to the burn lines (process_flowdir(stream_keep_thresh =
-# ...)) can remove a stretch *between* two kept stretches. The kept part above
-# the gap then ends without a downstream link, although its water still flows
-# by D8 into the kept link below. Two repairs are offered:
-#
-# - fill (process_flowdir(stream_keep_fill = TRUE)): add the D8 flow path
-#   downstream of every kept stream cell to the trimmed stream raster, so gaps
-#   cannot occur. Changes the network (the gap stretches become links).
-# - reconnect (generate_vectors(reconnect_gaps = TRUE)): keep the network, and
-#   point each link that ends at a gap to the link its D8 flow path reaches.
-#   Repairs the topology only.
-
-# Whitebox D8 pointer: value -> (row, col) offset
-.wbt_d8_offsets <- rbind(
-  `1` = c(-1L, 1L), # NE
-  `2` = c(0L, 1L), # E
-  `4` = c(1L, 1L), # SE
-  `8` = c(1L, 0L), # S
-  `16` = c(1L, -1L), # SW
-  `32` = c(0L, -1L), # W
-  `64` = c(-1L, -1L), # NW
-  `128` = c(-1L, 0L) # N
-)
-
-#' Cell that each cell drains to under a whitebox D8 pointer
-#'
-#' @param cells Cell numbers (terra numbering: row-major, starting at 1).
-#' @param ptr D8 pointer values at `cells`.
-#' @param nr,nc Raster dimensions.
-#' @return Cell numbers; `NA` where the pointer is 0/NA (no flow) or the flow
-#'   leaves the grid.
-#' @noRd
-.d8_next_cell <- function(cells, ptr, nr, nc) {
-  k <- match(as.integer(ptr), as.integer(rownames(.wbt_d8_offsets)))
-  row <- (cells - 1) %/% nc + unname(.wbt_d8_offsets[k, 1])
-  col <- (cells - 1) %% nc + unname(.wbt_d8_offsets[k, 2])
-  out <- row * nc + col + 1
-  out[is.na(k) | row < 0 | row >= nr | col < 0 | col >= nc] <- NA
-  out
-}
+# ...)) can remove a stretch *below* a kept one. The water of the kept stretch
+# still follows its D8 flow path, so process_flowdir() adds that path back to
+# the trimmed stream raster as virtual stream cells (.d8_fill_downstream()),
+# recorded in `dem_streams_d8_virtual`. The network is then connected, and
+# links, stream orders, lengths and distances are all computed on it.
+# generate_vectors() flags the virtual cells in its outputs
+# (.virtual_stream_attrs(), .virtual_stream_lines()), and warns about gaps in
+# networks trimmed by ihydro 0.1.2 and earlier (.find_stream_gaps()).
 
 #' Cells of a stream raster with a positive value
 #' @noRd
@@ -57,49 +26,47 @@
 #' @param kept SpatRaster: trimmed streams (positive = stream).
 #' @param streams SpatRaster: untrimmed streams on the same grid.
 #' @param d8 SpatRaster: whitebox D8 pointer on the same grid.
-#' @return `list(rast, n_added, n_dropped)`: `kept` with the added cells set
-#'   to 1 and cells outside `streams` set to NA, and the numbers of each.
+#' @return `list(rast, added, n_added, n_dropped)`: `kept` with the added
+#'   cells set to 1 and cells outside `streams` set to NA, the cell numbers of
+#'   the added cells, and the numbers of added and dropped cells.
 #' @noRd
 .d8_fill_downstream <- function(kept, streams, d8) {
-  s_cells <- .stream_cells(streams)
-  nxt <- match(
-    .d8_next_cell(
-      s_cells,
-      terra::extract(d8, s_cells)[, 1],
-      terra::nrow(d8),
-      terra::ncol(d8)
-    ),
-    s_cells
-  )
-  k_cells <- .stream_cells(kept)
-  keep <- s_cells %in% k_cells
-  # Re-rasterising the kept lines can mark a few cells next to the D8 network
-  # (diagonal steps). They form stray one- or two-cell links that drain
-  # nowhere, so they are dropped: the result is a subset of `streams`.
-  off <- k_cells[!k_cells %in% s_cells]
+  stream_cell <- .stream_cells(streams)
+  drains_to <- .d8_downstream_index(stream_cell, d8)
+  kept_cell <- .stream_cells(kept)
+  is_kept <- stream_cell %in% kept_cell
+  # the result is a subset of `streams`
+  not_a_stream <- kept_cell[!kept_cell %in% stream_cell]
 
-  step <- function(i) {
-    i <- unique(nxt[i])
-    i <- i[!is.na(i)]
-    i[!keep[i]]
+  # Step downstream from the kept cells, all at once, until every path has
+  # reached a cell that is kept already or has left the network
+  step_down <- function(from) {
+    to <- unique(drains_to[from])
+    to <- to[!is.na(to)]
+    to[!is_kept[to]]
   }
-  frontier <- step(which(keep))
   added <- integer(0)
+  frontier <- step_down(which(is_kept))
   while (length(frontier) > 0L) {
-    keep[frontier] <- TRUE
+    is_kept[frontier] <- TRUE
     added <- c(added, frontier)
-    frontier <- step(frontier)
+    frontier <- step_down(frontier)
   }
 
-  out <- kept
   # `[<-` returns an in-memory copy; `kept` is not changed
-  if (length(off) > 0L) {
-    out[off] <- NA
+  filled <- kept
+  if (length(not_a_stream) > 0L) {
+    filled[not_a_stream] <- NA
   }
   if (length(added) > 0L) {
-    out[s_cells[added]] <- 1
+    filled[stream_cell[added]] <- 1
   }
-  list(rast = out, n_added = length(added), n_dropped = length(off))
+  list(
+    rast = filled,
+    added = stream_cell[added],
+    n_added = length(added),
+    n_dropped = length(not_a_stream)
+  )
 }
 
 #' Follow D8 from each start cell to the first stream cell
@@ -182,48 +149,76 @@
   out[!is.na(out$ds_link_id) & out$ds_link_id != out$link_id, ]
 }
 
-#' Point links that end at a gap to the link their D8 flow path reaches
+#' Flag the virtual stream cells among the stream points
 #'
-#' Sets `dslink_id1`/`dstrib_id1` of the link above the gap, and adds it to
-#' the first free `uslink_id*`/`ustrib_id*` slot of the receiving link.
-#'
-#' @param final_links Link table.
-#' @param gaps Output of `.find_stream_gaps()`.
-#' @return `final_links`, updated.
+#' @param final_points Stream points (one per stream cell).
+#' @param virtual SpatRaster of virtual stream cells (1; `NA` elsewhere), or
+#'   `NULL` when the network has none (not trimmed).
+#' @return `final_points` with an integer column `virtual` (1 = the cell is a
+#'   virtual stream cell, 0 = it is not).
 #' @noRd
-.reconnect_stream_gaps <- function(final_links, gaps) {
-  if (nrow(gaps) == 0L) {
-    return(final_links)
+.flag_virtual_points <- function(final_points, virtual = NULL) {
+  final_points$virtual <- 0L
+  if (!is.null(virtual)) {
+    v <- terra::extract(
+      virtual,
+      terra::vect(sf::st_geometry(final_points))
+    )[, 2]
+    final_points$virtual[!is.na(v) & v > 0] <- 1L
   }
-  for (nm in c("dslink_id1", "dstrib_id1", "uslink_id1", "ustrib_id1")) {
-    if (!nm %in% names(final_links)) {
-      final_links[[nm]] <- NA_real_
-    }
+  final_points
+}
+
+#' Virtual length of each link, and lines along its virtual cells
+#'
+#' Each stream cell stands for the D8 step from its centre to the centre of
+#' the cell it drains to, as in `link_lngth`. The virtual length of a link is
+#' the length of the steps out of its virtual cells.
+#'
+#' @param final_points Stream points with `link_id` and `virtual` (after any
+#'   split at sampling points).
+#' @param d8 SpatRaster: whitebox D8 pointer.
+#' @return `list(final_points, lines)`: `final_points` with a column
+#'   `virt_lngth` (the virtual length of the point's link, repeated on every
+#'   point of the link, like `link_lngth`), and `lines`, an `sf` with one
+#'   (multi)line per link that has virtual cells (`link_id`, `virt_lngth`), or
+#'   `NULL` when there are none.
+#' @noRd
+.virtual_stream_attrs <- function(final_points, d8) {
+  final_points$virt_lngth <- 0
+  is_virtual <- !is.na(final_points$virtual) & final_points$virtual == 1L
+  if (!any(is_virtual)) {
+    return(list(final_points = final_points, lines = NULL))
   }
 
-  i <- match(gaps$link_id, final_links$link_id)
-  final_links$dslink_id1[i] <- gaps$ds_link_id
-  final_links$dstrib_id1[i] <- gaps$ds_trib_id
+  vp <- final_points[is_virtual, ]
+  cell <- terra::cells(d8, terra::vect(sf::st_geometry(vp)))[, 2]
+  ptr <- terra::extract(d8, cell)[, 1]
+  nxt <- .d8_next_cell(cell, ptr, terra::nrow(d8), terra::ncol(d8))
+  step <- .d8_step_length(ptr, terra::res(d8))
+  # a step off the grid, or out of a no-flow cell, has no line
+  step[is.na(nxt)] <- 0
 
-  for (g in seq_len(nrow(gaps))) {
-    r <- match(gaps$ds_link_id[g], final_links$link_id)
-    us_cols <- grep("^uslink_id[0-9]+$", names(final_links), value = TRUE)
-    us_cols <- us_cols[order(as.integer(sub("^uslink_id", "", us_cols)))]
-    free <- us_cols[is.na(unlist(sf::st_drop_geometry(final_links)[r, us_cols]))]
-    slot <- if (length(free) > 0L) {
-      sub("^uslink_id", "", free[1])
-    } else {
-      as.character(length(us_cols) + 1L)
-    }
-    us_nm <- paste0("uslink_id", slot)
-    ut_nm <- paste0("ustrib_id", slot)
-    for (nm in c(us_nm, ut_nm)) {
-      if (!nm %in% names(final_links)) {
-        final_links[[nm]] <- NA_real_
-      }
-    }
-    final_links[[us_nm]][r] <- gaps$link_id[g]
-    final_links[[ut_nm]][r] <- gaps$trib_id[g]
+  len <- tapply(step, as.character(vp$link_id), sum)
+  m <- match(as.character(final_points$link_id), names(len))
+  final_points$virt_lngth[!is.na(m)] <- as.numeric(len)[m[!is.na(m)]]
+
+  has_line <- !is.na(nxt)
+  if (!any(has_line)) {
+    return(list(final_points = final_points, lines = NULL))
   }
-  final_links
+  from <- terra::xyFromCell(d8, cell[has_line])
+  to <- terra::xyFromCell(d8, nxt[has_line])
+  ids <- vp$link_id[has_line]
+  geoms <- lapply(split(seq_along(ids), as.character(ids)), function(i) {
+    segs <- lapply(i, function(j) rbind(from[j, ], to[j, ]))
+    sf::st_line_merge(sf::st_multilinestring(segs))
+  })
+  lines <- sf::st_sf(
+    link_id = ids[match(names(geoms), as.character(ids))],
+    virt_lngth = as.numeric(len[names(geoms)]),
+    geometry = sf::st_sfc(geoms, crs = sf::st_crs(final_points))
+  )
+  lines <- lines[order(lines$link_id), ]
+  list(final_points = final_points, lines = lines)
 }

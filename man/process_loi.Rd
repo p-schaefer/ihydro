@@ -2,9 +2,7 @@
 % Please edit documentation in R/process_loi.R
 \name{process_loi}
 \alias{process_loi}
-\title{When run in parallel, the function processes each LOI independently across multiple cores.
-All layers are processed in parallel first, then written to the GeoPackage in a single
-sequential pass.al.}
+\title{Prepare landscape layers of interest}
 \usage{
 process_loi(
   input = NULL,
@@ -21,114 +19,107 @@ process_loi(
 )
 }
 \arguments{
-\item{input}{\code{NULL} or an \code{ihydro} object. If \code{NULL}, \code{dem} is required.}
+\item{input}{An \code{ihydro} object, or \code{NULL} (default). The layers are
+aligned with its \code{dem_final}, and written to its GeoPackage unless
+\code{output_filename} is given.}
 
-\item{dem}{\code{NULL} or a DEM (path, \code{SpatRaster}, etc.).}
+\item{dem}{The DEM to align with, if \code{input} is \code{NULL}: a file path, or a
+\code{SpatRaster} or \code{PackedSpatRaster}.}
 
-\item{clip_region}{Optional clip polygon/raster.}
+\item{clip_region}{Region to clip the layers to: a file path, or an \code{sf},
+\code{SpatVector} or \code{SpatRaster}. \code{NULL} (default) for the extent of the DEM.}
 
-\item{num_inputs}{Named list of numeric raster layers.}
+\item{num_inputs}{Named list of numeric layers. Each element is a file path
+(\code{.tif} or \code{.shp}) or an \code{sf}, \code{SpatVector} or \code{SpatRaster}.}
 
-\item{cat_inputs}{Named list of categorical raster layers.}
+\item{cat_inputs}{Named list of categorical layers, in the same forms.
+Names cannot be shared with \code{num_inputs}.}
 
-\item{output_filename}{\code{NULL} or path ending in \code{.gpkg}. If \code{NULL}, must be appended to \code{input}.}
+\item{output_filename}{Character, or \code{NULL} (default) to write to the
+GeoPackage of \code{input}. Path of the GeoPackage to write; it must end in
+\code{.gpkg}. Needed if \code{input} is \code{NULL}.}
 
-\item{variable_names}{Named list of variable names to keep per input.}
+\item{variable_names}{Named list, or \code{NULL} (default) to use every layer or
+attribute of every input. For the inputs named in it, the layers (of
+rasters) or attributes (of vectors) to use.}
 
-\item{return_products}{Logical. Return raster products?}
+\item{return_products}{Logical. If \code{TRUE}, the processed layers are also
+returned in the result (\code{num_inputs} and \code{cat_inputs}, as \code{SpatRaster}s).
+Default \code{FALSE}.}
 
-\item{temp_dir}{Temporary file directory.}
+\item{temp_dir}{Character, or \code{NULL} (default) for a new temporary
+directory. Directory for intermediate files. It is removed at the end
+only if this call created it.}
 
-\item{verbose}{Logical.}
+\item{verbose}{Logical. If \code{TRUE}, progress messages are printed. Default
+\code{FALSE}.}
 
-\item{overwrite}{Logical. Overwrite existing layers?}
+\item{overwrite}{Logical. If \code{TRUE} (default), layers that already exist
+in the GeoPackage are replaced.}
 }
 \value{
-An \code{ihydro} object.
-The contained rasters are the processed LOI layers, aligned to the DEM and saved in the specified GeoPackage. If \code{return_products} is \code{TRUE}, the rasters are also returned as \code{SpatRaster} objects within the \code{ihydro} object for immediate use in R.
+An \code{ihydro} object (\code{input}, or one for \code{output_filename}). Its
+GeoPackage gains one raster per layer, and the table \code{loi_meta}.
 }
 \description{
-When run in parallel, the function processes each LOI independently across multiple cores.
-The \code{write_strategy} argument controls how processed rasters are persisted to the GeoPackage:
-\itemize{
-\item \code{"sequential"} (default): all layers are processed in parallel first, then written to the
-GeoPackage in a single sequential pass. This approach is faster but uses more disk space temporarily.
-(note: this may trigger nested-future connection warnings in some environments, but these can be safely ignored).
-\item \code{"batched"}: layers are processed in chunks (one chunk per batch of \code{n_cores} layers).
-After each chunk finishes, its rasters are written to the GeoPackage before the next
-chunk begins. This reduces peak temporary disk usage at the cost of slightly more
-scheduling overhead.
+Brings landscape layers (layers of interest, LOI) onto the grid of the DEM
+and stores them in a GeoPackage, ready to be summarised over catchments
+with \code{\link[=fasttrib_points]{fasttrib_points()}}. Numeric and categorical layers, as rasters or
+vectors, can be mixed.
 }
+\details{
+Each input is projected to the CRS of the DEM, clipped to \code{clip_region},
+and aligned with the DEM cells:
+\itemize{
+\item \strong{Numeric layers} (\code{num_inputs}) keep their values. Rasters are
+resampled bilinearly; vectors are rasterised by the value of each chosen
+attribute.
+\item \strong{Categorical layers} (\code{cat_inputs}) become one raster per class, with 1
+where the class is present. Rasters are resampled to the nearest
+neighbour; vectors are rasterised by the classes of each chosen
+attribute. The rasters are named \verb{<variable>_<class>}.
+}
+
+Layers are processed in parallel over the workers of the current
+\code{\link[future:plan]{future::plan()}}, and then written to the GeoPackage one after the other.
+The table \code{loi_meta} lists the layers written (\code{loi_var_nms}), the input
+they came from (\code{loi_lyr_nms}) and whether they are numeric or categorical
+(\code{loi_type}).
 }
 \examples{
 \dontrun{
-# Example usage
-ex_loc <- tempdir()
+dem <- ex_data("elev_ned_30m.tif")
 
-ex_dem <- ex_data("elev_ned_30m.tif")
-ex_data("landuse_r.tif") \%>\%
- setNames("LC") \%>\%
- terra::writeRaster(file.path(ex_loc, "LC.tif"), overwrite = T)
-
-terra::writeVector(
- ex_data("geology.shp"),
- file.path(ex_loc, "geology.shp"),
- overwrite = T
-)
-terra::writeVector(
- ex_data("pointsources.shp"),
- file.path(ex_loc, "pointsources.shp"),
- overwrite = T
-)
-
-landuse_r_path <- file.path(ex_loc, "LC.tif")
-geology_path <- file.path(ex_loc, "geology.shp")
-pointsources_path <- file.path(ex_loc, "pointsources.shp")
-
-sf::read_sf(pointsources_path) \%>\%
- mutate(pointsource = "pontsrc") \%>\%
- st_buffer(60) \%>\%
- sf::write_sf(file.path(ex_loc, "pointsources.shp"), overwrite = T)
-
-pointsources_path <- file.path(ex_loc, "pointsources.shp")
-
-
-# Numeric Raster
-
+# A numeric layer: slope, from the DEM
+terra::writeRaster(dem, file.path(tempdir(), "dem.tif"), overwrite = TRUE)
 whitebox::wbt_slope(
- dem = file.path(ex_loc, "toy_dem.tif"),
- output = file.path(ex_loc, "slope.tif")
+  dem = file.path(tempdir(), "dem.tif"),
+  output = file.path(tempdir(), "slope.tif")
 )
 
-# Combine loi layers
-output_filename_loi <- file.path(ex_loc, "Processed_loi.gpkg")
+# Categorical layers: a land cover raster and geology polygons
+landcover <- ex_data("landuse_r.tif")
+names(landcover) <- "LC"
+terra::writeRaster(landcover, file.path(tempdir(), "LC.tif"), overwrite = TRUE)
 
-
-loi_combined <- ihydro::process_loi(
- dem = toy_dem,
- num_inputs = list(
-   # Can be given as a mixture of input types (file paths, or any sf or terra format)
-   slope = file.path(ex_loc, "slope.tif")
- ),
- cat_inputs = list(
-   # Can be given as a mixture of input types (file paths, or any sf or terra format)
-   landcover = landuse_r_path,
-   geology = geology_path,
-   pointsources = pointsources_path
- ),
- variable_names = list(
-   # any unlisted inputs will be used in their entirety
-   geology = "GEO_NAME", # names listed here will subset those attributes or layers from the inputs
-   pointsources = "pontsrc"
- ),
- output_filename = output_filename_loi,
- return_products = T,
- temp_dir = NULL,
- verbose = T
+loi <- process_loi(
+  dem = dem,
+  num_inputs = list(slope = file.path(tempdir(), "slope.tif")),
+  cat_inputs = list(
+    landcover = file.path(tempdir(), "LC.tif"),
+    geology = ex_data("geology.shp")
+  ),
+  # of the geology polygons, use the attribute GEO_NAME only
+  variable_names = list(geology = "GEO_NAME"),
+  output_filename = file.path(tempdir(), "loi.gpkg")
 )
 
-ihydro::ihydro_layers(loi_combined, n = Inf)
-
+ihydro_layers(loi)
+read_ihydro(loi, "loi_meta")
 }
 
+}
+\seealso{
+\code{\link[=fasttrib_points]{fasttrib_points()}} to summarise the layers over catchments, and
+\code{vignette("landscape-attributes")}.
 }
