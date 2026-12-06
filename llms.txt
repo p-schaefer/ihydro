@@ -1,0 +1,208 @@
+# ihydro
+
+**ihydro** builds attributed stream networks, catchments, in-stream
+distances and lumped or inverse-distance weighted landscape summaries
+from a DEM, for studies that relate the landscape to responses measured
+in streams. It also helps to account for spatial autocorrelation along
+the network, with distance matrices, autocovariates and spatial stream
+network models.
+
+## Installation
+
+``` r
+
+# install.packages("remotes")
+remotes::install_github("p-schaefer/ihydro")
+
+# ihydro uses WhiteboxTools; install its binary once
+whitebox::install_whitebox()
+```
+
+## A first look
+
+[`process_hydrology()`](https://p-schaefer.github.io/ihydro/reference/process_hydrology.md)
+builds the stream network of a DEM in one call, and writes everything to
+a single GeoPackage. Here with the example data of the package: a DEM,
+mapped streams to burn into it, and sampling sites.
+
+``` r
+
+library(ihydro)
+
+hydro <- process_hydrology(
+  dem = ex_data("elev_ned_30m.tif"),
+  output_filename = file.path(tempdir(), "hydrology.gpkg"),
+  burn_streams = ex_data("streams.shp"),
+  burn_depth = 5,
+  depression_corr = "breach",
+  threshold = 500L, # streams start where 500 cells drain to a cell
+  points = ex_data("sites_nc.shp"),
+  site_id_col = "site_id",
+  snap_distance = 250,
+  break_on_noSnap = FALSE,
+  verbose = FALSE
+)
+```
+
+The object returned stands for the GeoPackage. Printing it lists the
+layers it holds:
+
+``` r
+
+hydro
+#> <ihydro> <tempdir>\hydrology.gpkg
+#>   hydro (13):        dem_raw, dem_final, dem_d8, dem_accum_d8, dem_accum_d8_sca, dem_streams_d8, ... (7 more)
+#>   sample_points (2): original_points, snapped_points
+#>   flow_path (2):     ds_flowpaths, us_flowpaths
+#>   meta (3):          site_id_col, unnest_catchment, DEM_Extent
+#> See summary() for an overview, and read_ihydro() to read a layer.
+```
+
+[`summary()`](https://rdrr.io/r/base/summary.html) gives the size of the
+network and the steps of the workflow that have been run:
+
+``` r
+
+summary(hydro)
+#> <ihydro> <tempdir>\hydrology.gpkg (5.0 MB)
+#> Grid
+#>   Cells              500 x 450
+#>   Resolution         30 x 30
+#>   CRS                Lambert Conformal Conic
+#> Steps run
+#>                      flow direction, stream network, subbasins, flow paths
+#> Stream network
+#>   Links              273
+#>   Outlets            22
+#>   Stream cells       5,560
+#>   Stream length      197.5 km
+#>   Subbasin area      193.79 km2
+#>   Sampling points    59 (site_id)
+```
+
+[`plot()`](https://rdrr.io/r/graphics/plot.default.html) maps it:
+
+``` r
+
+plot(hydro)
+```
+
+![Map of the example stream network: subbasin outlines, streams and
+sampling points over the
+elevation.](reference/figures/README-plot-1.png)
+
+From here:
+
+| To | Use |
+|----|----|
+| delineate the catchment of any reach or site | [`get_catchment()`](https://p-schaefer.github.io/ihydro/reference/get_catchment.md) |
+| summarise the landscape upstream of them, lumped or weighted by flow distance | [`process_loi()`](https://p-schaefer.github.io/ihydro/reference/process_loi.md), [`prep_weights()`](https://p-schaefer.github.io/ihydro/reference/prep_weights.md), [`fasttrib_points()`](https://p-schaefer.github.io/ihydro/reference/fasttrib_points.md) |
+| measure the distances between them along the streams | [`generate_pdist()`](https://p-schaefer.github.io/ihydro/reference/generate_pdist.md), [`pairwise_matrix()`](https://p-schaefer.github.io/ihydro/reference/pairwise_matrix.md) |
+| group neighbouring sites for spatial cross-validation | [`pairwise_matrix()`](https://p-schaefer.github.io/ihydro/reference/pairwise_matrix.md), [`combine_networks()`](https://p-schaefer.github.io/ihydro/reference/combine_networks.md) |
+| use what was measured at nearby sites as a predictor | [`autocovariate()`](https://p-schaefer.github.io/ihydro/reference/autocovariate.md), [`step_autocovariate()`](https://p-schaefer.github.io/ihydro/reference/step_autocovariate.md) |
+| fit a spatial stream network model | [`ihydro_to_ssn()`](https://p-schaefer.github.io/ihydro/reference/ihydro_to_ssn.md) |
+
+## Documentation
+
+See the [package website](https://p-schaefer.github.io/ihydro/), and
+start with [Get
+started](https://p-schaefer.github.io/ihydro/articles/ihydro.html).
+
+# Package index
+
+## Hydrology workflow
+
+Build the stream network from a DEM.
+[`process_hydrology()`](https://p-schaefer.github.io/ihydro/reference/process_hydrology.md)
+runs the other steps in one call.
+
+- [`process_hydrology()`](https://p-schaefer.github.io/ihydro/reference/process_hydrology.md)
+  : Build a stream network from a DEM in one call
+- [`process_flowdir()`](https://p-schaefer.github.io/ihydro/reference/process_flowdir.md)
+  : Derive flow direction, flow accumulation and streams from a DEM
+- [`generate_vectors()`](https://p-schaefer.github.io/ihydro/reference/generate_vectors.md)
+  : Build the stream network: lines, links, points and subbasins
+- [`trace_flowpaths()`](https://p-schaefer.github.io/ihydro/reference/trace_flowpaths.md)
+  : Trace the upstream and downstream flow paths of every link
+- [`generate_pdist()`](https://p-schaefer.github.io/ihydro/reference/generate_pdist.md)
+  : Compute pairwise in-stream distances between links
+- [`get_catchment()`](https://p-schaefer.github.io/ihydro/reference/get_catchment.md)
+  : Get the upstream catchments of links or sampling points
+
+## Landscape attributes
+
+Prepare layers of interest and summarise them over catchments.
+
+- [`process_loi()`](https://p-schaefer.github.io/ihydro/reference/process_loi.md)
+  : Prepare landscape layers of interest
+- [`prep_weights()`](https://p-schaefer.github.io/ihydro/reference/prep_weights.md)
+  : Prepare inverse distance weights
+- [`fasttrib_points()`](https://p-schaefer.github.io/ihydro/reference/fasttrib_points.md)
+  : Summarise landscape layers over upstream catchments
+
+## Spatial autocorrelation
+
+Account for the resemblance of nearby reaches: with folds of
+neighbouring sites for cross-validation, with an autocovariate as a
+predictor, or with a spatial stream network model.
+
+- [`pairwise_matrix()`](https://p-schaefer.github.io/ihydro/reference/pairwise_matrix.md)
+  : Matrices of distance or dissimilarity between reaches
+- [`combine_networks()`](https://p-schaefer.github.io/ihydro/reference/combine_networks.md)
+  : Put the matrices of several networks in one
+- [`autocovariate()`](https://p-schaefer.github.io/ihydro/reference/autocovariate.md)
+  : Summarise a response at nearby reaches (an autocovariate)
+- [`step_autocovariate()`](https://p-schaefer.github.io/ihydro/reference/step_autocovariate.md)
+  : Autocovariate of a response, as a recipe step
+- [`ihydro_to_ssn()`](https://p-schaefer.github.io/ihydro/reference/ihydro_to_ssn.md)
+  : Convert an ihydro stream network to an SSN object
+
+## Working with ihydro objects
+
+- [`as.ihydro()`](https://p-schaefer.github.io/ihydro/reference/as.ihydro.md)
+  [`as_ihydro()`](https://p-schaefer.github.io/ihydro/reference/as.ihydro.md)
+  : Open an ihydro GeoPackage
+- [`print(`*`<ihydro>`*`)`](https://p-schaefer.github.io/ihydro/reference/ihydro-methods.md)
+  [`summary(`*`<ihydro>`*`)`](https://p-schaefer.github.io/ihydro/reference/ihydro-methods.md)
+  [`print(`*`<summary.ihydro>`*`)`](https://p-schaefer.github.io/ihydro/reference/ihydro-methods.md)
+  [`plot(`*`<ihydro>`*`)`](https://p-schaefer.github.io/ihydro/reference/ihydro-methods.md)
+  : Print, summarise and plot an ihydro object
+- [`ihydro_layers()`](https://p-schaefer.github.io/ihydro/reference/ihydro_layers.md)
+  : List the layers of an ihydro GeoPackage
+- [`read_ihydro()`](https://p-schaefer.github.io/ihydro/reference/read_ihydro.md)
+  : Read a layer of an ihydro GeoPackage
+
+## Example data and package
+
+- [`ex_data()`](https://p-schaefer.github.io/ihydro/reference/ex_data.md)
+  : Load an example data layer
+- [`ihydro`](https://p-schaefer.github.io/ihydro/reference/ihydro-package.md)
+  [`ihydro-package`](https://p-schaefer.github.io/ihydro/reference/ihydro-package.md)
+  : ihydro: Integrated hydrology tools for aquatic environmental science
+
+# Articles
+
+### Workflow in detail
+
+The workflow of “Get started”, one part at a time.
+
+- [Building the stream
+  network](https://p-schaefer.github.io/ihydro/articles/hydrology.md):
+- [Stream network
+  terminology](https://p-schaefer.github.io/ihydro/articles/network-terms.md):
+- [Trimming the stream network to mapped
+  streams](https://p-schaefer.github.io/ihydro/articles/stream-keep.md):
+- [Pairwise distances and spatial
+  autocorrelation](https://p-schaefer.github.io/ihydro/articles/pairwise-distances.md):
+- [Weighting schemes and landscape
+  attributes](https://p-schaefer.github.io/ihydro/articles/landscape-attributes.md):
+
+### Modelling
+
+Using ihydro products in predictive models and spatial stream network
+models.
+
+- [Predictive modelling with random
+  forests](https://p-schaefer.github.io/ihydro/articles/modelling.md):
+- [Spatial stream network models with
+  SSN2](https://p-schaefer.github.io/ihydro/articles/ssn.md):
