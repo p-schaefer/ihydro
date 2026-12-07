@@ -106,7 +106,10 @@ The steps follow the SSNbler workflow
     to catchment area (`areaPI`, `afvArea`).
 
 4.  **Sites.** `obs` and `pred` are placed at their link outlets
-    (`stream_links`) and snapped to the edges with
+    (`stream_links`) and moved onto the edge of their own link (by
+    `link_id`), at least half a cell from either end of it (at most half
+    the edge length). This adds the `rid`, `ratio` and `snapdist`
+    columns of
     [`SSNbler::sites_to_lsn()`](https://rdrr.io/pkg/SSNbler/man/sites_to_lsn.html).
     Then
     [`SSNbler::updist_sites()`](https://rdrr.io/pkg/SSNbler/man/updist_sites.html)
@@ -122,7 +125,16 @@ The steps follow the SSNbler workflow
 
 The steps are equivalent to running the SSNbler functions in the order
 of the SSNbler introduction (sites added before the edge upstream
-distances and AFVs). This is checked in
+distances and AFVs), except for the site placement.
+[`SSNbler::sites_to_lsn()`](https://rdrr.io/pkg/SSNbler/man/sites_to_lsn.html)
+snaps a site to the nearest edge. A link outlet on a confluence is as
+close to the sibling tributary as to its own link, so the site can land
+on the wrong tributary. A site exactly on the end of an edge can also
+get a `ratio` a rounding error below 0, which fails
+[`SSNbler::ssn_check()`](https://rdrr.io/pkg/SSNbler/man/ssn_check.html).
+Sites further than half a cell from the ends of their link are placed as
+[`SSNbler::sites_to_lsn()`](https://rdrr.io/pkg/SSNbler/man/sites_to_lsn.html)
+would place them. This is checked in
 `tests/testthat/test-ihydro_to_ssn.R`.
 
 All intermediate files (`edges.gpkg`, `nodes.gpkg`, `obs.gpkg`,

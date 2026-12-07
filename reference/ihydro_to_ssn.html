@@ -141,15 +141,24 @@ there. It then rebuilds the network, and stops if any errors remain.</p></li>
 tail-up weights are proportional to catchment area (<code>areaPI</code>,
 <code>afvArea</code>).</p></li>
 <li><p><strong>Sites.</strong> <code>obs</code> and <code>pred</code> are placed at their link outlets
-(<code>stream_links</code>) and snapped to the edges with <code><a href="https://rdrr.io/pkg/SSNbler/man/sites_to_lsn.html" class="external-link">SSNbler::sites_to_lsn()</a></code>.
-Then <code><a href="https://rdrr.io/pkg/SSNbler/man/updist_sites.html" class="external-link">SSNbler::updist_sites()</a></code> and <code><a href="https://rdrr.io/pkg/SSNbler/man/afv_sites.html" class="external-link">SSNbler::afv_sites()</a></code> add <code>upDist</code>
-and <code>afvArea</code>.</p></li>
+(<code>stream_links</code>) and moved onto the edge of their own link (by
+<code>link_id</code>), at least half a cell from either end of it (at most half the
+edge length). This adds the <code>rid</code>, <code>ratio</code> and <code>snapdist</code> columns of
+<code><a href="https://rdrr.io/pkg/SSNbler/man/sites_to_lsn.html" class="external-link">SSNbler::sites_to_lsn()</a></code>. Then <code><a href="https://rdrr.io/pkg/SSNbler/man/updist_sites.html" class="external-link">SSNbler::updist_sites()</a></code> and
+<code><a href="https://rdrr.io/pkg/SSNbler/man/afv_sites.html" class="external-link">SSNbler::afv_sites()</a></code> add <code>upDist</code> and <code>afvArea</code>.</p></li>
 <li><p><strong>Assembly</strong> with <code><a href="https://rdrr.io/pkg/SSNbler/man/ssn_assemble.html" class="external-link">SSNbler::ssn_assemble()</a></code> into <code>ssn_path</code>, imported as
 an <code>SSN</code> object and validated with <code><a href="https://rdrr.io/pkg/SSNbler/man/ssn_check.html" class="external-link">SSNbler::ssn_check()</a></code> (a warning is
 given if the object is not valid).</p></li>
 </ol><p>The steps are equivalent to running the SSNbler functions in the order of
 the SSNbler introduction (sites added before the edge upstream distances
-and AFVs). This is checked in <code>tests/testthat/test-ihydro_to_ssn.R</code>.</p>
+and AFVs), except for the site placement. <code><a href="https://rdrr.io/pkg/SSNbler/man/sites_to_lsn.html" class="external-link">SSNbler::sites_to_lsn()</a></code> snaps a
+site to the nearest edge. A link outlet on a confluence is as close to the
+sibling tributary as to its own link, so the site can land on the wrong
+tributary. A site exactly on the end of an edge can also get a <code>ratio</code> a
+rounding error below 0, which fails <code><a href="https://rdrr.io/pkg/SSNbler/man/ssn_check.html" class="external-link">SSNbler::ssn_check()</a></code>. Sites further
+than half a cell from the ends of their link are placed as
+<code><a href="https://rdrr.io/pkg/SSNbler/man/sites_to_lsn.html" class="external-link">SSNbler::sites_to_lsn()</a></code> would place them. This is checked in
+<code>tests/testthat/test-ihydro_to_ssn.R</code>.</p>
 <p>All intermediate files (<code>edges.gpkg</code>, <code>nodes.gpkg</code>, <code>obs.gpkg</code>,
 <code>pred.gpkg</code>, ...) are written to <code>lsn_path</code>.</p>
     </div>

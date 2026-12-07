@@ -103,7 +103,7 @@ hydro_out <- process_flowdir(
 
 # Printing the object lists the layers in the GeoPackage
 hydro_out
-#> <ihydro> /tmp/RtmpwqYe19/ihydro_hydrology/Processed_Hydrology.gpkg
+#> <ihydro> /tmp/RtmpoTe2cp/ihydro_hydrology/Processed_Hydrology.gpkg
 #>   hydro (7): dem_raw, dem_final, dem_d8, dem_accum_d8, dem_accum_d8_sca, dem_streams_d8, ... (1 more)
 #>   meta (1):  DEM_Extent
 #> Also held in this object: dem_raw.tif, dem_final.tif, dem_d8.tif, dem_accum_d8.tif, dem_accum_d8_sca.tif, dem_streams_d8.tif, dem_streams_d8_sub.tif
@@ -270,7 +270,7 @@ plot(hydro_out)
 ``` r
 
 summary(hydro_out)
-#> <ihydro> /tmp/RtmpwqYe19/ihydro_hydrology/Processed_Hydrology.gpkg (7.3 MB)
+#> <ihydro> /tmp/RtmpoTe2cp/ihydro_hydrology/Processed_Hydrology.gpkg (7.3 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30
@@ -534,7 +534,7 @@ hydro_out_sparse <- process_hydrology(
 )
 
 summary(hydro_out_sparse)
-#> <ihydro> /tmp/RtmpwqYe19/ihydro_hydrology/Processed_Hydrology_sparse.gpkg (5.3 MB)
+#> <ihydro> /tmp/RtmpoTe2cp/ihydro_hydrology/Processed_Hydrology_sparse.gpkg (5.3 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30
