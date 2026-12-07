@@ -28,11 +28,9 @@
   # WhiteboxTools reads and writes the rasters below as files in temp_dir
   .local_tool_options(temp_dir)
   for (layer in c("dem_d8", "dem_streams_d8_sub")) {
-    terra::writeRaster(
+    .write_wbt_raster(
       read_ihydro(input, layer),
-      file.path(temp_dir, paste0(layer, ".tif")),
-      overwrite = TRUE,
-      datatype = "FLT4S"
+      file.path(temp_dir, paste0(layer, ".tif"))
     )
   }
 

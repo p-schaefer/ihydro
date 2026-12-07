@@ -226,12 +226,10 @@ process_flowdir <- function(
   }
   names(dem) <- "Elevation"
   for (file in c("dem_final.tif", "dem_raw.tif")) {
-    terra::writeRaster(
+    .write_wbt_raster(
       dem,
       file.path(temp_dir, file),
-      overwrite = TRUE,
-      gdal = gdal_arg,
-      datatype = "FLT4S"
+      gdal = gdal_arg
     )
   }
 
@@ -252,6 +250,8 @@ process_flowdir <- function(
     .say(verbose, "Hydrologically conditioning DEM")
     .correct_depressions(depression_corr)
   }
+  # every later layer is derived from dem_final.tif
+  .check_dem_nodata(temp_dir)
 
   # ── Flow direction, flow accumulation and streams ───────────────────────
   .say(verbose, "Generating D8 pointer")
@@ -287,10 +287,9 @@ process_flowdir <- function(
   if (is.null(stream_keep_thresh)) {
     all_streams <- terra::rast(file.path(temp_dir, "dem_streams_d8.tif"))
     names(all_streams) <- "dem_streams_d8_sub"
-    terra::writeRaster(
+    .write_wbt_raster(
       all_streams,
-      file.path(temp_dir, "dem_streams_d8_sub.tif"),
-      overwrite = TRUE
+      file.path(temp_dir, "dem_streams_d8_sub.tif")
     )
   } else {
     .say(verbose, "Trimming DEM streams to match burn_streams")
@@ -486,12 +485,10 @@ process_flowdir <- function(
     )
   }
 
-  terra::writeRaster(
+  .write_wbt_raster(
     burned,
     file.path(temp_dir, "dem_final.tif"),
-    overwrite = TRUE,
-    gdal = gdal_arg,
-    datatype = "FLT4S"
+    gdal = gdal_arg
   )
   whitebox::wbt_feature_preserving_smoothing(
     dem = "dem_final.tif",
@@ -510,11 +507,9 @@ process_flowdir <- function(
   on_stream <- terra::mask(dem, burn_streams, updatevalue = NA)
   on_stream[!is.na(on_stream)] <- 1
   on_stream[is.na(on_stream)] <- 0
-  terra::writeRaster(
+  .write_wbt_raster(
     on_stream,
-    file.path(temp_dir, "stream_temp.tif"),
-    overwrite = TRUE,
-    datatype = "FLT4S"
+    file.path(temp_dir, "stream_temp.tif")
   )
   whitebox::wbt_euclidean_distance(
     input = file.path(temp_dir, "stream_temp.tif"),
@@ -685,10 +680,9 @@ process_flowdir <- function(
 
   trimmed <- filled$rast
   names(trimmed) <- "dem_streams_d8_sub"
-  terra::writeRaster(
+  .write_wbt_raster(
     trimmed,
-    temp_file("dem_streams_d8_sub.tif"),
-    overwrite = TRUE
+    temp_file("dem_streams_d8_sub.tif")
   )
 
   virtual <- terra::rast(trimmed, vals = NA_real_)
@@ -696,10 +690,9 @@ process_flowdir <- function(
     virtual[filled$added] <- 1
   }
   names(virtual) <- "dem_streams_d8_virtual"
-  terra::writeRaster(
+  .write_wbt_raster(
     virtual,
-    temp_file("dem_streams_d8_virtual.tif"),
-    overwrite = TRUE
+    temp_file("dem_streams_d8_virtual.tif")
   )
   invisible(NULL)
 }

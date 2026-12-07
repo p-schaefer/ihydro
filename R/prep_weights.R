@@ -136,11 +136,9 @@ prep_weights <- function(
   accum <- read_ihydro(input, "dem_accum_d8")
   # hydroweight counts the cell itself: flow accumulation + 1
   flow_accum <- terra::app(accum, fun = function(x) x + 1)
-  terra::writeRaster(
+  .write_wbt_raster(
     accum,
-    temp_file("dem_accum_d8.tif"),
-    overwrite = TRUE,
-    datatype = "FLT4S"
+    temp_file("dem_accum_d8.tif")
   )
 
   dem <- read_ihydro(input, "dem_final")
@@ -148,11 +146,9 @@ prep_weights <- function(
   if (outlet_targeted) {
     .rasterize_network_outlets(input, dem, temp_dir)
   }
-  terra::writeRaster(
+  .write_wbt_raster(
     dem,
-    temp_file("dem_final.tif"),
-    overwrite = TRUE,
-    datatype = "FLT4S"
+    temp_file("dem_final.tif")
   )
 
   # ── Write the weights ───────────────────────────────────────────────────
@@ -288,11 +284,9 @@ prep_weights <- function(
   temp_dir,
   output_filename
 ) {
-  streams <- terra::writeRaster(
+  streams <- .write_wbt_raster(
     read_ihydro(input, "dem_streams_d8_sub"),
     file.path(temp_dir, "dem_streams_d8_sub.tif"),
-    overwrite = TRUE,
-    datatype = "FLT4S",
     gdal = c("COMPRESS=NONE")
   )
   whitebox::wbt_downslope_distance_to_stream(

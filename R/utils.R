@@ -359,6 +359,61 @@
   if (nrow(out) == 0L) NA_character_ else toupper(out[[1]][[1]])
 }
 
+# ── Rasters for WhiteboxTools ────────────────────────────────────────────────
+
+#' The NoData value of rasters written for WhiteboxTools
+#'
+#' The value WhiteboxTools itself writes in its outputs.
+#' @noRd
+.wbt_nodata <- -32768
+
+#' Write a raster that WhiteboxTools will read
+#'
+#' terra writes the `NA` cells of a float raster as NaN. For a raster held in
+#' memory it also records NaN as the file's NoData value, but for a raster
+#' read from a file (any large one) it records none. WhiteboxTools then takes
+#' the NaN cells for data: depressions are breached into them, and flow
+#' directions and accumulation are computed across them. So `NA` is always
+#' written as a number here, and recorded as the NoData value.
+#'
+#' @param x `SpatRaster`.
+#' @param filename Path of the GeoTIFF to write (overwritten if it exists).
+#' @param datatype,gdal Passed to [terra::writeRaster()].
+#' @return The written raster, invisibly.
+#' @noRd
+.write_wbt_raster <- function(x, filename, datatype = "FLT4S", gdal = NULL) {
+  terra::writeRaster(
+    x,
+    filename,
+    overwrite = TRUE,
+    datatype = datatype,
+    NAflag = .wbt_nodata,
+    gdal = gdal
+  )
+}
+
+#' Stop if the conditioned DEM lost the NA cells of the input DEM
+#'
+#' `dem_final.tif` must have a finite value in every cell of `dem_raw.tif`
+#' that has one, and `NA` in every other cell. It does not when WhiteboxTools
+#' did not recognise the NoData cells (see `.write_wbt_raster()`), and every
+#' layer derived from it would then be wrong.
+#' @param temp_dir Folder of `dem_raw.tif` and `dem_final.tif`.
+#' @noRd
+.check_dem_nodata <- function(temp_dir) {
+  raw <- terra::rast(file.path(temp_dir, "dem_raw.tif"))
+  final <- terra::rast(file.path(temp_dir, "dem_final.tif"))
+  n_wrong <- terra::global(is.na(raw) == is.finite(final), "sum")[[1]]
+  if (!isTRUE(n_wrong == 0)) {
+    cli::cli_abort(c(
+      "The conditioned DEM does not have the NA cells of {.arg dem}.",
+      "x" = "{n_wrong} cell{?s} {?is/are} NA in one and not in the other, or not finite.",
+      "i" = "WhiteboxTools did not recognise the NoData cells of the DEM. Please report this."
+    ))
+  }
+  invisible(NULL)
+}
+
 # ── GPKG raster writer ────────────────────────────────────────────────────────
 
 #' Write a SpatRaster layer into a GeoPackage

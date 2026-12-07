@@ -61,22 +61,18 @@
   temp_file <- function(name) file.path(temp_dir, name)
 
   for (layer in c("dem_d8", "dem_streams_d8_sub", "dem_final")) {
-    terra::writeRaster(
+    .write_wbt_raster(
       read_ihydro(input, layer),
       temp_file(paste0(layer, ".tif")),
-      overwrite = TRUE,
-      gdal = gdal_arg,
-      datatype = "FLT4S"
+      gdal = gdal_arg
     )
   }
   dem_final <- terra::rast(temp_file("dem_final.tif"))
   names(dem_final) <- "Elevation"
-  terra::writeRaster(
+  .write_wbt_raster(
     dem_final,
     temp_file("Elevation.tif"),
-    overwrite = TRUE,
-    gdal = gdal_arg,
-    datatype = "FLT4S"
+    gdal = gdal_arg
   )
   d8 <- terra::rast(temp_file("dem_d8.tif"))
   network_crs <- terra::crs(dem_final)
