@@ -31,11 +31,15 @@
 
   r <- terra::rasterize(terra::vect(subb), template, field = "sb_idx")
   names(r) <- ".sb"
+  # The NoData value is given: terra records none for a raster it holds in a
+  # file (any large one), and the cells outside the subbasins would then be
+  # read back as a subbasin with the lowest integer as its index.
   terra::writeRaster(
     r,
     path,
     overwrite = TRUE,
     datatype = "INT4S",
+    NAflag = -2147483648,
     gdal = c("COMPRESS=NONE")
   )
 

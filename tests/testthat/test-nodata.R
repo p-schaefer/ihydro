@@ -155,3 +155,197 @@ test_that(".write_wbt_raster() writes NA as a NoData value WhiteboxTools reads",
     c(TRUE, rep(FALSE, 24))
   )
 })
+
+# ── The same results whether terra works in memory or on disk ────────────────
+# terra keeps a small raster in memory and a large one in temporary files, and
+# writes the two differently: an NA cell of a file-backed raster is written
+# without a NoData value (NaN for a float raster, the lowest integer for an
+# integer one), so it is data to whatever reads the file next. The example
+# data are small, so `todisk = TRUE` is what makes terra treat them as it
+# treats a full-size DEM.
+
+# Every layer of an ihydro GeoPackage, in a form that can be compared:
+# rasters as their cell values; vector layers as their attribute table with
+# the size (area or length) and the mean coordinates of each feature; tables
+# as they are.
+.all_layers <- function(x) {
+  layers <- ihydro::ihydro_layers(x)
+  out <- lapply(seq_len(nrow(layers)), function(i) {
+    layer <- layers$layer_name[i]
+    value <- ihydro::read_ihydro(x, layer)
+    if (inherits(value, "SpatRaster")) {
+      return(terra::values(value, mat = FALSE))
+    }
+    if (inherits(value, "sf")) {
+      geom <- sf::st_geometry(value)
+      xy <- sf::st_coordinates(geom)
+      feature <- xy[, ncol(xy)]
+      if (all(sf::st_dimension(geom) == 0)) {
+        feature <- seq_len(nrow(xy))
+      }
+      table <- as.data.frame(sf::st_drop_geometry(value))
+      table$.area <- as.numeric(sf::st_area(geom))
+      table$.length <- as.numeric(sf::st_length(geom))
+      table$.x <- as.numeric(tapply(xy[, 1], feature, mean))
+      table$.y <- as.numeric(tapply(xy[, 2], feature, mean))
+      return(table)
+    }
+    as.data.frame(value)
+  })
+  stats::setNames(out, layers$layer_name)
+}
+
+# The groups of non-overlapping catchments that the outlet weights are stored
+# in have random IDs. Number them in the order of `weight_targets`, so two
+# runs can be compared.
+.number_groups <- function(layers) {
+  ids <- unique(layers$weight_targets$unn_group)
+  for (i in seq_along(ids)) {
+    names(layers) <- sub(
+      paste0("_unn_group", ids[i], "$"),
+      paste0("_group", i),
+      names(layers)
+    )
+  }
+  layers$weight_targets$unn_group <- match(layers$weight_targets$unn_group, ids)
+  layers[order(names(layers))]
+}
+
+# The whole workflow on a masked DEM: the network with sampling points and
+# pairwise distances, catchments, weights, landscape layers and attributes.
+.nodata_pipeline <- function(todisk) {
+  old <- terra::terraOptions(print = FALSE)$todisk
+  terra::terraOptions(todisk = todisk)
+  on.exit(terra::terraOptions(todisk = old), add = TRUE)
+
+  dem <- ihydro::ex_data("elev_ned_30m.tif")
+  e <- terra::ext(dem)
+  centre <- terra::vect(
+    cbind(mean(e[1:2]), mean(e[3:4])),
+    crs = terra::crs(dem)
+  )
+  dem <- terra::mask(
+    dem,
+    terra::buffer(centre, min(e[2] - e[1], e[4] - e[3]) * 0.45)
+  )
+
+  # some of the example sites are outside the mask, and are not snapped
+  hydro <- suppressWarnings(ihydro::process_hydrology(
+    dem = dem,
+    threshold = 200L,
+    burn_streams = ihydro::ex_data("streams.shp"),
+    burn_depth = 5,
+    burn_slope_dist = 250,
+    burn_slope_depth = 5,
+    stream_keep_thresh = 0.5,
+    depression_corr = "breach",
+    points = ihydro::ex_data("sites_nc.shp"),
+    site_id_col = "site_id",
+    snap_distance = 500,
+    break_on_noSnap = FALSE,
+    pwise_dist = TRUE,
+    pwise_all_links = TRUE,
+    output_filename = tempfile(fileext = ".gpkg"),
+    verbose = FALSE
+  ))
+  sites <- ihydro::read_ihydro(hydro, "snapped_points")$site_id
+  catchments <- ihydro::get_catchment(hydro, sample_points = sites)
+
+  weights <- ihydro::prep_weights(
+    hydro,
+    output_filename = tempfile(fileext = ".gpkg"),
+    sample_points = sites,
+    weighting_scheme = c("iFLS", "HAiFLS", "iFLO", "HAiFLO"),
+    verbose = FALSE
+  )
+
+  landuse <- tempfile(fileext = ".tif")
+  terra::writeRaster(ihydro::ex_data("landuse_r.tif"), landuse)
+  geology <- tempfile(fileext = ".shp")
+  terra::writeVector(ihydro::ex_data("geology.shp"), geology)
+  loi <- ihydro::process_loi(
+    dem = dem,
+    num_inputs = list(slope = landuse),
+    cat_inputs = list(landcover = landuse, geology = geology),
+    variable_names = list(geology = "GEO_NAME"),
+    output_filename = tempfile(fileext = ".gpkg"),
+    verbose = FALSE
+  )
+
+  attrs <- ihydro::fasttrib_points(
+    input = hydro,
+    out_filename = tempfile(fileext = ".csv"),
+    loi_file = loi,
+    iDW_file = weights,
+    sample_points = sites,
+    weighting_scheme = c("lumped", "iFLS", "HAiFLS", "iFLO", "HAiFLO"),
+    loi_numeric_stats = c("mean", "sd", "median", "min", "max", "sum"),
+    quantiles = c(0.1, 0.9),
+    verbose = FALSE
+  )
+
+  list(
+    n_sites = length(sites),
+    outside = is.na(terra::values(dem, mat = FALSE)),
+    hydro = local({
+      layers <- .all_layers(hydro)
+      # random group IDs, as in the weights
+      layers$unnest_catchment$unn_group <- match(
+        layers$unnest_catchment$unn_group,
+        unique(layers$unnest_catchment$unn_group)
+      )
+      layers
+    }),
+    catchment_area = as.numeric(sf::st_area(catchments)),
+    weights = .number_groups(.all_layers(weights)),
+    loi = .all_layers(loi),
+    attrs = as.data.frame(attrs)
+  )
+}
+
+test_that("the whole workflow gives the same results when terra works on disk", {
+  skip_on_cran()
+  skip_if_not_installed("whitebox")
+  in_memory <- .nodata_pipeline(todisk = FALSE)
+  on_disk <- .nodata_pipeline(todisk = TRUE)
+
+  # the workflow ran on something: sites, links, catchments and attributes
+  expect_gt(in_memory$n_sites, 5)
+  expect_gt(nrow(in_memory$hydro$stream_links), 20)
+  expect_equal(nrow(in_memory$attrs), in_memory$n_sites)
+  expect_gt(ncol(in_memory$attrs), 50)
+  expect_true(all(c("fcon_pwise_dist", "funcon_pwise_dist") %in% names(in_memory$hydro)))
+  expect_gt(length(in_memory$weights), 4)
+
+  # The same layers, and the same values in each. On disk, elevations and
+  # weights are computed in single precision, hence the tolerance; flow
+  # directions, flow accumulation and streams must be the same cell for cell.
+  for (part in c("hydro", "weights", "loi")) {
+    expect_identical(names(on_disk[[part]]), names(in_memory[[part]]), label = part)
+    for (layer in names(in_memory[[part]])) {
+      expect_equal(
+        on_disk[[part]][[layer]],
+        in_memory[[part]][[layer]],
+        tolerance = 1e-5,
+        label = paste(part, layer)
+      )
+    }
+  }
+  for (layer in c("dem_d8", "dem_accum_d8", "dem_streams_d8", "dem_streams_d8_sub")) {
+    expect_identical(on_disk$hydro[[layer]], in_memory$hydro[[layer]], label = layer)
+  }
+  expect_equal(on_disk$catchment_area, in_memory$catchment_area)
+  expect_equal(on_disk$attrs, in_memory$attrs, tolerance = 1e-5)
+
+  # and no raster has a value in a cell the DEM does not have
+  for (run in list(in_memory, on_disk)) {
+    for (part in c("hydro", "weights", "loi")) {
+      for (layer in names(run[[part]])) {
+        values <- run[[part]][[layer]]
+        if (is.numeric(values) && length(values) == length(run$outside)) {
+          expect_true(all(is.na(values[run$outside])), label = paste(part, layer))
+        }
+      }
+    }
+  }
+})

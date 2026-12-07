@@ -17,6 +17,10 @@
   Every raster passed to WhiteboxTools is now written with an explicit NoData
   value (in `process_flowdir()`, `generate_subbasins()`, `attrib_streamline()`
   and `prep_weights()`).
+* `prep_weights()` (with `"iFLO"` or `"HAiFLO"`) stopped with
+  `only 0's may be mixed with negative subscripts` on a large DEM, and
+  `fasttrib_points()` read the same raster: the cells outside the subbasins
+  were stored without a NoData value and read back as a subbasin.
 * `process_flowdir()` now stops with an error if the conditioned DEM does not
   have the same `NA` cells as the input DEM, instead of writing a network
   derived from it.
