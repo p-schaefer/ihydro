@@ -55,6 +55,7 @@
 <p>Every raster passed to WhiteboxTools is now written with an explicit NoData value (in <code><a href="../reference/process_flowdir.html">process_flowdir()</a></code>, <code>generate_subbasins()</code>, <code>attrib_streamline()</code> and <code><a href="../reference/prep_weights.html">prep_weights()</a></code>).</p>
 </li>
 <li><p><code><a href="../reference/prep_weights.html">prep_weights()</a></code> (with <code>"iFLO"</code> or <code>"HAiFLO"</code>) stopped with <code>only 0's may be mixed with negative subscripts</code> on a large DEM, and <code><a href="../reference/fasttrib_points.html">fasttrib_points()</a></code> read the same raster: the cells outside the subbasins were stored without a NoData value and read back as a subbasin.</p></li>
+<li><p>GDAL no longer reports <code>Field format '' not supported</code> when it lists the layers of a network GeoPackage (<code><a href="https://r-spatial.github.io/sf/reference/st_layers.html" class="external-link">sf::st_layers()</a></code>, QGIS). The tables <code>us_flowpaths</code>, <code>fcon_pwise_dist</code> and <code>funcon_pwise_dist</code> had columns with no declared type; they are now text and real. The values are the same, and files made by earlier versions remain usable.</p></li>
 <li><p><code><a href="../reference/process_flowdir.html">process_flowdir()</a></code> now stops with an error if the conditioned DEM does not have the same <code>NA</code> cells as the input DEM, instead of writing a network derived from it.</p></li>
 </ul></div>
 </div>

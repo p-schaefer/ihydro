@@ -32,6 +32,14 @@
   read the same raster: the cells outside the subbasins were stored
   without a NoData value and read back as a subbasin.
 
+- GDAL no longer reports `Field format '' not supported` when it lists
+  the layers of a network GeoPackage
+  ([`sf::st_layers()`](https://r-spatial.github.io/sf/reference/st_layers.html),
+  QGIS). The tables `us_flowpaths`, `fcon_pwise_dist` and
+  `funcon_pwise_dist` had columns with no declared type; they are now
+  text and real. The values are the same, and files made by earlier
+  versions remain usable.
+
 - [`process_flowdir()`](https://p-schaefer.github.io/ihydro/reference/process_flowdir.md)
   now stops with an error if the conditioned DEM does not have the same
   `NA` cells as the input DEM, instead of writing a network derived from
