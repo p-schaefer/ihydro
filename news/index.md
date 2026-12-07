@@ -1,5 +1,35 @@
 # Changelog
 
+## ihydro 0.2.1
+
+### Bug fixes
+
+- [`process_flowdir()`](https://p-schaefer.github.io/ihydro/reference/process_flowdir.md)
+  and
+  [`process_hydrology()`](https://p-schaefer.github.io/ihydro/reference/process_hydrology.md)
+  gave wrong results for a large DEM with `NA` cells, such as a DEM
+  masked to a study area. The `NA` cells were handed to WhiteboxTools as
+  NaN with no NoData value, and were treated as terrain: `dem_final` had
+  infinite and very large negative elevations (depressions were breached
+  towards the `NA` cells), flow directions and flow accumulation covered
+  the whole rectangle of the DEM, and streams, subbasins and catchments
+  were derived from them. Depression breaching could also take many
+  hours. This happened when the DEM was read from a file by terra and
+  not held in memory, which is the case for any large raster; small DEMs
+  were not affected. **Rebuild networks made from such a DEM**: in an
+  affected GeoPackage, `dem_final` has values where `dem_raw` is `NA`.
+
+  Every raster passed to WhiteboxTools is now written with an explicit
+  NoData value (in
+  [`process_flowdir()`](https://p-schaefer.github.io/ihydro/reference/process_flowdir.md),
+  `generate_subbasins()`, `attrib_streamline()` and
+  [`prep_weights()`](https://p-schaefer.github.io/ihydro/reference/prep_weights.md)).
+
+- [`process_flowdir()`](https://p-schaefer.github.io/ihydro/reference/process_flowdir.md)
+  now stops with an error if the conditioned DEM does not have the same
+  `NA` cells as the input DEM, instead of writing a network derived from
+  it.
+
 ## ihydro 0.2.0
 
 In short:

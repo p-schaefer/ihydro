@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">ihydro</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -46,6 +46,17 @@
       <small>Source: <a href="https://github.com/p-schaefer/ihydro/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.1" id="ihydro-021">ihydro 0.2.1<a class="anchor" aria-label="anchor" href="#ihydro-021"></a></h2>
+<div class="section level3">
+<h3 id="bug-fixes-0-2-1">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-0-2-1"></a></h3>
+<ul><li>
+<p><code><a href="../reference/process_flowdir.html">process_flowdir()</a></code> and <code><a href="../reference/process_hydrology.html">process_hydrology()</a></code> gave wrong results for a large DEM with <code>NA</code> cells, such as a DEM masked to a study area. The <code>NA</code> cells were handed to WhiteboxTools as NaN with no NoData value, and were treated as terrain: <code>dem_final</code> had infinite and very large negative elevations (depressions were breached towards the <code>NA</code> cells), flow directions and flow accumulation covered the whole rectangle of the DEM, and streams, subbasins and catchments were derived from them. Depression breaching could also take many hours. This happened when the DEM was read from a file by terra and not held in memory, which is the case for any large raster; small DEMs were not affected. <strong>Rebuild networks made from such a DEM</strong>: in an affected GeoPackage, <code>dem_final</code> has values where <code>dem_raw</code> is <code>NA</code>.</p>
+<p>Every raster passed to WhiteboxTools is now written with an explicit NoData value (in <code><a href="../reference/process_flowdir.html">process_flowdir()</a></code>, <code>generate_subbasins()</code>, <code>attrib_streamline()</code> and <code><a href="../reference/prep_weights.html">prep_weights()</a></code>).</p>
+</li>
+<li><p><code><a href="../reference/process_flowdir.html">process_flowdir()</a></code> now stops with an error if the conditioned DEM does not have the same <code>NA</code> cells as the input DEM, instead of writing a network derived from it.</p></li>
+</ul></div>
+</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.0" id="ihydro-020">ihydro 0.2.0<a class="anchor" aria-label="anchor" href="#ihydro-020"></a></h2>
 <p>In short:</p>
