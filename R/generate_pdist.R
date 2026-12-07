@@ -257,10 +257,18 @@ generate_pdist <- function(
       undirected_path_length = directed_path_length
     ) |>
     dplyr::select(-origin_catchment, -destination_catchment) |>
-    dplyr::compute(
+    .write_query_table(
+      con = con,
+      query = _,
       name = "fcon_pwise_dist",
-      temporary = FALSE,
-      overwrite = TRUE,
+      types = c(
+        origin = "TEXT",
+        destination = "TEXT",
+        directed_path_length = "REAL",
+        prop_shared_catchment = "REAL",
+        prop_shared_logcatchment = "REAL",
+        undirected_path_length = "REAL"
+      ),
       indexes = c("origin", "destination")
     )
 
@@ -336,10 +344,18 @@ generate_pdist <- function(
       prop_shared_catchment = 0,
       prop_shared_logcatchment = 0
     ) |>
-    dplyr::compute(
+    .write_query_table(
+      con = con,
+      query = _,
       name = "funcon_pwise_dist",
-      temporary = FALSE,
-      overwrite = TRUE,
+      types = c(
+        origin = "TEXT",
+        destination = "TEXT",
+        undirected_path_length = "REAL",
+        directed_path_length = "REAL",
+        prop_shared_catchment = "REAL",
+        prop_shared_logcatchment = "REAL"
+      ),
       indexes = c("origin", "destination")
     )
 

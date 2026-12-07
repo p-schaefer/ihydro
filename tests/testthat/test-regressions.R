@@ -199,7 +199,7 @@ test_that("get_catchment() works with colour output on", {
   file.copy(fx$hy$outfile, fp)
   on.exit(unlink(fp), add = TRUE)
   # compute afresh rather than read catchments cached by earlier tests
-  if ("Catchment_poly" %in% sf::st_layers(fp)$name) {
+  if ("Catchment_poly" %in% ihydro::ihydro_layers(ihydro::as_ihydro(fp))$layer_name) {
     sf::st_delete(fp, layer = "Catchment_poly", quiet = TRUE)
   }
   old <- options(cli.num_colors = 256)
@@ -831,4 +831,67 @@ test_that("ihydro removes the temporary folders it creates, and only those", {
     temp_dir = err_dir
   ))
   expect_false(dir.exists(err_dir))
+})
+
+# ── Tables have declared column types ───────────────────────────────────────
+
+test_that("every column of every table has a declared type", {
+  # Tables created from a query (CREATE TABLE ... AS SELECT) had computed
+  # columns with no type, and GDAL reported "Field format '' not supported"
+  # whenever it listed the layers of the GeoPackage (sf::st_layers(), QGIS).
+  fx <- .site_network_fixture()
+  gpkg <- fx$hydro$outfile
+  ihydro::get_catchment(fx$hydro, link_id = "1", return = FALSE)
+
+  con <- DBI::dbConnect(RSQLite::SQLite(), gpkg)
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
+  tables <- DBI::dbListTables(con)
+  tables <- tables[!grepl("^(gpkg_|rtree_|sqlite_)", tables)]
+  expect_true(all(
+    c("ds_flowpaths", "us_flowpaths", "fcon_pwise_dist", "funcon_pwise_dist") %in% tables
+  ))
+  for (table in tables) {
+    columns <- DBI::dbGetQuery(con, sprintf("PRAGMA table_info('%s')", table))
+    expect_identical(columns$name[columns$type == ""], character(), label = table)
+  }
+  types <- function(table) {
+    columns <- DBI::dbGetQuery(con, sprintf("PRAGMA table_info('%s')", table))
+    stats::setNames(columns$type, columns$name)
+  }
+  expect_identical(
+    types("us_flowpaths"),
+    c(pour_point_id = "TEXT", origin_link_id = "TEXT")
+  )
+  expect_identical(
+    types("fcon_pwise_dist"),
+    c(
+      origin = "TEXT",
+      destination = "TEXT",
+      directed_path_length = "REAL",
+      prop_shared_catchment = "REAL",
+      prop_shared_logcatchment = "REAL",
+      undirected_path_length = "REAL"
+    )
+  )
+  expect_setequal(names(types("funcon_pwise_dist")), names(types("fcon_pwise_dist")))
+  expect_true(all(types("funcon_pwise_dist")[-(1:2)] == "REAL"))
+
+  # the tables are indexed as before
+  indexes <- DBI::dbGetQuery(
+    con,
+    "SELECT name FROM sqlite_master WHERE type = 'index'"
+  )$name
+  expect_true(all(
+    c(
+      "us_flowpaths_pour_point_id",
+      "us_flowpaths_origin_link_id",
+      "fcon_pwise_dist_origin",
+      "fcon_pwise_dist_destination",
+      "funcon_pwise_dist_origin",
+      "funcon_pwise_dist_destination"
+    ) %in% indexes
+  ))
+
+  # GDAL lists the layers without a warning
+  expect_no_warning(sf::st_layers(gpkg))
 })

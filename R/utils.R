@@ -359,6 +359,66 @@
   if (nrow(out) == 0L) NA_character_ else toupper(out[[1]][[1]])
 }
 
+# ── Tables written from a query ──────────────────────────────────────────────
+
+#' Write the result of a database query as a table with declared column types
+#'
+#' `dplyr::compute()` and `dplyr::copy_to()` create the table from the query
+#' (`CREATE TABLE ... AS SELECT`), and SQLite then gives a computed column no
+#' type. Values are read back correctly, but GDAL reports
+#' `Field format '' not supported` whenever it lists the layers of the
+#' GeoPackage (`sf::st_layers()`, QGIS). Here the table is created with its
+#' types first, and the query is inserted into it.
+#'
+#' @param con A DBI connection to the GeoPackage.
+#' @param query A lazy table (`dplyr::tbl()`) on `con`.
+#' @param name Name of the table. Replaced if it exists.
+#' @param types Named character vector: SQLite type (`"TEXT"`, `"REAL"`,
+#'   `"INTEGER"`) of each column, in the order the columns are written. The
+#'   query must have exactly these columns.
+#' @param indexes Columns to index (one index per column).
+#' @return `name`, invisibly.
+#' @noRd
+.write_query_table <- function(con, query, name, types, indexes = character()) {
+  stopifnot(setequal(colnames(query), names(types)))
+  quote_id <- function(x) as.character(DBI::dbQuoteIdentifier(con, x))
+  cols <- quote_id(names(types))
+  table <- quote_id(name)
+  select_sql <- dbplyr::sql_render(
+    dplyr::select(query, dplyr::all_of(names(types)))
+  )
+
+  DBI::dbWithTransaction(con, {
+    DBI::dbExecute(con, paste0("DROP TABLE IF EXISTS ", table))
+    DBI::dbExecute(
+      con,
+      paste0(
+        "CREATE TABLE ", table, " (",
+        paste(cols, types, collapse = ", "),
+        ")"
+      )
+    )
+    DBI::dbExecute(
+      con,
+      paste0(
+        "INSERT INTO ", table, " (", paste(cols, collapse = ", "), ") ",
+        select_sql
+      )
+    )
+    for (column in indexes) {
+      DBI::dbExecute(
+        con,
+        paste0(
+          "CREATE INDEX ", quote_id(paste0(name, "_", column)),
+          " ON ", table, " (", quote_id(column), ")"
+        )
+      )
+    }
+  })
+  DBI::dbExecute(con, paste0("ANALYZE ", table))
+  invisible(name)
+}
+
 # ── Rasters for WhiteboxTools ────────────────────────────────────────────────
 
 #' The NoData value of rasters written for WhiteboxTools

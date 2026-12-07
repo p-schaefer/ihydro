@@ -21,6 +21,11 @@
   `only 0's may be mixed with negative subscripts` on a large DEM, and
   `fasttrib_points()` read the same raster: the cells outside the subbasins
   were stored without a NoData value and read back as a subbasin.
+* GDAL no longer reports `Field format '' not supported` when it lists the
+  layers of a network GeoPackage (`sf::st_layers()`, QGIS). The tables
+  `us_flowpaths`, `fcon_pwise_dist` and `funcon_pwise_dist` had columns with
+  no declared type; they are now text and real. The values are the same, and
+  files made by earlier versions remain usable.
 * `process_flowdir()` now stops with an error if the conditioned DEM does not
   have the same `NA` cells as the input DEM, instead of writing a network
   derived from it.

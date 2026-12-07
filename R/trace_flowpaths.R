@@ -404,8 +404,6 @@ trace_flowpaths <- function(
 
   # ── Upstream paths (reverse of downstream) ──────────────────────────────
   .say(verbose, "Calculating upstream flowpaths")
-  DBI::dbExecute(con, "DROP TABLE IF EXISTS us_flowpaths")
-
   dplyr::tbl(con, "ds_flowpaths") |>
     dplyr::select(pour_point_id = origin_link_id) |>
     dplyr::distinct() |>
@@ -413,15 +411,12 @@ trace_flowpaths <- function(
       dplyr::tbl(con, "ds_flowpaths"),
       by = c("pour_point_id" = "destination_link_id")
     ) |>
-    dplyr::copy_to(
-      con,
-      df = _,
-      "us_flowpaths",
-      overwrite = TRUE,
-      temporary = FALSE,
-      indexes = c("pour_point_id", "origin_link_id"),
-      analyze = TRUE,
-      in_transaction = TRUE
+    .write_query_table(
+      con = con,
+      query = _,
+      name = "us_flowpaths",
+      types = c(pour_point_id = "TEXT", origin_link_id = "TEXT"),
+      indexes = c("pour_point_id", "origin_link_id")
     )
 
   invisible(db_loc)
