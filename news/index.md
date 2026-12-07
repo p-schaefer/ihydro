@@ -25,6 +25,13 @@
   `generate_subbasins()`, `attrib_streamline()` and
   [`prep_weights()`](https://p-schaefer.github.io/ihydro/reference/prep_weights.md)).
 
+- [`prep_weights()`](https://p-schaefer.github.io/ihydro/reference/prep_weights.md)
+  (with `"iFLO"` or `"HAiFLO"`) stopped with
+  `only 0's may be mixed with negative subscripts` on a large DEM, and
+  [`fasttrib_points()`](https://p-schaefer.github.io/ihydro/reference/fasttrib_points.md)
+  read the same raster: the cells outside the subbasins were stored
+  without a NoData value and read back as a subbasin.
+
 - [`process_flowdir()`](https://p-schaefer.github.io/ihydro/reference/process_flowdir.md)
   now stops with an error if the conditioned DEM does not have the same
   `NA` cells as the input DEM, instead of writing a network derived from
