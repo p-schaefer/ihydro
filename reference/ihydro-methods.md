@@ -133,7 +133,7 @@ hydro <- process_hydrology(
 
 # print(): the layers of the GeoPackage, by group
 hydro
-#> <ihydro> /tmp/RtmpSRo83s/file21e75a08f752.gpkg
+#> <ihydro> /tmp/RtmpxOafUO/file21e71a3a9f94.gpkg
 #>   hydro (13):        dem_raw, dem_final, dem_d8, dem_accum_d8, dem_accum_d8_sca, dem_streams_d8, ... (7 more)
 #>   sample_points (2): original_points, snapped_points
 #>   flow_path (2):     ds_flowpaths, us_flowpaths
@@ -142,7 +142,7 @@ hydro
 
 # summary(): the size of the network, and the steps that have been run
 summary(hydro)
-#> <ihydro> /tmp/RtmpSRo83s/file21e75a08f752.gpkg (5.0 MB)
+#> <ihydro> /tmp/RtmpxOafUO/file21e71a3a9f94.gpkg (5.0 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30
@@ -202,7 +202,7 @@ loi <- process_loi(
 #> Warning: GDAL Message 6: driver GPKG does not support creation option TILED
 #> Warning: GDAL Message 6: driver GPKG does not support creation option BAND_COUNT
 summary(loi)
-#> <ihydro> /tmp/RtmpSRo83s/file21e73d530bc8.gpkg (0.4 MB)
+#> <ihydro> /tmp/RtmpxOafUO/file21e7629530ff.gpkg (0.4 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30
