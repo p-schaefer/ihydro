@@ -25,16 +25,25 @@
 #'    tail-up weights are proportional to catchment area (`areaPI`,
 #'    `afvArea`).
 #' 4. **Sites.** `obs` and `pred` are placed at their link outlets
-#'    (`stream_links`) and snapped to the edges with [SSNbler::sites_to_lsn()].
-#'    Then [SSNbler::updist_sites()] and [SSNbler::afv_sites()] add `upDist`
-#'    and `afvArea`.
+#'    (`stream_links`) and moved onto the edge of their own link (by
+#'    `link_id`), at least half a cell from either end of it (at most half the
+#'    edge length). This adds the `rid`, `ratio` and `snapdist` columns of
+#'    [SSNbler::sites_to_lsn()]. Then [SSNbler::updist_sites()] and
+#'    [SSNbler::afv_sites()] add `upDist` and `afvArea`.
 #' 5. **Assembly** with [SSNbler::ssn_assemble()] into `ssn_path`, imported as
 #'    an `SSN` object and validated with [SSNbler::ssn_check()] (a warning is
 #'    given if the object is not valid).
 #'
 #' The steps are equivalent to running the SSNbler functions in the order of
 #' the SSNbler introduction (sites added before the edge upstream distances
-#' and AFVs). This is checked in `tests/testthat/test-ihydro_to_ssn.R`.
+#' and AFVs), except for the site placement. [SSNbler::sites_to_lsn()] snaps a
+#' site to the nearest edge. A link outlet on a confluence is as close to the
+#' sibling tributary as to its own link, so the site can land on the wrong
+#' tributary. A site exactly on the end of an edge can also get a `ratio` a
+#' rounding error below 0, which fails [SSNbler::ssn_check()]. Sites further
+#' than half a cell from the ends of their link are placed as
+#' [SSNbler::sites_to_lsn()] would place them. This is checked in
+#' `tests/testthat/test-ihydro_to_ssn.R`.
 #'
 #' All intermediate files (`edges.gpkg`, `nodes.gpkg`, `obs.gpkg`,
 #' `pred.gpkg`, ...) are written to `lsn_path`.
@@ -146,16 +155,19 @@ ihydro_to_ssn <- function(
     verbose = verbose
   )
 
+  res <- terra::res(read_ihydro(ihydro_obj, "dem_final"))[[1]]
   for (nm in names(site_list)) {
-    site_list[[nm]] <- SSNbler::sites_to_lsn(
+    .say(verbose, "Placing {nm} sites on their stream links")
+    site_list[[nm]] <- .place_sites(
       sites = site_list[[nm]],
       edges = edges,
-      lsn_path = lsn_path,
-      file_name = paste0(nm, ".gpkg"),
-      snap_tolerance = Inf,
-      save_local = TRUE,
-      overwrite = TRUE,
-      verbose = verbose
+      offset = res / 2
+    )
+    sf::write_sf(
+      site_list[[nm]],
+      file.path(lsn_path, paste0(nm, ".gpkg")),
+      delete_dsn = TRUE,
+      quiet = TRUE
     )
   }
 
@@ -456,6 +468,67 @@ ihydro_to_ssn <- function(
   }
 
   return(site_list)
+}
+
+#' Place sites on the edge of their own stream link
+#'
+#' Replaces [SSNbler::sites_to_lsn()]. That function snaps each site to the
+#' nearest edge, and ihydro sites sit at link outlets: an outlet on a
+#' confluence node is as close to the sibling tributary as to its own link,
+#' so the site can land on the wrong edge, and a site exactly on an edge end
+#' can get a ratio a rounding error outside `[0, 1]` (which fails
+#' [SSNbler::ssn_check()]). Here each site goes to the edge of its `link_id`
+#' (the nearest one if the topology repair split that link), at its projected
+#' position, kept at least `offset` from either end of the edge (at most half
+#' the edge length).
+#'
+#' @param sites An `sf` point object with a `link_id` column.
+#' @param edges The lsn edges, with `rid`, `link_id` and `Length`.
+#' @param offset Minimum distance of a site from either end of its edge, in
+#'   map units.
+#' @return `sites`, moved onto their edges, with the `rid`, `ratio` and
+#'   `snapdist` columns of [SSNbler::sites_to_lsn()]. `ratio` is the distance
+#'   from the downstream end of the edge as a fraction of its length.
+#' @noRd
+.place_sites <- function(sites, edges, offset) {
+  sites <- sites[, setdiff(names(sites), c("rid", "ratio", "snapdist", "fid"))]
+  sites$link_id <- as.character(sites$link_id)
+  edge_link <- as.character(edges$link_id)
+  edge_geom <- sf::st_geometry(edges)
+  site_geom <- sf::st_geometry(sites)
+
+  idx <- match(sites$link_id, edge_link)
+  if (anyNA(idx)) {
+    missing_links <- unique(sites$link_id[is.na(idx)])
+    cli::cli_abort(c(
+      "Some sites are on links that have no stream line:",
+      "x" = "{.code link_id}s: {.val {missing_links}}"
+    ))
+  }
+  # links split by the topology repair: the nearest of their pieces
+  split_links <- unique(edge_link[duplicated(edge_link)])
+  for (i in which(sites$link_id %in% split_links)) {
+    cand <- which(edge_link == sites$link_id[i])
+    idx[i] <- cand[which.min(sf::st_distance(site_geom[i], edge_geom[cand]))]
+  }
+
+  line <- edge_geom[idx]
+  len <- edges$Length[idx]
+  # edges run downstream, so the distance from the start is measured from the
+  # upstream end
+  from_us <- sf::st_line_project(line, site_geom)
+  off <- pmin(offset, len / 2)
+  from_ds <- pmin(pmax(len - from_us, off), len - off)
+
+  new_geom <- sf::st_line_interpolate(line, len - from_ds)
+
+  sites$rid <- edges$rid[idx]
+  sites$ratio <- from_ds / len
+  sites$snapdist <- as.numeric(
+    sf::st_distance(site_geom, new_geom, by_element = TRUE)
+  )
+  sf::st_geometry(sites) <- new_geom
+  sites
 }
 
 #' Prepare stream points for conversion to lsn format

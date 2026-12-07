@@ -74,9 +74,11 @@ there. It then rebuilds the network, and stops if any errors remain.
 tail-up weights are proportional to catchment area (\code{areaPI},
 \code{afvArea}).
 \item \strong{Sites.} \code{obs} and \code{pred} are placed at their link outlets
-(\code{stream_links}) and snapped to the edges with \code{\link[SSNbler:sites_to_lsn]{SSNbler::sites_to_lsn()}}.
-Then \code{\link[SSNbler:updist_sites]{SSNbler::updist_sites()}} and \code{\link[SSNbler:afv_sites]{SSNbler::afv_sites()}} add \code{upDist}
-and \code{afvArea}.
+(\code{stream_links}) and moved onto the edge of their own link (by
+\code{link_id}), at least half a cell from either end of it (at most half the
+edge length). This adds the \code{rid}, \code{ratio} and \code{snapdist} columns of
+\code{\link[SSNbler:sites_to_lsn]{SSNbler::sites_to_lsn()}}. Then \code{\link[SSNbler:updist_sites]{SSNbler::updist_sites()}} and
+\code{\link[SSNbler:afv_sites]{SSNbler::afv_sites()}} add \code{upDist} and \code{afvArea}.
 \item \strong{Assembly} with \code{\link[SSNbler:ssn_assemble]{SSNbler::ssn_assemble()}} into \code{ssn_path}, imported as
 an \code{SSN} object and validated with \code{\link[SSNbler:ssn_check]{SSNbler::ssn_check()}} (a warning is
 given if the object is not valid).
@@ -84,7 +86,14 @@ given if the object is not valid).
 
 The steps are equivalent to running the SSNbler functions in the order of
 the SSNbler introduction (sites added before the edge upstream distances
-and AFVs). This is checked in \code{tests/testthat/test-ihydro_to_ssn.R}.
+and AFVs), except for the site placement. \code{\link[SSNbler:sites_to_lsn]{SSNbler::sites_to_lsn()}} snaps a
+site to the nearest edge. A link outlet on a confluence is as close to the
+sibling tributary as to its own link, so the site can land on the wrong
+tributary. A site exactly on the end of an edge can also get a \code{ratio} a
+rounding error below 0, which fails \code{\link[SSNbler:ssn_check]{SSNbler::ssn_check()}}. Sites further
+than half a cell from the ends of their link are placed as
+\code{\link[SSNbler:sites_to_lsn]{SSNbler::sites_to_lsn()}} would place them. This is checked in
+\code{tests/testthat/test-ihydro_to_ssn.R}.
 
 All intermediate files (\code{edges.gpkg}, \code{nodes.gpkg}, \code{obs.gpkg},
 \code{pred.gpkg}, ...) are written to \code{lsn_path}.

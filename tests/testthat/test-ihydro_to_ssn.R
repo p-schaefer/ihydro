@@ -81,6 +81,11 @@ skip_on_cran()
   list(streams = streams, obs = at_outlet(obs), pred = at_outlet(pred))
 }
 
+# the numbers of netgeom strings such as "SNETWORK (2 86 9720.9 0.0066 116 116)"
+.netgeom_num <- function(x) {
+  lapply(regmatches(x, gregexpr("-?[0-9.]+(e-?[0-9]+)?", x)), as.numeric)
+}
+
 .res <- function(hy) terra::res(ihydro::read_ihydro(hy, "dem_final"))[[1]]
 
 .drop_geom <- function(x) {
@@ -170,25 +175,42 @@ test_that("ihydro_to_ssn() equals the SSNbler workflow run step by step", {
   outlet_afv <- tapply(ih$edges$afvArea, ih$edges$netID, max)
   expect_equal(as.numeric(outlet_afv), rep(1, length(outlet_afv)), tolerance = 1e-12)
 
-  # sites: same snapping, upstream distances, AFVs and identifiers
+  # sites: every site on its own link, strictly inside its edge, moved at most
+  # half a cell; sites SSNbler places on the right edge, more than half a cell
+  # from its ends, are placed exactly as SSNbler places them
+  half_cell <- .res(fx$hy) / 2
+  n_same <- 0L
+  same <- list()
   for (s in c("obs", "pred")) {
     a <- if (s == "obs") ih$obs else ih$preds$pred
     b <- if (s == "obs") ref$obs else ref$preds$pred
     expect_equal(nrow(a), nrow(b), info = s)
     expect_setequal(names(a), names(b))
-    da <- .drop_geom(a)
-    expect_equal(da, .drop_geom(b)[, names(da)], tolerance = 1e-10, ignore_attr = TRUE, info = s)
-    expect_true(all(diag(sf::st_equals_exact(a, b, par = 1e-8, sparse = FALSE))), info = s)
-    expect_identical(a$netgeom, b$netgeom, info = s)
+    expect_identical(
+      as.character(ih$edges$link_id[match(a$rid, ih$edges$rid)]),
+      as.character(a$link_id),
+      info = s
+    )
+    expect_true(all(a$ratio > 0 & a$ratio < 1), info = s)
+    expect_true(all(a$snapdist <= half_cell + 1e-8), info = s)
+
+    b_len <- ref$edges$Length[match(b$rid, ref$edges$rid)]
+    b_ok <- as.character(ref$edges$link_id[match(b$rid, ref$edges$rid)]) ==
+      as.character(b$link_id) &
+      b$ratio * b_len >= half_cell & (1 - b$ratio) * b_len >= half_cell
+    n_same <- n_same + sum(b_ok)
+    da <- .drop_geom(a)[b_ok, , drop = FALSE]
+    db <- .drop_geom(b)[b_ok, names(da), drop = FALSE]
+    expect_equal(da, db, tolerance = 1e-10, ignore_attr = TRUE, info = s)
+    expect_true(all(diag(sf::st_equals_exact(a[b_ok, ], b[b_ok, ], par = 1e-8, sparse = FALSE))), info = s)
+    # ratios are computed differently: equal up to rounding
+    expect_equal(.netgeom_num(a$netgeom[b_ok]), .netgeom_num(b$netgeom[b_ok]), tolerance = 1e-10, info = s)
+    same[[s]] <- b_ok
   }
+  expect_gt(n_same, 0L)
   expect_equal(nrow(ih$obs), nrow(fx$obs))
   expect_equal(nrow(ih$preds$pred), nrow(fx$pred))
   expect_setequal(ih$obs$link_id, fx$obs$link_id)
-  # sites sit on their link
-  expect_identical(
-    as.character(ih$edges$link_id[match(ih$obs$rid, ih$edges$rid)]),
-    as.character(ih$obs$link_id)
-  )
 
   # ── Same SSN2 distances and model ─────────────────────────────────────────
   skip_if_not_installed("SSN2")
@@ -206,15 +228,18 @@ test_that("ihydro_to_ssn() equals the SSNbler workflow run step by step", {
   }
   m_ih <- fit(ih)
   m_ref <- fit(ref)
+  # the fits are only comparable if no observed site was moved
+  skip_if_not(all(same$obs), "observed sites were moved off edge ends")
   expect_equal(coef(m_ih), coef(m_ref), tolerance = 1e-8)
   expect_equal(
     unlist(coef(m_ih, type = "ssn")),
     unlist(coef(m_ref, type = "ssn")),
     tolerance = 1e-6
   )
+  # predictions at the prediction sites placed as SSNbler places them
   expect_equal(
-    predict(m_ih, newdata = "pred"),
-    predict(m_ref, newdata = "pred"),
+    predict(m_ih, newdata = "pred")[same$pred],
+    predict(m_ref, newdata = "pred")[same$pred],
     tolerance = 1e-6
   )
 })
