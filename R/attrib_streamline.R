@@ -557,35 +557,37 @@
 
 #' Stream lines of the links after the split at sampling points
 #'
-#' The stream cells are rasterised by their new link IDs and vectorised again.
+#' The stream cells are rasterised by their new links and vectorised again.
+#'
+#' WhiteboxTools stores the raster as single precision numbers, which do not
+#' tell the IDs of the pieces of a link apart once the IDs are large (140000.01
+#' and 140000.02 are the same number). So the cells are rasterised by the
+#' position of their ID among the sorted IDs (1, 2, 3, ...; whole numbers are
+#' exact in single precision up to about 16.7 million), and the lines are given
+#' the IDs at those positions.
 #' @return `sf` lines with `link_id`.
 #' @noRd
 .vectorise_split_links <- function(stream_points, temp_dir, crs) {
   cells_file <- file.path(temp_dir, "all_points.shp")
   link_raster <- file.path(temp_dir, "new_stream_layer.tif")
 
+  link_ids <- sort(unique(stream_points$link_id))
   stream_points |>
-    dplyr::select(link_id) |>
     dplyr::arrange(link_id) |>
+    dplyr::transmute(link_idx = match(link_id, link_ids)) |>
     terra::vect() |>
     terra::writeVector(cells_file)
   whitebox::wbt_vector_points_to_raster(
     input = cells_file,
     output = link_raster,
-    field = "link_id",
+    field = "link_idx",
     assign = "last",
     nodata = TRUE,
     base = file.path(temp_dir, "dem_final.tif")
   )
   lines <- .vectorise_links(link_raster, file.path(temp_dir, "dem_d8.tif"), crs)
-
-  # WhiteboxTools stores the IDs as single precision numbers (10.1 comes
-  # back as 10.1000004): give each line the ID it is nearest to
-  link_ids <- unique(stream_points$link_id)
-  lines |>
-    dplyr::rowwise() |>
-    dplyr::mutate(link_id = link_ids[which.min(abs(link_id - link_ids))]) |>
-    dplyr::ungroup()
+  lines$link_id <- link_ids[round(lines$link_id)]
+  lines
 }
 
 #' The outlet cell of every link

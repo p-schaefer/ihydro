@@ -194,3 +194,92 @@ test_that("requested targets that are not in the network are reported", {
   expect_error(targets(link_id = "800"), "None of the requested targets")
   expect_error(targets(sample_points = "B"), "None of the requested targets")
 })
+
+test_that(".rasterize_subbasins() finds subbasins whose link ID is a round number", {
+  # `Subbasins_poly` stores link_id as a number. Read back and spelled with
+  # as.character(), link 100000 is "1e+05": it did not match the "100000" it
+  # was asked for by, and the subbasin was left out of the weights and
+  # attributes without a message.
+  fp <- tempfile(fileext = ".gpkg")
+  path <- tempfile(fileext = ".tif")
+  on.exit(unlink(c(fp, path)), add = TRUE)
+  square <- function(x0) {
+    sf::st_polygon(list(cbind(x0 + c(0, 10, 10, 0, 0), c(0, 0, 10, 10, 0))))
+  }
+  ids <- c(100000, 7, 2000000, 10.1)
+  sf::write_sf(
+    sf::st_sf(
+      link_id = ids,
+      geom = sf::st_sfc(lapply(c(0, 10, 20, 30), square), crs = 32617)
+    ),
+    fp,
+    layer = "Subbasins_poly"
+  )
+  template <- terra::rast(
+    xmin = 0, xmax = 40, ymin = 0, ymax = 10,
+    resolution = 1, crs = "EPSG:32617"
+  )
+
+  asked <- ihydro:::.link_id_chr(ids)
+  out <- ihydro:::.rasterize_subbasins(fp, asked, template, path)
+
+  expect_false(anyNA(out$bbox))
+  expect_equal(unname(out$bbox[, "xmin"]), c(0, 10, 20, 30))
+  # every subbasin has its cells, under its position in `asked`
+  cells <- terra::values(terra::rast(path), mat = FALSE)
+  expect_equal(as.vector(table(cells)), rep(100L, 4))
+  expect_equal(sort(unique(cells)), 1:4)
+})
+
+test_that(".vectorise_split_links() tells the pieces of a link with a large ID apart", {
+  # WhiteboxTools stores rasters as single precision numbers, in which
+  # 140000.01 and 140000.02 are the same number: rasterised by their IDs, two
+  # pieces of a split link came back as one, and a piece had no line.
+  skip_on_cran()
+  skip_if_not_installed("whitebox")
+  skip_if_not(whitebox::check_whitebox_binary(silent = TRUE), "no WhiteboxTools binary")
+  wd <- tempfile("split_links")
+  dir.create(wd)
+  on.exit(unlink(wd, recursive = TRUE), add = TRUE)
+  wbt_verbose <- getOption("whitebox.verbose")
+  on.exit(options(whitebox.verbose = wbt_verbose), add = TRUE)
+  options(whitebox.verbose = FALSE)
+
+  # A plane that drains east, with a stream along its middle row
+  dem <- terra::rast(
+    xmin = 0, xmax = 300, ymin = 0, ymax = 50,
+    resolution = 10, crs = "EPSG:32617"
+  )
+  dem <- terra::init(dem, "x") * -1 + 1000
+  ihydro:::.write_wbt_raster(dem, file.path(wd, "dem_final.tif"))
+  whitebox::wbt_d8_pointer(
+    dem = file.path(wd, "dem_final.tif"),
+    output = file.path(wd, "dem_d8.tif")
+  )
+
+  # the stream cells, from upstream to downstream, in pieces of 6 cells
+  ids <- c(140000.01, 140000.02, 140000.03, 2200000, 2200000.1)
+  stream_cells <- terra::cellFromRowCol(dem, 3, 1:30)
+  stream_points <- sf::st_as_sf(
+    data.frame(
+      link_id = rep(ids, each = 6),
+      terra::xyFromCell(dem, stream_cells)
+    ),
+    coords = c("x", "y"),
+    crs = 32617
+  )
+
+  lines <- ihydro:::.vectorise_split_links(stream_points, wd, sf::st_crs(32617))
+
+  expect_setequal(lines$link_id, ids)
+  expect_equal(anyDuplicated(lines$link_id), 0)
+  # each line is where the cells of its piece are
+  x_cells <- tapply(sf::st_coordinates(stream_points)[, "X"], stream_points$link_id, range)
+  for (i in seq_len(nrow(lines))) {
+    x_line <- range(sf::st_coordinates(lines[i, ])[, "X"])
+    x_piece <- x_cells[[ihydro:::.link_id_chr(lines$link_id[i])]]
+    # a line starts in its piece, and ends in it or in the cell below it
+    expect_gte(x_line[1], x_piece[1] - 1e-6)
+    expect_lte(x_line[2], x_piece[2] + 10 + 1e-6)
+  }
+})

@@ -113,7 +113,9 @@ reach_attributes <- fasttrib_points(
 Observed and prediction sites are tables with a `link_id` column, such as the
 output of `fasttrib_points()`. They are placed at the downstream end of their
 link. Here the observed sites are the sampling sites with their measured
-`value`, and the prediction sites are every reach without a sampling site.
+`value`, and the prediction sites are the reaches without a sampling site.
+Prediction sites are limited to reaches whose covariates fall within the range
+seen at the sampling sites, to avoid extrapolating the model.
 
 ```{r}
 obs <- sites |>
@@ -123,8 +125,15 @@ obs <- sites |>
   select(site_id, value) |>
   inner_join(site_attributes, by = "site_id")
 
+in_obs_range <- function(x, var) between(x, min(obs[[var]]), max(obs[[var]]))
+
 pred <- reach_attributes |>
-  filter(is.na(site_id))
+  filter(
+    is.na(site_id),
+    in_obs_range(slope_lumped_mean, "slope_lumped_mean"),
+    in_obs_range(LC_5_lumped_prop, "LC_5_lumped_prop"),
+    in_obs_range(LC_6_lumped_prop, "LC_6_lumped_prop")
+  )
 
 ssn_obj <- ihydro_to_ssn(
   ihydro_obj = hydro_out,
@@ -170,7 +179,7 @@ covariances to include.
 
 ```{r, fig.height = 5}
 tg <- Torgegram(
-  value ~ slope_lumped_mean,
+  value ~ slope_lumped_mean + LC_5_lumped_prop + LC_6_lumped_prop,
   ssn_obj,
   type = c("flowcon", "flowuncon", "euclid")
 )
@@ -196,16 +205,19 @@ covariance.
 
 ## Fit the model
 
-A tail-up and a Euclidean covariance, with tail-up weights from catchment
-area:
+The response is a count from 1 to 10, so we fit a Poisson model with
+`ssn_glm()`, using mean slope and the proportions of landcover classes 5 and 6
+in the upstream catchment as covariates, and a tail-up covariance with weights
+from catchment area:
 
 ```{r}
-ssn_mod <- ssn_lm(
-  value ~ slope_lumped_mean + LC_5_HAiFLO_prop,
+ssn_mod <- ssn_glm(
+  value ~ slope_lumped_mean + LC_5_lumped_prop + LC_6_lumped_prop,
   ssn.object = ssn_obj,
+  family = "poisson",
   tailup_type = "exponential",
   taildown_type = "none",
-  euclid_type = "exponential",
+  euclid_type = "none",
   additive = "afvArea"
 )
 
@@ -220,10 +232,9 @@ vc <- varcomp(ssn_mod)
 pct <- function(x) scales::percent(x, 1)
 ```
 
-The tail-up covariance accounts for `r pct(vc$proportion[vc$varcomp == "tailup_de"])`
-of the variance, the covariates for `r pct(vc$proportion[vc$varcomp == "Covariates (PR-sq)"])`,
-and the Euclidean covariance for
-`r pct(vc$proportion[vc$varcomp == "euclid_de"])`.
+On the log scale of the model, the tail-up covariance accounts for
+`r pct(vc$proportion[vc$varcomp == "tailup_de"])` of the variance and the
+covariates for `r pct(vc$proportion[vc$varcomp == "Covariates (PR-sq)"])`.
 
 Other covariance structures can be compared with `glances()`, e.g. adding a
 tail-down component:
@@ -246,10 +257,15 @@ td_better <- aic$AIC[aic$model == "ssn_mod_td"] < aic$AIC[aic$model == "ssn_mod"
 Leave-one-out cross-validation predicts each site from all the others:
 
 ```{r, fig.height = 5}
-cv <- loocv(ssn_mod, cv_predict = TRUE)
+cv <- loocv(ssn_mod, cv_predict = TRUE, type = "response")
 cv$stats
 
-tibble(observed = obs$value[match(ssn_obj$obs$site_id, obs$site_id)], predicted = cv$cv_predict) |>
+cv_df <- tibble(
+  observed = obs$value[match(ssn_obj$obs$site_id, obs$site_id)],
+  predicted = cv$cv_predict
+)
+
+cv_df |>
   ggplot(aes(observed, predicted)) +
   geom_abline(colour = "grey50") +
   geom_point(colour = "#257de0", size = 2, alpha = 0.8) +
@@ -259,17 +275,24 @@ tibble(observed = obs$value[match(ssn_obj$obs$site_id, obs$site_id)], predicted 
   theme(panel.grid.minor = element_blank())
 ```
 
-The predictions are imprecise: the example has `r nrow(obs)` sites and a model
-with only two covariates. With real data, more covariates from
-`fasttrib_points()` and model selection would be the next steps.
+The leave-one-out predictions follow the observed values
+(r² = `r round(cor(cv_df$observed, cv_df$predicted)^2, 2)`, root mean squared
+prediction error `r round(cv$stats$RMSPE, 1)`), but with considerable scatter.
+With only `r nrow(obs)` sites, part of the variation remains unexplained by the
+covariates and the network.
 
 ## Predict
 
-Predictions for every reach without a sampling site (circles), with the
-observed sites (triangles):
+Predictions, on the scale of the response, for the reaches without a sampling
+site (circles), with the observed sites (triangles):
 
 ```{r}
-ssn_pred <- augment(ssn_mod, newdata = "pred", interval = "prediction")
+ssn_pred <- augment(
+  ssn_mod,
+  newdata = "pred",
+  type.predict = "response",
+  interval = "prediction"
+)
 
 tm_shape(ssn_obj$edges) +
   tm_lines(col = "grey60", lwd = 1) +

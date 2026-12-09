@@ -25,7 +25,8 @@
     db_fp,
     query = .build_sql_in("Subbasins_poly", "link_id", sub_ids)
   )
-  subb$link_id <- as.character(subb$link_id)
+  # stored as a number: as.character() would spell link 100000 as "1e+05"
+  subb$link_id <- .link_id_chr(subb$link_id)
   subb$sb_idx <- match(subb$link_id, sub_ids)
   subb <- subb[!is.na(subb$sb_idx), ]
 

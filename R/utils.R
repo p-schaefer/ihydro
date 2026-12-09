@@ -476,30 +476,27 @@
 
 # ── GPKG raster writer ────────────────────────────────────────────────────────
 
+#' The NoData value of rasters written into a GeoPackage
+#'
+#' The lowest 32-bit float (about -3.4e38), computed exactly. The layers are
+#' stored as 32-bit floats, so the value is stored without rounding, and no
+#' real cell value comes near it.
+#' @noRd
+.gpkg_nodata <- -(2 - 2^-23) * 2^127
+
 #' Write a SpatRaster layer into a GeoPackage
 #' @noRd
 .write_raster_gpkg <- function(
   x,
   filename,
   layer_name = NULL,
-  na_val = -9999.9999
+  na_val = .gpkg_nodata
 ) {
   if (is.null(layer_name)) {
     layer_name <- names(x)
   }
 
-  # Ensure the sentinel value isn't already present
-
-  x <- terra::classify(
-    x,
-    rbind(
-      c(na_val, na_val + .Machine$double.eps),
-      c(NA_real_, na_val)
-    )
-  )
-
-  # x[x == na_val] <- na_val + .Machine$double.eps
-  # x[is.na(x)] <- na_val
+  x <- terra::subst(x, NA, na_val)
   terra::NAflag(x) <- na_val
 
   terra::writeRaster(
@@ -524,26 +521,20 @@
       # the cell centres (see .lines_to_cell_centres()). Only the tag changes:
       # extent and values are the same.
       "GRID_CELL_ENCODING=grid-value-is-area",
-      "METADATA_TABLES=YES",
-      "COMPRESS=LZW",
-      "TILED=YES",
-      "BAND_COUNT=1"
+      "METADATA_TABLES=YES"
     )
   )
 
-  # Update null sentinel in coverage metadata
+  # Record the exact NoData value in the coverage metadata (GDAL's own entry
+  # is not exact). Bound as a parameter: pasted into the SQL it would be
+  # rounded to 7 significant digits.
 
   con <- DBI::dbConnect(RSQLite::SQLite(), filename)
   on.exit(DBI::dbDisconnect(con), add = TRUE)
   DBI::dbExecute(
     con,
-    paste0(
-      "UPDATE gpkg_2d_gridded_coverage_ancillary SET data_null = ",
-      na_val,
-      " WHERE tile_matrix_set_name = '",
-      layer_name,
-      "'"
-    )
+    "UPDATE gpkg_2d_gridded_coverage_ancillary SET data_null = ? WHERE tile_matrix_set_name = ?",
+    params = list(na_val, layer_name)
   )
 
   invisible(NULL)
