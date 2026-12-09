@@ -176,7 +176,9 @@ for <strong>SSN2</strong> (Dumelle <em>et al.</em> 2024).</p>
 column, such as the output of <code><a href="../reference/fasttrib_points.html">fasttrib_points()</a></code>. They are
 placed at the downstream end of their link. Here the observed sites are
 the sampling sites with their measured <code>value</code>, and the
-prediction sites are every reach without a sampling site.</p>
+prediction sites are the reaches without a sampling site. Prediction
+sites are limited to reaches whose covariates fall within the range seen
+at the sampling sites, to avoid extrapolating the model.</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">obs</span> <span class="op">&lt;-</span> <span class="va">sites</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_as_sf.html" class="external-link">st_as_sf</a></span><span class="op">(</span><span class="op">)</span> <span class="op">|&gt;</span></span>
@@ -185,8 +187,15 @@ prediction sites are every reach without a sampling site.</p>
 <span>  <span class="fu"><a href="https://dplyr.tidyverse.org/reference/select.html" class="external-link">select</a></span><span class="op">(</span><span class="va">site_id</span>, <span class="va">value</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu"><a href="https://dplyr.tidyverse.org/reference/mutate-joins.html" class="external-link">inner_join</a></span><span class="op">(</span><span class="va">site_attributes</span>, by <span class="op">=</span> <span class="st">"site_id"</span><span class="op">)</span></span>
 <span></span>
+<span><span class="va">in_obs_range</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">x</span>, <span class="va">var</span><span class="op">)</span> <span class="fu"><a href="https://dplyr.tidyverse.org/reference/between.html" class="external-link">between</a></span><span class="op">(</span><span class="va">x</span>, <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">min</a></span><span class="op">(</span><span class="va">obs</span><span class="op">[[</span><span class="va">var</span><span class="op">]</span><span class="op">]</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="va">obs</span><span class="op">[[</span><span class="va">var</span><span class="op">]</span><span class="op">]</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
 <span><span class="va">pred</span> <span class="op">&lt;-</span> <span class="va">reach_attributes</span> <span class="op">|&gt;</span></span>
-<span>  <span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">site_id</span><span class="op">)</span><span class="op">)</span></span>
+<span>  <span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span></span>
+<span>    <span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">site_id</span><span class="op">)</span>,</span>
+<span>    <span class="fu">in_obs_range</span><span class="op">(</span><span class="va">slope_lumped_mean</span>, <span class="st">"slope_lumped_mean"</span><span class="op">)</span>,</span>
+<span>    <span class="fu">in_obs_range</span><span class="op">(</span><span class="va">LC_5_lumped_prop</span>, <span class="st">"LC_5_lumped_prop"</span><span class="op">)</span>,</span>
+<span>    <span class="fu">in_obs_range</span><span class="op">(</span><span class="va">LC_6_lumped_prop</span>, <span class="st">"LC_6_lumped_prop"</span><span class="op">)</span></span>
+<span>  <span class="op">)</span></span>
 <span></span>
 <span><span class="va">ssn_obj</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/ihydro_to_ssn.html">ihydro_to_ssn</a></span><span class="op">(</span></span>
 <span>  ihydro_obj <span class="op">=</span> <span class="va">hydro_out</span>,</span>
@@ -204,7 +213,7 @@ prediction sites are every reach without a sampling site.</p>
 <span><span class="co">#&gt;   xmin   ymin   xmax   ymax </span></span>
 <span><span class="co">#&gt; 630015 215015 644985 228485 </span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Object also includes 1 set of prediction points with 1184 locations</span></span>
+<span><span class="co">#&gt; Object also includes 1 set of prediction points with 1056 locations</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Variable names are (found using ssn_names(object)):</span></span>
 <span><span class="co">#&gt; $obs</span></span>
@@ -262,7 +271,7 @@ means nearby sites are more alike; the type of pairs where it rises
 suggests which covariances to include.</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">tg</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://usepa.github.io/SSN2/reference/Torgegram.html" class="external-link">Torgegram</a></span><span class="op">(</span></span>
-<span>  <span class="va">value</span> <span class="op">~</span> <span class="va">slope_lumped_mean</span>,</span>
+<span>  <span class="va">value</span> <span class="op">~</span> <span class="va">slope_lumped_mean</span> <span class="op">+</span> <span class="va">LC_5_lumped_prop</span> <span class="op">+</span> <span class="va">LC_6_lumped_prop</span>,</span>
 <span>  <span class="va">ssn_obj</span>,</span>
 <span>  type <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"flowcon"</span>, <span class="st">"flowuncon"</span>, <span class="st">"euclid"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
@@ -288,59 +297,63 @@ to a tail-up covariance.</p>
 <div class="section level2">
 <h2 id="fit-the-model">Fit the model<a class="anchor" aria-label="anchor" href="#fit-the-model"></a>
 </h2>
-<p>A tail-up and a Euclidean covariance, with tail-up weights from
-catchment area:</p>
+<p>The response is a count from 1 to 10, so we fit a Poisson model with
+<code><a href="https://usepa.github.io/SSN2/reference/ssn_glm.html" class="external-link">ssn_glm()</a></code>, using mean slope and the proportions of
+landcover classes 5 and 6 in the upstream catchment as covariates, and a
+tail-up covariance with weights from catchment area:</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">ssn_mod</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://usepa.github.io/SSN2/reference/ssn_lm.html" class="external-link">ssn_lm</a></span><span class="op">(</span></span>
-<span>  <span class="va">value</span> <span class="op">~</span> <span class="va">slope_lumped_mean</span> <span class="op">+</span> <span class="va">LC_5_HAiFLO_prop</span>,</span>
+<code class="sourceCode R"><span><span class="va">ssn_mod</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://usepa.github.io/SSN2/reference/ssn_glm.html" class="external-link">ssn_glm</a></span><span class="op">(</span></span>
+<span>  <span class="va">value</span> <span class="op">~</span> <span class="va">slope_lumped_mean</span> <span class="op">+</span> <span class="va">LC_5_lumped_prop</span> <span class="op">+</span> <span class="va">LC_6_lumped_prop</span>,</span>
 <span>  ssn.object <span class="op">=</span> <span class="va">ssn_obj</span>,</span>
+<span>  family <span class="op">=</span> <span class="st">"poisson"</span>,</span>
 <span>  tailup_type <span class="op">=</span> <span class="st">"exponential"</span>,</span>
 <span>  taildown_type <span class="op">=</span> <span class="st">"none"</span>,</span>
-<span>  euclid_type <span class="op">=</span> <span class="st">"exponential"</span>,</span>
+<span>  euclid_type <span class="op">=</span> <span class="st">"none"</span>,</span>
 <span>  additive <span class="op">=</span> <span class="st">"afvArea"</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu"><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">ssn_mod</span><span class="op">)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Call:</span></span>
-<span><span class="co">#&gt; ssn_lm(formula = value ~ slope_lumped_mean + LC_5_HAiFLO_prop, </span></span>
-<span><span class="co">#&gt;     ssn.object = ssn_obj, tailup_type = "exponential", taildown_type = "none", </span></span>
-<span><span class="co">#&gt;     euclid_type = "exponential", additive = "afvArea")</span></span>
+<span><span class="co">#&gt; ssn_glm(formula = value ~ slope_lumped_mean + LC_5_lumped_prop + </span></span>
+<span><span class="co">#&gt;     LC_6_lumped_prop, ssn.object = ssn_obj, family = "poisson", </span></span>
+<span><span class="co">#&gt;     tailup_type = "exponential", taildown_type = "none", euclid_type = "none", </span></span>
+<span><span class="co">#&gt;     additive = "afvArea")</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Residuals:</span></span>
-<span><span class="co">#&gt;     Min      1Q  Median      3Q     Max </span></span>
-<span><span class="co">#&gt; -5.0205 -2.3017 -0.1786  2.2598  5.7370 </span></span>
+<span><span class="co">#&gt; Deviance Residuals:</span></span>
+<span><span class="co">#&gt;      Min       1Q   Median       3Q      Max </span></span>
+<span><span class="co">#&gt; -2.05119 -0.65088  0.04166  0.40905  1.67224 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Coefficients (fixed):</span></span>
-<span><span class="co">#&gt;                    Estimate Std. Error        df t value Pr(&gt;|t|)  </span></span>
-<span><span class="co">#&gt; (Intercept)        4.123668  11.561867  0.001395   0.357   0.9959  </span></span>
-<span><span class="co">#&gt; slope_lumped_mean  0.696879   0.397184 47.514322   1.755   0.0858 .</span></span>
-<span><span class="co">#&gt; LC_5_HAiFLO_prop  -3.485044   1.299443 43.301121  -2.682   0.0103 *</span></span>
+<span><span class="co">#&gt;                   Estimate Std. Error z value Pr(&gt;|z|)    </span></span>
+<span><span class="co">#&gt; (Intercept)        1.14219    0.31226   3.658 0.000254 ***</span></span>
+<span><span class="co">#&gt; slope_lumped_mean  0.20477    0.08306   2.465 0.013688 *  </span></span>
+<span><span class="co">#&gt; LC_5_lumped_prop  -1.18090    0.37831  -3.122 0.001799 ** </span></span>
+<span><span class="co">#&gt; LC_6_lumped_prop  25.26073    9.17730   2.753 0.005914 ** </span></span>
 <span><span class="co">#&gt; ---</span></span>
 <span><span class="co">#&gt; Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Pseudo R-squared: 0.1592</span></span>
+<span><span class="co">#&gt; Pseudo R-squared: 0.2136</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Coefficients (covariance):</span></span>
 <span><span class="co">#&gt;               Effect     Parameter   Estimate</span></span>
-<span><span class="co">#&gt;   tailup exponential  de (parsill)  3.884e+00</span></span>
-<span><span class="co">#&gt;   tailup exponential         range  6.941e+03</span></span>
-<span><span class="co">#&gt;   euclid exponential  de (parsill)  1.317e+02</span></span>
-<span><span class="co">#&gt;   euclid exponential         range  2.214e+06</span></span>
-<span><span class="co">#&gt;               nugget        nugget  3.859e+00</span></span>
+<span><span class="co">#&gt;   tailup exponential  de (parsill)  1.674e-01</span></span>
+<span><span class="co">#&gt;   tailup exponential         range  1.096e+04</span></span>
+<span><span class="co">#&gt;               nugget        nugget  1.000e-04</span></span>
+<span><span class="co">#&gt;           dispersion    dispersion  1.000e+00</span></span>
 <span></span>
 <span><span class="co"># Share of the variance explained by the covariates and by each covariance</span></span>
 <span><span class="fu"><a href="https://usepa.github.io/spmodel/reference/varcomp.html" class="external-link">varcomp</a></span><span class="op">(</span><span class="va">ssn_mod</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 5 × 2</span></span></span>
 <span><span class="co">#&gt;   varcomp            proportion</span></span>
 <span><span class="co">#&gt;   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>                   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> Covariates (PR-sq)     0.159 </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span> tailup_de              0.023<span style="text-decoration: underline;">4</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span> taildown_de            0     </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span> euclid_de              0.794 </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span> nugget                 0.023<span style="text-decoration: underline;">3</span></span></span></code></pre></div>
-<p>The tail-up covariance accounts for 2% of the variance, the
-covariates for 16%, and the Euclidean covariance for 79%.</p>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> Covariates (PR-sq)   0.214   </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span> tailup_de            0.786   </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span> taildown_de          0       </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span> euclid_de            0       </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span> nugget               0.000<span style="text-decoration: underline;">469</span></span></span></code></pre></div>
+<p>On the log scale of the model, the tail-up covariance accounts for
+79% of the variance and the covariates for 21%.</p>
 <p>Other covariance structures can be compared with
 <code><a href="https://usepa.github.io/spmodel/reference/glances.html" class="external-link">glances()</a></code>, e.g. adding a tail-down component:</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
@@ -350,8 +363,8 @@ covariates for 16%, and the Euclidean covariance for 79%.</p>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 2 × 11</span></span></span>
 <span><span class="co">#&gt;   model          n     p  npar value   AIC  AICc   BIC logLik deviance</span></span>
 <span><span class="co">#&gt;   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> ssn_mod       60     3     5  286.  296.  297.  306.  -<span style="color: #BB0000;">143.</span>     57.0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span> ssn_mod_td    60     3     7  286.  300.  302.  314.  -<span style="color: #BB0000;">143.</span>     57.0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> ssn_mod       60     4     3  275.  281.  281.  287.  -<span style="color: #BB0000;">137.</span>     37.8</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span> ssn_mod_td    60     4     5  274.  284.  285.  294.  -<span style="color: #BB0000;">137.</span>     35.9</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># ℹ 1 more variable: pseudo.r.squared &lt;dbl&gt;</span></span></span></code></pre></div>
 <p>The tail-down component does not improve the fit (higher AIC), so we
 keep the simpler model.</p>
@@ -362,14 +375,19 @@ keep the simpler model.</p>
 <p>Leave-one-out cross-validation predicts each site from all the
 others:</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">cv</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://usepa.github.io/spmodel/reference/loocv.html" class="external-link">loocv</a></span><span class="op">(</span><span class="va">ssn_mod</span>, cv_predict <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="va">cv</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://usepa.github.io/spmodel/reference/loocv.html" class="external-link">loocv</a></span><span class="op">(</span><span class="va">ssn_mod</span>, cv_predict <span class="op">=</span> <span class="cn">TRUE</span>, type <span class="op">=</span> <span class="st">"response"</span><span class="op">)</span></span>
 <span><span class="va">cv</span><span class="op">$</span><span class="va">stats</span></span>
-<span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 1 × 10</span></span></span>
-<span><span class="co">#&gt;     bias std.bias  MSPE RMSPE std.MSPE   RAV  cor2 cover.80 cover.90 cover.95</span></span>
-<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> 0.054<span style="text-decoration: underline;">8</span>  0.009<span style="text-decoration: underline;">70</span>  7.30  2.70    0.987  2.75 0.224    0.783      0.9    0.967</span></span>
+<span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 1 × 4</span></span></span>
+<span><span class="co">#&gt;    bias  MSPE RMSPE   RAV</span></span>
+<span><span class="co">#&gt;   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> 0.186  5.15  2.27 0.372</span></span>
 <span></span>
-<span><span class="fu"><a href="https://tibble.tidyverse.org/reference/tibble.html" class="external-link">tibble</a></span><span class="op">(</span>observed <span class="op">=</span> <span class="va">obs</span><span class="op">$</span><span class="va">value</span><span class="op">[</span><span class="fu"><a href="https://rspatial.github.io/terra/reference/match.html" class="external-link">match</a></span><span class="op">(</span><span class="va">ssn_obj</span><span class="op">$</span><span class="va">obs</span><span class="op">$</span><span class="va">site_id</span>, <span class="va">obs</span><span class="op">$</span><span class="va">site_id</span><span class="op">)</span><span class="op">]</span>, predicted <span class="op">=</span> <span class="va">cv</span><span class="op">$</span><span class="va">cv_predict</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span><span class="va">cv_df</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://tibble.tidyverse.org/reference/tibble.html" class="external-link">tibble</a></span><span class="op">(</span></span>
+<span>  observed <span class="op">=</span> <span class="va">obs</span><span class="op">$</span><span class="va">value</span><span class="op">[</span><span class="fu"><a href="https://rspatial.github.io/terra/reference/match.html" class="external-link">match</a></span><span class="op">(</span><span class="va">ssn_obj</span><span class="op">$</span><span class="va">obs</span><span class="op">$</span><span class="va">site_id</span>, <span class="va">obs</span><span class="op">$</span><span class="va">site_id</span><span class="op">)</span><span class="op">]</span>,</span>
+<span>  predicted <span class="op">=</span> <span class="va">cv</span><span class="op">$</span><span class="va">cv_predict</span></span>
+<span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">cv_df</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">observed</span>, <span class="va">predicted</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_abline.html" class="external-link">geom_abline</a></span><span class="op">(</span>colour <span class="op">=</span> <span class="st">"grey50"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point</a></span><span class="op">(</span>colour <span class="op">=</span> <span class="st">"#257de0"</span>, size <span class="op">=</span> <span class="fl">2</span>, alpha <span class="op">=</span> <span class="fl">0.8</span><span class="op">)</span> <span class="op">+</span></span>
@@ -378,18 +396,23 @@ others:</p>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggtheme.html" class="external-link">theme_bw</a></span><span class="op">(</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/theme.html" class="external-link">theme</a></span><span class="op">(</span>panel.grid.minor <span class="op">=</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/element.html" class="external-link">element_blank</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <p><img src="ssn_files/figure-html/unnamed-chunk-10-1.png" class="r-plt" alt="" width="100%"></p>
-<p>The predictions are imprecise: the example has 60 sites and a model
-with only two covariates. With real data, more covariates from
-<code><a href="../reference/fasttrib_points.html">fasttrib_points()</a></code> and model selection would be the next
-steps.</p>
+<p>The leave-one-out predictions follow the observed values (r² = 0.46,
+root mean squared prediction error 2.3), but with considerable scatter.
+With only 60 sites, part of the variation remains unexplained by the
+covariates and the network.</p>
 </div>
 <div class="section level2">
 <h2 id="predict">Predict<a class="anchor" aria-label="anchor" href="#predict"></a>
 </h2>
-<p>Predictions for every reach without a sampling site (circles), with
-the observed sites (triangles):</p>
+<p>Predictions, on the scale of the response, for the reaches without a
+sampling site (circles), with the observed sites (triangles):</p>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">ssn_pred</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://generics.r-lib.org/reference/augment.html" class="external-link">augment</a></span><span class="op">(</span><span class="va">ssn_mod</span>, newdata <span class="op">=</span> <span class="st">"pred"</span>, interval <span class="op">=</span> <span class="st">"prediction"</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="va">ssn_pred</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://generics.r-lib.org/reference/augment.html" class="external-link">augment</a></span><span class="op">(</span></span>
+<span>  <span class="va">ssn_mod</span>,</span>
+<span>  newdata <span class="op">=</span> <span class="st">"pred"</span>,</span>
+<span>  type.predict <span class="op">=</span> <span class="st">"response"</span>,</span>
+<span>  interval <span class="op">=</span> <span class="st">"prediction"</span></span>
+<span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_shape.html" class="external-link">tm_shape</a></span><span class="op">(</span><span class="va">ssn_obj</span><span class="op">$</span><span class="va">edges</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_lines.html" class="external-link">tm_lines</a></span><span class="op">(</span>col <span class="op">=</span> <span class="st">"grey60"</span>, lwd <span class="op">=</span> <span class="fl">1</span><span class="op">)</span> <span class="op">+</span></span>

@@ -96,7 +96,9 @@ as the output of
 [`fasttrib_points()`](https://p-schaefer.github.io/ihydro/reference/fasttrib_points.md).
 They are placed at the downstream end of their link. Here the observed
 sites are the sampling sites with their measured `value`, and the
-prediction sites are every reach without a sampling site.
+prediction sites are the reaches without a sampling site. Prediction
+sites are limited to reaches whose covariates fall within the range seen
+at the sampling sites, to avoid extrapolating the model.
 
 ``` r
 
@@ -107,8 +109,15 @@ obs <- sites |>
   select(site_id, value) |>
   inner_join(site_attributes, by = "site_id")
 
+in_obs_range <- function(x, var) between(x, min(obs[[var]]), max(obs[[var]]))
+
 pred <- reach_attributes |>
-  filter(is.na(site_id))
+  filter(
+    is.na(site_id),
+    in_obs_range(slope_lumped_mean, "slope_lumped_mean"),
+    in_obs_range(LC_5_lumped_prop, "LC_5_lumped_prop"),
+    in_obs_range(LC_6_lumped_prop, "LC_6_lumped_prop")
+  )
 
 ssn_obj <- ihydro_to_ssn(
   ihydro_obj = hydro_out,
@@ -126,7 +135,7 @@ ssn_obj
 #>   xmin   ymin   xmax   ymax 
 #> 630015 215015 644985 228485 
 #> 
-#> Object also includes 1 set of prediction points with 1184 locations
+#> Object also includes 1 set of prediction points with 1056 locations
 #> 
 #> Variable names are (found using ssn_names(object)):
 #> $obs
@@ -191,7 +200,7 @@ suggests which covariances to include.
 ``` r
 
 tg <- Torgegram(
-  value ~ slope_lumped_mean,
+  value ~ slope_lumped_mean + LC_5_lumped_prop + LC_6_lumped_prop,
   ssn_obj,
   type = c("flowcon", "flowuncon", "euclid")
 )
@@ -219,63 +228,68 @@ tail-up covariance.
 
 ## Fit the model
 
-A tail-up and a Euclidean covariance, with tail-up weights from
-catchment area:
+The response is a count from 1 to 10, so we fit a Poisson model with
+[`ssn_glm()`](https://usepa.github.io/SSN2/reference/ssn_glm.html),
+using mean slope and the proportions of landcover classes 5 and 6 in the
+upstream catchment as covariates, and a tail-up covariance with weights
+from catchment area:
 
 ``` r
 
-ssn_mod <- ssn_lm(
-  value ~ slope_lumped_mean + LC_5_HAiFLO_prop,
+ssn_mod <- ssn_glm(
+  value ~ slope_lumped_mean + LC_5_lumped_prop + LC_6_lumped_prop,
   ssn.object = ssn_obj,
+  family = "poisson",
   tailup_type = "exponential",
   taildown_type = "none",
-  euclid_type = "exponential",
+  euclid_type = "none",
   additive = "afvArea"
 )
 
 summary(ssn_mod)
 #> 
 #> Call:
-#> ssn_lm(formula = value ~ slope_lumped_mean + LC_5_HAiFLO_prop, 
-#>     ssn.object = ssn_obj, tailup_type = "exponential", taildown_type = "none", 
-#>     euclid_type = "exponential", additive = "afvArea")
+#> ssn_glm(formula = value ~ slope_lumped_mean + LC_5_lumped_prop + 
+#>     LC_6_lumped_prop, ssn.object = ssn_obj, family = "poisson", 
+#>     tailup_type = "exponential", taildown_type = "none", euclid_type = "none", 
+#>     additive = "afvArea")
 #> 
-#> Residuals:
-#>     Min      1Q  Median      3Q     Max 
-#> -5.0205 -2.3017 -0.1786  2.2598  5.7370 
+#> Deviance Residuals:
+#>      Min       1Q   Median       3Q      Max 
+#> -2.05119 -0.65088  0.04166  0.40905  1.67224 
 #> 
 #> Coefficients (fixed):
-#>                    Estimate Std. Error        df t value Pr(>|t|)  
-#> (Intercept)        4.123668  11.561867  0.001395   0.357   0.9959  
-#> slope_lumped_mean  0.696879   0.397184 47.514322   1.755   0.0858 .
-#> LC_5_HAiFLO_prop  -3.485044   1.299443 43.301121  -2.682   0.0103 *
+#>                   Estimate Std. Error z value Pr(>|z|)    
+#> (Intercept)        1.14219    0.31226   3.658 0.000254 ***
+#> slope_lumped_mean  0.20477    0.08306   2.465 0.013688 *  
+#> LC_5_lumped_prop  -1.18090    0.37831  -3.122 0.001799 ** 
+#> LC_6_lumped_prop  25.26073    9.17730   2.753 0.005914 ** 
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 #> 
-#> Pseudo R-squared: 0.1592
+#> Pseudo R-squared: 0.2136
 #> 
 #> Coefficients (covariance):
 #>               Effect     Parameter   Estimate
-#>   tailup exponential  de (parsill)  3.884e+00
-#>   tailup exponential         range  6.941e+03
-#>   euclid exponential  de (parsill)  1.317e+02
-#>   euclid exponential         range  2.214e+06
-#>               nugget        nugget  3.859e+00
+#>   tailup exponential  de (parsill)  1.674e-01
+#>   tailup exponential         range  1.096e+04
+#>               nugget        nugget  1.000e-04
+#>           dispersion    dispersion  1.000e+00
 
 # Share of the variance explained by the covariates and by each covariance
 varcomp(ssn_mod)
 #> # A tibble: 5 × 2
 #>   varcomp            proportion
 #>   <chr>                   <dbl>
-#> 1 Covariates (PR-sq)     0.159 
-#> 2 tailup_de              0.0234
-#> 3 taildown_de            0     
-#> 4 euclid_de              0.794 
-#> 5 nugget                 0.0233
+#> 1 Covariates (PR-sq)   0.214   
+#> 2 tailup_de            0.786   
+#> 3 taildown_de          0       
+#> 4 euclid_de            0       
+#> 5 nugget               0.000469
 ```
 
-The tail-up covariance accounts for 2% of the variance, the covariates
-for 16%, and the Euclidean covariance for 79%.
+On the log scale of the model, the tail-up covariance accounts for 79%
+of the variance and the covariates for 21%.
 
 Other covariance structures can be compared with
 [`glances()`](https://usepa.github.io/spmodel/reference/glances.html),
@@ -289,8 +303,8 @@ glances(ssn_mod, ssn_mod_td)
 #> # A tibble: 2 × 11
 #>   model          n     p  npar value   AIC  AICc   BIC logLik deviance
 #>   <chr>      <int> <dbl> <int> <dbl> <dbl> <dbl> <dbl>  <dbl>    <dbl>
-#> 1 ssn_mod       60     3     5  286.  296.  297.  306.  -143.     57.0
-#> 2 ssn_mod_td    60     3     7  286.  300.  302.  314.  -143.     57.0
+#> 1 ssn_mod       60     4     3  275.  281.  281.  287.  -137.     37.8
+#> 2 ssn_mod_td    60     4     5  274.  284.  285.  294.  -137.     35.9
 #> # ℹ 1 more variable: pseudo.r.squared <dbl>
 ```
 
@@ -303,14 +317,19 @@ Leave-one-out cross-validation predicts each site from all the others:
 
 ``` r
 
-cv <- loocv(ssn_mod, cv_predict = TRUE)
+cv <- loocv(ssn_mod, cv_predict = TRUE, type = "response")
 cv$stats
-#> # A tibble: 1 × 10
-#>     bias std.bias  MSPE RMSPE std.MSPE   RAV  cor2 cover.80 cover.90 cover.95
-#>    <dbl>    <dbl> <dbl> <dbl>    <dbl> <dbl> <dbl>    <dbl>    <dbl>    <dbl>
-#> 1 0.0548  0.00970  7.30  2.70    0.987  2.75 0.224    0.783      0.9    0.967
+#> # A tibble: 1 × 4
+#>    bias  MSPE RMSPE   RAV
+#>   <dbl> <dbl> <dbl> <dbl>
+#> 1 0.186  5.15  2.27 0.372
 
-tibble(observed = obs$value[match(ssn_obj$obs$site_id, obs$site_id)], predicted = cv$cv_predict) |>
+cv_df <- tibble(
+  observed = obs$value[match(ssn_obj$obs$site_id, obs$site_id)],
+  predicted = cv$cv_predict
+)
+
+cv_df |>
   ggplot(aes(observed, predicted)) +
   geom_abline(colour = "grey50") +
   geom_point(colour = "#257de0", size = 2, alpha = 0.8) +
@@ -322,19 +341,24 @@ tibble(observed = obs$value[match(ssn_obj$obs$site_id, obs$site_id)], predicted 
 
 ![](ssn_files/figure-html/unnamed-chunk-10-1.png)
 
-The predictions are imprecise: the example has 60 sites and a model with
-only two covariates. With real data, more covariates from
-[`fasttrib_points()`](https://p-schaefer.github.io/ihydro/reference/fasttrib_points.md)
-and model selection would be the next steps.
+The leave-one-out predictions follow the observed values (r² = 0.46,
+root mean squared prediction error 2.3), but with considerable scatter.
+With only 60 sites, part of the variation remains unexplained by the
+covariates and the network.
 
 ## Predict
 
-Predictions for every reach without a sampling site (circles), with the
-observed sites (triangles):
+Predictions, on the scale of the response, for the reaches without a
+sampling site (circles), with the observed sites (triangles):
 
 ``` r
 
-ssn_pred <- augment(ssn_mod, newdata = "pred", interval = "prediction")
+ssn_pred <- augment(
+  ssn_mod,
+  newdata = "pred",
+  type.predict = "response",
+  interval = "prediction"
+)
 
 tm_shape(ssn_obj$edges) +
   tm_lines(col = "grey60", lwd = 1) +

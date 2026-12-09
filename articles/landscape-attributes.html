@@ -273,7 +273,7 @@ of a categorical layer is now a raster, with 1 where the class is
 present and <code>NA</code> elsewhere:</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">loi_combined</span><span class="op">)</span></span>
-<span><span class="co">#&gt; &lt;ihydro&gt; /tmp/Rtmpyjb3xK/ihydro_attributes/Processed_loi.gpkg (1.5 MB)</span></span>
+<span><span class="co">#&gt; &lt;ihydro&gt; /tmp/RtmpqkdLtT/ihydro_attributes/Processed_loi.gpkg (1.5 MB)</span></span>
 <span><span class="co">#&gt; Grid</span></span>
 <span><span class="co">#&gt;   Cells              500 x 450</span></span>
 <span><span class="co">#&gt;   Resolution         30 x 30</span></span>
@@ -977,14 +977,14 @@ kept.</p>
 <span>  <span class="st">"prep_weights() took "</span>, <span class="fu"><a href="https://rspatial.github.io/terra/reference/math-generics.html" class="external-link">round</a></span><span class="op">(</span><span class="va">dw_time</span><span class="op">[</span><span class="fl">3</span><span class="op">]</span> <span class="op">/</span> <span class="fl">60</span>, <span class="fl">2</span><span class="op">)</span>, <span class="st">" minutes with "</span>,</span>
 <span>  <span class="fu">future</span><span class="fu">::</span><span class="fu"><a href="https://future.futureverse.org/reference/nbrOfWorkers.html" class="external-link">nbrOfWorkers</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">" workers."</span></span>
 <span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] "prep_weights() took 1.39 minutes with 4 workers."</span></span>
+<span><span class="co">#&gt; [1] "prep_weights() took 1.31 minutes with 4 workers."</span></span>
 <span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span></span>
 <span>  <span class="st">"fasttrib_points() took "</span>, <span class="fu"><a href="https://rspatial.github.io/terra/reference/math-generics.html" class="external-link">round</a></span><span class="op">(</span><span class="va">fasttrib_points_time</span><span class="op">[</span><span class="fl">3</span><span class="op">]</span> <span class="op">/</span> <span class="fl">60</span>, <span class="fl">2</span><span class="op">)</span>,</span>
 <span>  <span class="st">" minutes to calculate "</span>, <span class="fu"><a href="https://rspatial.github.io/terra/reference/dimensions.html" class="external-link">ncol</a></span><span class="op">(</span><span class="va">final_attributes_all</span><span class="op">)</span> <span class="op">-</span> <span class="fl">1</span>, <span class="st">" attributes across "</span>,</span>
 <span>  <span class="fu"><a href="https://rspatial.github.io/terra/reference/dimensions.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">final_attributes_all</span><span class="op">)</span>, <span class="st">" reaches with "</span>, <span class="fu">future</span><span class="fu">::</span><span class="fu"><a href="https://future.futureverse.org/reference/nbrOfWorkers.html" class="external-link">nbrOfWorkers</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">" workers."</span></span>
 <span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] "fasttrib_points() took 0.35 minutes to calculate 93 attributes across 1244 reaches with 4 workers."</span></span></code></pre></div>
+<span><span class="co">#&gt; [1] "fasttrib_points() took 0.31 minutes to calculate 93 attributes across 1244 reaches with 4 workers."</span></span></code></pre></div>
 <p>The proportion of the same land cover class in the catchment of every
 reach, lumped and HAiFLO-weighted:</p>
 <div class="sourceCode" id="cb29"><pre class="downlit sourceCode r">

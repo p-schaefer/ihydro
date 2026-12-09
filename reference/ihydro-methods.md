@@ -108,32 +108,11 @@ hydro <- process_hydrology(
   snap_distance = 250, # one site is further than this from a stream,
   break_on_noSnap = FALSE # and is dropped with a warning
 )
-#> Warning: GDAL Message 6: driver GPKG does not support creation option COMPRESS
-#> Warning: GDAL Message 6: driver GPKG does not support creation option TILED
-#> Warning: GDAL Message 6: driver GPKG does not support creation option BAND_COUNT
-#> Warning: GDAL Message 6: driver GPKG does not support creation option COMPRESS
-#> Warning: GDAL Message 6: driver GPKG does not support creation option TILED
-#> Warning: GDAL Message 6: driver GPKG does not support creation option BAND_COUNT
-#> Warning: GDAL Message 6: driver GPKG does not support creation option COMPRESS
-#> Warning: GDAL Message 6: driver GPKG does not support creation option TILED
-#> Warning: GDAL Message 6: driver GPKG does not support creation option BAND_COUNT
-#> Warning: GDAL Message 6: driver GPKG does not support creation option COMPRESS
-#> Warning: GDAL Message 6: driver GPKG does not support creation option TILED
-#> Warning: GDAL Message 6: driver GPKG does not support creation option BAND_COUNT
-#> Warning: GDAL Message 6: driver GPKG does not support creation option COMPRESS
-#> Warning: GDAL Message 6: driver GPKG does not support creation option TILED
-#> Warning: GDAL Message 6: driver GPKG does not support creation option BAND_COUNT
-#> Warning: GDAL Message 6: driver GPKG does not support creation option COMPRESS
-#> Warning: GDAL Message 6: driver GPKG does not support creation option TILED
-#> Warning: GDAL Message 6: driver GPKG does not support creation option BAND_COUNT
-#> Warning: GDAL Message 6: driver GPKG does not support creation option COMPRESS
-#> Warning: GDAL Message 6: driver GPKG does not support creation option TILED
-#> Warning: GDAL Message 6: driver GPKG does not support creation option BAND_COUNT
 #> Warning: Could not snap: 30
 
 # print(): the layers of the GeoPackage, by group
 hydro
-#> <ihydro> /tmp/RtmpYgZfPN/file224921c8f3a0.gpkg
+#> <ihydro> /tmp/Rtmp3w1fUZ/file219e7d59302.gpkg
 #>   hydro (13):        dem_raw, dem_final, dem_d8, dem_accum_d8, dem_accum_d8_sca, dem_streams_d8, ... (7 more)
 #>   sample_points (2): original_points, snapped_points
 #>   flow_path (2):     ds_flowpaths, us_flowpaths
@@ -142,7 +121,7 @@ hydro
 
 # summary(): the size of the network, and the steps that have been run
 summary(hydro)
-#> <ihydro> /tmp/RtmpYgZfPN/file224921c8f3a0.gpkg (5.0 MB)
+#> <ihydro> /tmp/Rtmp3w1fUZ/file219e7d59302.gpkg (5.0 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30
@@ -180,29 +159,8 @@ loi <- process_loi(
   cat_inputs = list(landcover = landcover),
   output_filename = tempfile(fileext = ".gpkg")
 )
-#> Warning: GDAL Message 6: driver GPKG does not support creation option COMPRESS
-#> Warning: GDAL Message 6: driver GPKG does not support creation option TILED
-#> Warning: GDAL Message 6: driver GPKG does not support creation option BAND_COUNT
-#> Warning: GDAL Message 6: driver GPKG does not support creation option COMPRESS
-#> Warning: GDAL Message 6: driver GPKG does not support creation option TILED
-#> Warning: GDAL Message 6: driver GPKG does not support creation option BAND_COUNT
-#> Warning: GDAL Message 6: driver GPKG does not support creation option COMPRESS
-#> Warning: GDAL Message 6: driver GPKG does not support creation option TILED
-#> Warning: GDAL Message 6: driver GPKG does not support creation option BAND_COUNT
-#> Warning: GDAL Message 6: driver GPKG does not support creation option COMPRESS
-#> Warning: GDAL Message 6: driver GPKG does not support creation option TILED
-#> Warning: GDAL Message 6: driver GPKG does not support creation option BAND_COUNT
-#> Warning: GDAL Message 6: driver GPKG does not support creation option COMPRESS
-#> Warning: GDAL Message 6: driver GPKG does not support creation option TILED
-#> Warning: GDAL Message 6: driver GPKG does not support creation option BAND_COUNT
-#> Warning: GDAL Message 6: driver GPKG does not support creation option COMPRESS
-#> Warning: GDAL Message 6: driver GPKG does not support creation option TILED
-#> Warning: GDAL Message 6: driver GPKG does not support creation option BAND_COUNT
-#> Warning: GDAL Message 6: driver GPKG does not support creation option COMPRESS
-#> Warning: GDAL Message 6: driver GPKG does not support creation option TILED
-#> Warning: GDAL Message 6: driver GPKG does not support creation option BAND_COUNT
 summary(loi)
-#> <ihydro> /tmp/RtmpYgZfPN/file22491388d977.gpkg (0.4 MB)
+#> <ihydro> /tmp/Rtmp3w1fUZ/file219e51784fd5.gpkg (0.4 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30

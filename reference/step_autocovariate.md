@@ -197,27 +197,6 @@ hydro <- process_hydrology(
   break_on_noSnap = FALSE, # and is dropped with a warning
   pwise_dist = TRUE
 )
-#> Warning: GDAL Message 6: driver GPKG does not support creation option COMPRESS
-#> Warning: GDAL Message 6: driver GPKG does not support creation option TILED
-#> Warning: GDAL Message 6: driver GPKG does not support creation option BAND_COUNT
-#> Warning: GDAL Message 6: driver GPKG does not support creation option COMPRESS
-#> Warning: GDAL Message 6: driver GPKG does not support creation option TILED
-#> Warning: GDAL Message 6: driver GPKG does not support creation option BAND_COUNT
-#> Warning: GDAL Message 6: driver GPKG does not support creation option COMPRESS
-#> Warning: GDAL Message 6: driver GPKG does not support creation option TILED
-#> Warning: GDAL Message 6: driver GPKG does not support creation option BAND_COUNT
-#> Warning: GDAL Message 6: driver GPKG does not support creation option COMPRESS
-#> Warning: GDAL Message 6: driver GPKG does not support creation option TILED
-#> Warning: GDAL Message 6: driver GPKG does not support creation option BAND_COUNT
-#> Warning: GDAL Message 6: driver GPKG does not support creation option COMPRESS
-#> Warning: GDAL Message 6: driver GPKG does not support creation option TILED
-#> Warning: GDAL Message 6: driver GPKG does not support creation option BAND_COUNT
-#> Warning: GDAL Message 6: driver GPKG does not support creation option COMPRESS
-#> Warning: GDAL Message 6: driver GPKG does not support creation option TILED
-#> Warning: GDAL Message 6: driver GPKG does not support creation option BAND_COUNT
-#> Warning: GDAL Message 6: driver GPKG does not support creation option COMPRESS
-#> Warning: GDAL Message 6: driver GPKG does not support creation option TILED
-#> Warning: GDAL Message 6: driver GPKG does not support creation option BAND_COUNT
 #> Warning: Could not snap: 30
 sites <- as.data.frame(ex_data("sites_nc.shp"))[, c("site_id", "value")]
 sites <- sites[sites$site_id != 30, ]
