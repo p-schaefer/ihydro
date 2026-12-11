@@ -474,6 +474,89 @@
   invisible(NULL)
 }
 
+#' The NoData regions of a DEM that are enclosed by cells with elevation
+#'
+#' A cell without elevation is an edge of the DEM to every step that follows:
+#' the stream burn, the depression correction and the flow directions all let
+#' the flow end there. Around a DEM cut to a study area that is intended.
+#' Inside it (a lake without elevation, a gap in the data) the region is an
+#' outlet in the middle of the DEM.
+#'
+#' The regions are the NoData cells joined to their neighbours (in all 8
+#' directions). Those that reach the edge of the raster are the outside of
+#' the DEM; the others are enclosed.
+#'
+#' @param dem `SpatRaster`.
+#' @return A data frame with one row per enclosed region, the largest first:
+#'   its number of `cells`, and the mean `x` and `y` of their centres.
+#' @noRd
+.enclosed_nodata <- function(dem) {
+  none <- data.frame(cells = integer(0), x = numeric(0), y = numeric(0))
+  if (terra::global(dem, "isNA")[[1]] == 0) {
+    return(none)
+  }
+  regions <- terra::patches(terra::ifel(is.na(dem), 1, NA), directions = 8)
+  outside <- unique(c(
+    terra::values(regions, row = 1, nrows = 1),
+    terra::values(regions, row = terra::nrow(regions), nrows = 1),
+    terra::values(regions, col = 1, ncols = 1),
+    terra::values(regions, col = terra::ncol(regions), ncols = 1)
+  ))
+  outside <- outside[!is.na(outside)]
+  if (length(outside) > 0L) {
+    regions <- terra::classify(regions, cbind(outside, NA_real_))
+  }
+  cells <- terra::as.data.frame(regions, xy = TRUE, na.rm = TRUE)
+  if (nrow(cells) == 0L) {
+    return(none)
+  }
+  region <- cells[[3]]
+  out <- data.frame(
+    cells = as.integer(tapply(region, region, length)),
+    x = as.numeric(tapply(cells$x, region, mean)),
+    y = as.numeric(tapply(cells$y, region, mean))
+  )
+  out <- out[order(-out$cells, out$x, out$y), ]
+  rownames(out) <- NULL
+  out
+}
+
+#' Warn about the enclosed NoData regions of the DEM
+#'
+#' The warning has the class `ihydro_enclosed_nodata`. Nothing is changed:
+#' what to do with a region is for the user to decide.
+#' @param regions Result of `.enclosed_nodata()`.
+#' @param res Resolution of the DEM (for the digits of the coordinates).
+#' @noRd
+.warn_enclosed_nodata <- function(regions, res, call = rlang::caller_env()) {
+  if (nrow(regions) == 0L) {
+    return(invisible(NULL))
+  }
+  n_cells <- sum(regions$cells)
+  number <- function(x, digits = 0) {
+    formatC(x, format = "f", digits = digits, big.mark = ",")
+  }
+  digits <- if (min(res) < 1) 5 else 0
+  shown <- utils::head(regions, 3)
+  largest <- sprintf(
+    "%s %s around x = %s, y = %s",
+    number(shown$cells),
+    ifelse(shown$cells == 1L, "cell", "cells"),
+    formatC(shown$x, format = "f", digits = digits),
+    formatC(shown$y, format = "f", digits = digits)
+  )
+  cli::cli_warn(
+    c(
+      "The DEM has {nrow(regions)} NoData region{?s} enclosed by cells with elevation ({number(n_cells)} {cli::qty(n_cells)}cell{?s}).",
+      "!" = "Flow that reaches such a region ends there, as at the edge of the DEM: a channel beside it can drain into it, and the streams above it are not connected to the streams below it.",
+      "i" = "{cli::qty(nrow(regions))}{?The region/The largest}: {largest}.",
+      "i" = "The DEM is used as given. To let the flow cross a region (a lake without elevation), give its cells an elevation before {.fn process_flowdir}."
+    ),
+    class = "ihydro_enclosed_nodata",
+    call = call
+  )
+}
+
 # ── GPKG raster writer ────────────────────────────────────────────────────────
 
 #' The NoData value of rasters written into a GeoPackage

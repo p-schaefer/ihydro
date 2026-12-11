@@ -129,7 +129,7 @@ process_hydrology <- function(
   on.exit(if (!isTRUE(return_products)) .cleanup_temp_dir(temp_dir), add = TRUE)
   output_filename <- normalizePath(output_filename, mustWork = FALSE)
   .check_gpkg_path(output_filename)
-  extra_attr <- match.arg(extra_attr, several.ok = TRUE)
+  extra_attr <- .match_extra_attr(extra_attr)
   depression_corr <- .match_depression_corr(
     depression_corr,
     burned = !is.null(burn_streams) &&

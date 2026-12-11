@@ -349,3 +349,87 @@ test_that("the whole workflow gives the same results when terra works on disk", 
     }
   }
 })
+
+# ── NoData regions inside the DEM ────────────────────────────────────────────
+# A NoData region enclosed by cells with elevation (a lake without elevation)
+# is an outlet in the middle of the DEM. process_flowdir() says so, and leaves
+# the DEM as it is.
+
+.small_dem <- function() {
+  r <- terra::rast(nrows = 20, ncols = 30, xmin = 0, xmax = 300, ymin = 0, ymax = 200, crs = "EPSG:32617")
+  terra::values(r) <- seq_len(600)
+  r
+}
+
+test_that(".enclosed_nodata() finds the NoData regions that do not reach the edge", {
+  dem <- .small_dem()
+  expect_identical(nrow(ihydro:::.enclosed_nodata(dem)), 0L)
+
+  # the mask of a study area, and a hole that is open to the edge of the raster
+  masked <- dem
+  masked[1:3, ] <- NA
+  masked[, 28:30] <- NA
+  masked[10:12, 1:4] <- NA
+  expect_identical(nrow(ihydro:::.enclosed_nodata(masked)), 0L)
+  # a cell joined to the mask by a corner is part of the outside
+  corner <- masked
+  corner[4, 27] <- NA
+  expect_identical(nrow(ihydro:::.enclosed_nodata(corner)), 0L)
+
+  holes <- masked
+  holes[15, 8] <- NA
+  holes[8:10, 10:13] <- NA
+  found <- ihydro:::.enclosed_nodata(holes)
+  # the largest first, with the centre of its cells
+  expect_identical(found$cells, c(12L, 1L))
+  expect_equal(found$x, c(110, 75))
+  expect_equal(found$y, c(115, 55))
+})
+
+test_that("enclosed NoData regions give a warning of their own class, and none without them", {
+  holes <- .small_dem()
+  holes[8:10, 10:13] <- NA
+  holes[15, 8] <- NA
+  expect_warning(
+    ihydro:::.warn_enclosed_nodata(ihydro:::.enclosed_nodata(holes), terra::res(holes)),
+    "2 NoData regions enclosed .*13 cells.*12 cells around x = 110, y = 115",
+    class = "ihydro_enclosed_nodata"
+  )
+  dem <- .small_dem()
+  expect_no_warning(ihydro:::.warn_enclosed_nodata(ihydro:::.enclosed_nodata(dem), terra::res(dem)))
+})
+
+test_that("process_flowdir() warns of a NoData region inside the DEM, and keeps it", {
+  skip_on_cran()
+  skip_if_not_installed("whitebox")
+  run <- function(dem) {
+    ihydro::process_flowdir(
+      dem = dem,
+      threshold = 200L,
+      depression_corr = "breach",
+      output_filename = tempfile(fileext = ".gpkg"),
+      verbose = FALSE
+    )
+  }
+  settings <- function(x) {
+    table <- ihydro::read_ihydro(x, "flowdir_settings")
+    stats::setNames(table$value, table$setting)
+  }
+
+  # the mask around a study area is not reported
+  dem <- .masked_dem()
+  expect_no_warning(x <- run(dem), class = "ihydro_enclosed_nodata")
+  expect_false(any(grepl("^nodata_enclosed", names(settings(x)))))
+
+  # a lake without elevation in the middle of it is
+  lake <- dem
+  centre <- c(terra::nrow(lake) %/% 2, terra::ncol(lake) %/% 2)
+  lake[centre[1] + 0:5, centre[2] + 0:7] <- NA
+  expect_warning(x <- run(lake), "1 NoData region enclosed .*48 cells", class = "ihydro_enclosed_nodata")
+  expect_identical(
+    unname(settings(x)[c("nodata_enclosed_regions", "nodata_enclosed_cells")]),
+    c("1", "48")
+  )
+  # the DEM is used as given: the lake is NoData in every layer
+  .expect_mask_kept(x, lake)
+})

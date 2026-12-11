@@ -65,7 +65,9 @@
 #'   - `"StOrd_Hack"`, `"StOrd_Str"`, `"StOrd_Hort"`, `"StOrd_Shr"`: Hack,
 #'     Strahler and Horton stream orders, and Shreve magnitude.
 #'
-#'   Default: all of them.
+#'   Default: all of them. `character(0)` for none. [fasttrib_points()]
+#'   orders its work by `"USChnLn_To"`, or by the length of the farthest
+#'   channel upstream without it.
 #' @param points Sampling points to snap to the network: a file path, or an
 #'   `sf`, `SpatVector` or `PackedSpatVector` of points. `NULL` (default) for
 #'   none.
@@ -162,7 +164,7 @@ generate_vectors <- function(
 
   temp_dir <- .ensure_temp_dir(temp_dir)
   on.exit(.cleanup_temp_dir(temp_dir), add = TRUE)
-  extra_attr <- match.arg(extra_attr, several.ok = TRUE)
+  extra_attr <- .match_extra_attr(extra_attr)
 
   .say(verbose, "Attributing streamlines")
   hydro_out <- .attrib_streamline(

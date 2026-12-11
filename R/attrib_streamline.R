@@ -32,7 +32,7 @@
   verbose = FALSE
 ) {
   .check_ihydro(input)
-  extra_attr <- match.arg(extra_attr, several.ok = TRUE)
+  extra_attr <- .match_extra_attr(extra_attr)
 
   if (!is.null(points)) {
     .check_site_id_col(site_id_col)
@@ -251,6 +251,35 @@
   "Sink Node",
   "Sample Point"
 )
+
+# The optional attributes of generate_vectors(), in the order they are listed
+.extra_attr_choices <- c(
+  "link_slope",
+  "cont_slope",
+  "USChnLn_To",
+  "Elevation",
+  "StOrd_Hack",
+  "StOrd_Str",
+  "StOrd_Hort",
+  "StOrd_Shr"
+)
+
+#' Match `extra_attr`
+#'
+#' Like `match.arg(several.ok = TRUE)`, but `character(0)` and `NULL` ask for
+#' none of the attributes (`match.arg()` refuses an empty vector, and takes
+#' `NULL` for the first choice).
+#' @return The matched attribute names, or `character(0)`.
+#' @noRd
+.match_extra_attr <- function(extra_attr, call = rlang::caller_env()) {
+  if (length(extra_attr) == 0L) {
+    return(character(0))
+  }
+  if (!is.character(extra_attr)) {
+    cli::cli_abort("{.arg extra_attr} must be a character vector.", call = call)
+  }
+  match.arg(extra_attr, .extra_attr_choices, several.ok = TRUE)
+}
 
 #' Check `site_id_col`
 #' @noRd

@@ -57,13 +57,7 @@
 
   if (!is.null(points)) {
     .say(verbose, "Splitting subbasins at sampling points")
-    subbasins <- .split_subbasins_at_points(
-      subbasins,
-      stream_links,
-      site_id_col,
-      temp_dir,
-      verbose
-    )
+    subbasins <- .split_subbasins_at_points(subbasins, input, temp_dir)
   }
 
   stream_links <- stream_links |>
@@ -104,167 +98,68 @@
 
 #' Split the subbasins of links with sampling points at the points
 #'
+#' Every stream cell is labelled with its link (after the split at sampling
+#' points), and [whitebox::wbt_watershed()] gives every cell the label of the
+#' first stream cell it drains to: the subbasin of each piece of a split link.
+#' One run of the tool for the whole network; its run time does not grow with
+#' the number of sampling points.
+#'
+#' The labels are the positions of the link IDs among the sorted IDs (1, 2,
+#' 3, ...): the IDs of the pieces of a link (`10.1`, `10.2`) are not told
+#' apart in a single precision raster once they are large (see
+#' `.vectorise_split_links()`), whole numbers are, up to about 16.7 million.
+#'
 #' @param subbasins `sf` polygons, one per link of the unsplit network, with
 #'   numeric `link_id` and `sbbsn_area`.
-#' @param stream_links `sf` points: the outlets of the links after the split
-#'   (text `link_id`), with the site ID column.
+#' @param input The `ihydro` object, with the stream cells and their links
+#'   after the split (`stream_points`, `stream_points_attr`).
+#' @param temp_dir The WhiteboxTools working directory, with `dem_d8.tif`.
 #' @return `subbasins`, with one polygon per piece in place of each polygon of
 #'   a split link.
 #' @noRd
-.split_subbasins_at_points <- function(
-  subbasins,
-  stream_links,
-  site_id_col,
-  temp_dir,
-  verbose
-) {
-  # The pieces of every link that has a sampling point, with the outlet of
-  # each piece, nested by the link they were cut from
-  pieces <- stream_links |>
+.split_subbasins_at_points <- function(subbasins, input, temp_dir) {
+  cells <- read_ihydro(input, "stream_points") |>
+    dplyr::inner_join(
+      read_ihydro(input, "stream_points_attr") |>
+        dplyr::select(ID, link_id),
+      by = "ID"
+    )
+  link_id <- as.numeric(cells$link_id)
+  pieces <- link_id != floor(link_id)
+  split_links <- unique(floor(link_id[pieces]))
+  if (length(split_links) == 0L) {
+    return(subbasins)
+  }
+
+  d8 <- terra::rast(file.path(temp_dir, "dem_d8.tif"))
+  link_ids <- sort(unique(link_id))
+  outlets <- terra::rast(d8)
+  outlets[terra::cellFromXY(d8, sf::st_coordinates(cells))] <- match(link_id, link_ids)
+  .write_wbt_raster(outlets, file.path(temp_dir, "link_cells.tif"))
+
+  whitebox::wbt_watershed(
+    d8_pntr = "dem_d8.tif",
+    pour_pts = "link_cells.tif",
+    output = "link_basins.tif"
+  )
+
+  # Only the pieces of the split links are polygonised
+  basins <- terra::rast(file.path(temp_dir, "link_basins.tif"))
+  piece_idx <- which(floor(link_ids) %in% split_links)
+  basins <- terra::classify(basins, cbind(piece_idx, piece_idx), others = NA)
+
+  split_subbasins <- basins |>
+    terra::as.polygons(dissolve = TRUE) |>
+    sf::st_as_sf()
+  names(split_subbasins)[1] <- "link_id"
+  split_subbasins <- split_subbasins |>
     dplyr::mutate(
-      link_id = as.numeric(link_id),
-      target_crs = list(sf::st_crs(subbasins))
-    ) |>
-    dplyr::filter(
-      floor(link_id) %in%
-        floor(link_id[!is.na(!!rlang::sym(site_id_col))])
-    ) |>
-    dplyr::mutate(link_id_base = floor(link_id)) |>
-    dplyr::select(
-      link_id_base,
-      link_id,
-      tidyselect::any_of(site_id_col),
-      target_crs
-    ) |>
-    tibble::as_tibble() |>
-    dplyr::rename(point = geom) |>
-    dplyr::group_by(link_id_base) |>
-    tidyr::nest() |>
-    dplyr::ungroup() |>
-    dplyr::left_join(
-      subbasins |>
-        dplyr::select(-sbbsn_area) |>
-        tibble::as_tibble() |>
-        dplyr::rename(subb_poly = geometry),
-      by = c("link_id_base" = "link_id")
+      link_id = link_ids[round(link_id)],
+      sbbsn_area = sf::st_area(geometry)
     )
-
-  progressr::with_progress(enable = verbose, {
-    p <- progressr::progressor(steps = nrow(pieces))
-    pieces$new_subb <- furrr::future_pmap(
-      list(
-        data = pieces$data,
-        link_id = pieces$link_id_base,
-        subb_poly = pieces$subb_poly,
-        temp_dir = rep(list(temp_dir), nrow(pieces)),
-        p = rep(list(p), nrow(pieces))
-      ),
-      .options = furrr::furrr_options(
-        globals = FALSE,
-        seed = NULL,
-        scheduling = 1L
-      ),
-      .split_subbasin_worker
-    )
-  })
-
-  split_subbasins <- pieces |>
-    dplyr::select(new_subb) |>
-    tidyr::unnest(cols = new_subb) |>
-    sf::st_as_sf() |>
-    dplyr::mutate(sbbsn_area = sf::st_area(geometry))
 
   subbasins |>
-    dplyr::filter(!link_id %in% pieces$link_id_base) |>
+    dplyr::filter(!link_id %in% split_links) |>
     dplyr::bind_rows(split_subbasins) |>
     dplyr::arrange(link_id)
 }
-
-
-# ── Worker function for parallel subbasin splitting ───────────────────────────
-
-#' Split the subbasin of a link at its sampling points (parallel worker)
-#'
-#' @param data The pieces of the link: their `link_id`, outlet `point` and
-#'   `target_crs`.
-#' @param link_id ID of the link the pieces were cut from.
-#' @param subb_poly The link's subbasin polygon.
-#' @param temp_dir Directory with `dem_d8.tif`; the worker's files go there
-#'   too, named after `link_id` so that workers do not share any.
-#' @param p A `progressr` progressor.
-#' @return `sf` polygons of the pieces (`link_id`, `sbbsn_area`).
-#' @noRd
-.split_subbasin_worker <- carrier::crate(
-  function(data, link_id, subb_poly, temp_dir, p) {
-    `%>%` <- magrittr::`%>%`
-
-    # A link with a single piece keeps its subbasin
-    if (nrow(data) == 1) {
-      catch_poly <- data %>%
-        dplyr::select(link_id) %>%
-        dplyr::mutate(geom = sf::st_geometry(subb_poly)) %>%
-        sf::st_as_sf(crs = data$target_crs[[1]]) %>%
-        dplyr::mutate(sbbsn_area = sf::st_area(geom)) %>%
-        dplyr::select(link_id, sbbsn_area, geom)
-      p()
-      return(catch_poly)
-    }
-
-    # Several pieces: the basins of their outlets, inside the link's subbasin
-    pnt_file <- file.path(temp_dir, paste0("Tempsite_", link_id, ".shp"))
-    sf::write_sf(
-      data %>% dplyr::select(link_id, point) %>% sf::st_as_sf(),
-      pnt_file
-    )
-
-    cr <- terra::vect(subb_poly)
-    d8_cropped <- terra::rast(file.path(temp_dir, "dem_d8.tif"))
-    terra::crs(cr) <- terra::crs(d8_cropped)
-
-    d8_cropped <- terra::crop(
-      d8_cropped,
-      y = cr,
-      mask = TRUE,
-      snap = "near",
-      touches = FALSE,
-      filename = file.path(
-        temp_dir,
-        paste0("d8_", link_id, ".tif")
-      ),
-      overwrite = TRUE
-    )
-
-    # Absolute paths: a parallel worker does not see the parent's
-    # whitebox working directory (wbt_options(wd = ...)), so relative paths
-    # would resolve against whatever directory the worker inherited.
-    whitebox::wbt_unnest_basins(
-      d8_pntr = file.path(temp_dir, paste0("d8_", link_id, ".tif")),
-      pour_pts = pnt_file,
-      output = file.path(temp_dir, paste0("Catch_", link_id, ".tif"))
-    )
-
-    catch_fls <- list.files(temp_dir)
-    catch_fls <- catch_fls[
-      startsWith(catch_fls, paste0("Catch_", link_id, "_")) &
-        grepl("[.]tif$", catch_fls)
-    ]
-    if (length(catch_fls) == 0L) {
-      stop("whitebox::wbt_unnest_basins() wrote no output for link ", link_id)
-    }
-    catch_rast <- terra::rast(file.path(temp_dir, catch_fls))
-    catch_rast[is.na(catch_rast)] <- 0
-    catch_rast[catch_rast > 0] <- 1
-    catch_rast <- terra::app(catch_rast, sum)
-    catch_rast[catch_rast == 0] <- NA
-
-    catch_poly <- catch_rast %>%
-      terra::as.polygons() %>%
-      sf::st_as_sf() %>%
-      sf::st_join(data %>% sf::st_as_sf()) %>%
-      dplyr::mutate(sbbsn_area = sf::st_area(geometry)) %>%
-      dplyr::select(link_id, sbbsn_area, geometry)
-
-    p()
-    catch_poly
-  }
-)

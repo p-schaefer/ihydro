@@ -273,7 +273,10 @@ fasttrib_points <- function(
   targets <- read_ihydro(input, "stream_links_attr") |>
     dplyr::filter(link_lngth > 0) |>
     dplyr::filter(link_id %in% target_ids$link_id) |>
-    dplyr::select(link_id, tidyselect::any_of(site_id_col), USChnLn_To) |>
+    dplyr::select(
+      link_id,
+      tidyselect::any_of(c(site_id_col, "USChnLn_To", "USChnLn_Fr"))
+    ) |>
     dplyr::left_join(
       dplyr::mutate(unnest_catchment, link_id = as.character(link_id)),
       by = c("link_id")
@@ -431,7 +434,8 @@ fasttrib_points <- function(
 #' extracted over each target's catchment polygon (made and cached by
 #' [get_catchment()]), in `n_batches` tasks.
 #'
-#' @param targets The targets (`link_id`, `USChnLn_To`).
+#' @param targets The targets (`link_id`, and `USChnLn_To` or, when
+#'   [generate_vectors()] did not compute it, `USChnLn_Fr`).
 #' @return A tibble with `link_id` and one column per layer and statistic.
 #' @noRd
 .lumped_quantiles <- function(
@@ -466,9 +470,11 @@ fasttrib_points <- function(
   }
   n_tasks <- max(1L, min(n_batches, nrow(targets)))
 
-  # Targets are dealt out in order of the stream length above them, so every
-  # task gets small and large catchments
-  by_size <- dplyr::arrange(targets, USChnLn_To)$link_id
+  # Targets are dealt out in order of the stream length above them (the
+  # total, or the farthest channel when generate_vectors() did not compute
+  # the total), so every task gets small and large catchments
+  size <- if ("USChnLn_To" %in% names(targets)) "USChnLn_To" else "USChnLn_Fr"
+  by_size <- targets$link_id[order(targets[[size]])]
   tasks <- split(by_size, rep(seq_len(n_tasks), length.out = length(by_size)))
   task_args <- lapply(unname(tasks), function(task_links) {
     list(

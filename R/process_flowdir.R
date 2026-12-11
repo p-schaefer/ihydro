@@ -18,6 +18,21 @@
 #' is used here, and [assess_streams()] measures how well the derived streams
 #' follow it.
 #'
+#' @section Cells without elevation:
+#' The NoData cells of `dem` stay without a value in every layer, and are an
+#' edge of the DEM: flow that reaches them ends there. Around a DEM cut to a
+#' study area that is what is wanted. A NoData region inside the DEM (a lake
+#' without elevation, a gap in the data) is an edge all the same: a channel
+#' beside it can drain into it, against the way it was mapped, and the
+#' streams above it are not connected to the streams below it.
+#' `process_flowdir()` warns of such regions (a warning of class
+#' `ihydro_enclosed_nodata`, with the largest regions and where they are),
+#' and records their number and their cells in `flowdir_settings`
+#' (`nodata_enclosed_regions`, `nodata_enclosed_cells`). It does not change
+#' them: to let the flow cross a region, give its cells an elevation before
+#' the DEM is used here. A region is enclosed when none of its cells, joined
+#' to their neighbours in all eight directions, is on the edge of the raster.
+#'
 #' @section Stream burning:
 #' With `burn_streams`, the DEM is lowered along the mapped streams before the
 #' flow directions are derived. The three methods only use where the lines
@@ -291,6 +306,10 @@ process_flowdir <- function(
     cli::cli_abort("{.arg dem} must resolve to a {.cls SpatRaster}.")
   }
   names(dem) <- "Elevation"
+  # NoData inside the DEM is an outlet to every step below: said now, and
+  # left to the user
+  enclosed <- .enclosed_nodata(dem)
+  .warn_enclosed_nodata(enclosed, terra::res(dem))
   for (file in c("dem_final.tif", "dem_raw.tif")) {
     .write_wbt_raster(
       dem,
@@ -302,7 +321,9 @@ process_flowdir <- function(
   # ── Condition the DEM: burn the mapped streams, remove depressions ──────
   settings <- list(
     burn_method = if (is.null(burn_streams)) "none" else burn_method,
-    depression_corr = depression_corr
+    depression_corr = depression_corr,
+    nodata_enclosed_regions = if (nrow(enclosed) > 0L) nrow(enclosed),
+    nodata_enclosed_cells = if (nrow(enclosed) > 0L) sum(enclosed$cells)
   )
   mapped <- NULL
   # the trench burn reads the mapped streams itself

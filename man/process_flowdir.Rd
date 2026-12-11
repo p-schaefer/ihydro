@@ -151,6 +151,23 @@ were used, including those that were estimated, are stored in the table
 is used here, and \code{\link[=assess_streams]{assess_streams()}} measures how well the derived streams
 follow it.
 }
+\section{Cells without elevation}{
+
+The NoData cells of \code{dem} stay without a value in every layer, and are an
+edge of the DEM: flow that reaches them ends there. Around a DEM cut to a
+study area that is what is wanted. A NoData region inside the DEM (a lake
+without elevation, a gap in the data) is an edge all the same: a channel
+beside it can drain into it, against the way it was mapped, and the
+streams above it are not connected to the streams below it.
+\code{process_flowdir()} warns of such regions (a warning of class
+\code{ihydro_enclosed_nodata}, with the largest regions and where they are),
+and records their number and their cells in \code{flowdir_settings}
+(\code{nodata_enclosed_regions}, \code{nodata_enclosed_cells}). It does not change
+them: to let the flow cross a region, give its cells an elevation before
+the DEM is used here. A region is enclosed when none of its cells, joined
+to their neighbours in all eight directions, is on the edge of the raster.
+}
+
 \section{Stream burning}{
 
 With \code{burn_streams}, the DEM is lowered along the mapped streams before the

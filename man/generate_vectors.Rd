@@ -32,7 +32,9 @@ every stream cell and link; any of
 Strahler and Horton stream orders, and Shreve magnitude.
 }
 
-Default: all of them.}
+Default: all of them. \code{character(0)} for none. \code{\link[=fasttrib_points]{fasttrib_points()}}
+orders its work by \code{"USChnLn_To"}, or by the length of the farthest
+channel upstream without it.}
 
 \item{points}{Sampling points to snap to the network: a file path, or an
 \code{sf}, \code{SpatVector} or \code{PackedSpatVector} of points. \code{NULL} (default) for
