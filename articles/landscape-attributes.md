@@ -65,11 +65,7 @@ hydro_net <- function(threshold, name) {
     dem = toy_dem,
     output_filename = file.path(ex_loc, paste0(name, ".gpkg")),
     burn_streams = ex_data("streams.shp"),
-    burn_depth = 5,
-    burn_slope_dist = 500,
-    burn_slope_depth = 5,
     min_length = 10,
-    depression_corr = "breach",
     threshold = threshold,
     points = sites,
     site_id_col = "site_id",
@@ -177,7 +173,7 @@ and `NA` elsewhere:
 ``` r
 
 summary(loi_combined)
-#> <ihydro> /tmp/RtmpbTzAKU/ihydro_attributes/Processed_loi.gpkg (1.5 MB)
+#> <ihydro> /tmp/RtmpJXIKZ7/ihydro_attributes/Processed_loi.gpkg (1.5 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30
@@ -420,7 +416,7 @@ site_attr |>
 
 | median |  q25 |  q75 | mean |   sd | min |   max |
 |-------:|-----:|-----:|-----:|-----:|----:|------:|
-|   2.88 | 1.82 | 4.12 | 3.14 | 1.78 |   0 | 12.28 |
+|   2.88 | 1.81 | 4.13 | 3.14 | 1.79 |   0 | 12.28 |
 
 Lumped slope statistics {.table}
 
@@ -438,11 +434,11 @@ site_attr |>
 
 | scheme | mean |   sd |
 |:-------|-----:|-----:|
-| lumped | 3.14 | 1.78 |
-| iFLS   | 3.18 | 1.81 |
-| HAiFLS | 3.03 | 1.70 |
-| iFLO   | 3.39 | 1.89 |
-| HAiFLO | 3.03 | 1.94 |
+| lumped | 3.14 | 1.79 |
+| iFLS   | 3.17 | 1.82 |
+| HAiFLS | 3.00 | 1.71 |
+| iFLO   | 3.40 | 1.91 |
+| HAiFLO | 3.17 | 2.01 |
 
 Weighted mean and SD of slope {.table}
 
@@ -473,11 +469,11 @@ class_table(site_attr, "LC_") |>
 
 | class | lumped |  iFLS | HAiFLS |  iFLO | HAiFLO |
 |:------|-------:|------:|-------:|------:|-------:|
-| 1     |  0.654 | 0.650 |  0.661 | 0.603 |  0.208 |
-| 3     |  0.167 | 0.168 |  0.183 | 0.197 |  0.234 |
-| 4     |  0.042 | 0.042 |  0.027 | 0.042 |  0.033 |
-| 5     |  0.132 | 0.134 |  0.118 | 0.151 |  0.479 |
-| 6     |  0.006 | 0.007 |  0.010 | 0.006 |  0.046 |
+| 1     |  0.650 | 0.649 |  0.644 | 0.596 |  0.205 |
+| 3     |  0.168 | 0.168 |  0.191 | 0.201 |  0.215 |
+| 4     |  0.043 | 0.042 |  0.032 | 0.043 |  0.032 |
+| 5     |  0.133 | 0.135 |  0.120 | 0.154 |  0.525 |
+| 6     |  0.006 | 0.007 |  0.012 | 0.007 |  0.023 |
 
 Proportion of the catchment in each land cover class {.table}
 
@@ -510,9 +506,9 @@ knitr::kable(geology_table, caption = "Proportion of the catchment in each geolo
 
 | class | lumped |  iFLS | HAiFLS |  iFLO | HAiFLO |
 |:------|-------:|------:|-------:|------:|-------:|
-| CZfg  |  0.323 | 0.321 |  0.333 | 0.195 |  0.072 |
-| CZig  |  0.238 | 0.241 |  0.227 | 0.393 |  0.594 |
-| CZlg  |  0.438 | 0.438 |  0.440 | 0.412 |  0.334 |
+| CZfg  |  0.335 | 0.333 |  0.344 | 0.203 |  0.071 |
+| CZig  |  0.222 | 0.224 |  0.221 | 0.378 |  0.589 |
+| CZlg  |  0.443 | 0.443 |  0.435 | 0.418 |  0.340 |
 
 Proportion of the catchment in each geology class {.table}
 
@@ -524,7 +520,7 @@ near_site <- geology_table[which.max(geology_table$HAiFLO - geology_table$lumped
 
 Within each column, the proportions of a layer’s classes add up to 1. A
 class that lies mostly near the streams, or near the site, gets a larger
-weighted proportion than its lumped one. Here CZig covers 24% of the
+weighted proportion than its lumped one. Here CZig covers 22% of the
 catchment but carries 59% of the HAiFLO weight: it is the geology along
 the channel just upstream of the site.
 
@@ -615,16 +611,16 @@ final_attributes
 #> # A tibble: 60 × 94
 #>    link_id site_id slope_lumped_mean slope_lumped_sd slope_lumped_min
 #>    <chr>   <chr>               <dbl>           <dbl>            <dbl>
-#>  1 1103.1  41                   2.41            1.56          0.00253
-#>  2 1088.1  1                    3.02            1.45          0.213  
-#>  3 103.1   62                   3.04            1.81          0.0667 
-#>  4 140.1   26                   2.84            1.36          0.152  
-#>  5 1072.1  32                   2.63            1.49          0.0404 
-#>  6 1073.1  4                    3.37            1.74          0.105  
-#>  7 1078.1  43                   2.95            1.66          0.00253
-#>  8 176.1   63                   4.92            2.27          0.778  
-#>  9 1036.1  7                    2.76            1.76          0.0323 
-#> 10 1037.1  5                    2.55            1.61          0.0323 
+#>  1 1159.1  41                   2.38            1.57          0.00253
+#>  2 1137.1  1                    2.95            1.47          0.194  
+#>  3 104.1   62                   3.18            1.82          0.0667 
+#>  4 1124.1  32                   2.65            1.49          0.0404 
+#>  5 148.1   26                   2.83            1.35          0.152  
+#>  6 1122.1  4                    3.34            1.76          0.146  
+#>  7 1101.1  43                   2.90            1.67          0.00253
+#>  8 177.1   63                   4.87            2.25          0.778  
+#>  9 1086.1  7                    2.74            1.77          0.0323 
+#> 10 1082.1  5                    2.51            1.61          0.0323 
 #> # ℹ 50 more rows
 #> # ℹ 89 more variables: slope_lumped_max <dbl>, LC_1_lumped_prop <dbl>,
 #> #   LC_2_lumped_prop <dbl>, LC_3_lumped_prop <dbl>, LC_4_lumped_prop <dbl>,
@@ -747,8 +743,8 @@ ggplot(iflo_by_fun, aes(slope_lumped_mean, slope_iFLO_mean)) +
 
 ![](landscape-attributes_files/figure-html/unnamed-chunk-24-1.png)
 
-The mean absolute difference from the lumped value grows from 0.06
-degrees with the slow function to 0.13 with the default and 0.44 with
+The mean absolute difference from the lumped value grows from 0.07
+degrees with the slow function to 0.14 with the default and 0.47 with
 the fast one. The weights
 [`prep_weights()`](https://p-schaefer.github.io/ihydro/reference/prep_weights.md)
 saves are computed with one `inv_function`, so compare functions with
@@ -809,7 +805,7 @@ same_catchment |>
 
 ![](landscape-attributes_files/figure-html/unnamed-chunk-27-1.png)
 
-16 sites keep the same catchment at every threshold. Each line is one of
+18 sites keep the same catchment at every threshold. Each line is one of
 them. Lumped, iFLO and HAiFLO are flat, as they should be; iFLS and
 HAiFLS change as streams are added or removed near the cells of the
 catchment. Choose the threshold for stream-targeted schemes with the
@@ -856,14 +852,14 @@ paste0(
   "prep_weights() took ", round(dw_time[3] / 60, 2), " minutes with ",
   future::nbrOfWorkers(), " workers."
 )
-#> [1] "prep_weights() took 1.4 minutes with 4 workers."
+#> [1] "prep_weights() took 2.19 minutes with 4 workers."
 
 paste0(
   "fasttrib_points() took ", round(fasttrib_points_time[3] / 60, 2),
   " minutes to calculate ", ncol(final_attributes_all) - 1, " attributes across ",
   nrow(final_attributes_all), " reaches with ", future::nbrOfWorkers(), " workers."
 )
-#> [1] "fasttrib_points() took 0.37 minutes to calculate 93 attributes across 1244 reaches with 4 workers."
+#> [1] "fasttrib_points() took 0.35 minutes to calculate 93 attributes across 1301 reaches with 4 workers."
 ```
 
 The proportion of the same land cover class in the catchment of every

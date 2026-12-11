@@ -33,8 +33,6 @@ hydro <- process_hydrology(
   dem = ex_data("elev_ned_30m.tif"),
   output_filename = file.path(tempdir(), "hydrology.gpkg"),
   burn_streams = ex_data("streams.shp"),
-  burn_depth = 5,
-  depression_corr = "breach",
   threshold = 500L, # streams start where 500 cells drain to a cell
   points = ex_data("sites_nc.shp"),
   site_id_col = "site_id",
@@ -50,11 +48,11 @@ layers it holds:
 ``` r
 
 hydro
-#> <ihydro> <tempdir>\hydrology.gpkg
+#> <ihydro> C:\Users\PATRIC~1.SCH\AppData\Local\Temp\RtmpstkC4N\hydrology.gpkg
 #>   hydro (13):        dem_raw, dem_final, dem_d8, dem_accum_d8, dem_accum_d8_sca, dem_streams_d8, ... (7 more)
 #>   sample_points (2): original_points, snapped_points
 #>   flow_path (2):     ds_flowpaths, us_flowpaths
-#>   meta (3):          site_id_col, unnest_catchment, DEM_Extent
+#>   meta (4):          flowdir_settings, site_id_col, unnest_catchment, DEM_Extent
 #> See summary() for an overview, and read_ihydro() to read a layer.
 ```
 
@@ -64,7 +62,7 @@ network and the steps of the workflow that have been run:
 ``` r
 
 summary(hydro)
-#> <ihydro> <tempdir>\hydrology.gpkg (5.0 MB)
+#> <ihydro> C:\Users\PATRIC~1.SCH\AppData\Local\Temp\RtmpstkC4N\hydrology.gpkg (4.9 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30
@@ -72,12 +70,12 @@ summary(hydro)
 #> Steps run
 #>                      flow direction, stream network, subbasins, flow paths
 #> Stream network
-#>   Links              273
+#>   Links              272
 #>   Outlets            22
-#>   Stream cells       5,560
-#>   Stream length      197.5 km
-#>   Subbasin area      193.79 km2
-#>   Sampling points    59 (site_id)
+#>   Stream cells       5,538
+#>   Stream length      195.1 km
+#>   Subbasin area      193.37 km2
+#>   Sampling points    58 (site_id)
 ```
 
 [`plot()`](https://rdrr.io/r/graphics/plot.default.html) maps it:

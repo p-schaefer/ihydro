@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">ihydro</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -170,14 +170,39 @@ depressions are removed by breaching or filling
 (<code>depression_corr</code>), either beforehand or by
 <code><a href="../reference/process_flowdir.html">process_flowdir()</a></code>.</p>
 <p>A mapped stream network can also be burned into the DEM, so that the
-DEM-derived streams follow it. <strong>ihydro</strong> implements a
-simplified stream burning method: the DEM is lowered by
-<code>burn_depth</code> along the mapped streams, and a gentler slope of
-<code>burn_slope_depth</code> over <code>burn_slope_dist</code> meters
-guides flow towards them. See <a href="https://proceedings.esri.com/library/userconf/proc99/proceed/papers/pap802/p802.htm#Trois" class="external-link">here</a>
-for more detailed approaches. (To go further and keep <em>only</em> the
-DEM streams that follow the mapped ones, see
-<code><a href="../articles/stream-keep.html">vignette("stream-keep")</a></code>.)</p>
+DEM-derived streams follow it. <strong>ihydro</strong> has three burning
+methods:</p>
+<ul>
+<li>
+<strong>carving</strong> (<code>burn_method = "carve"</code>, the
+default with <code>burn_streams</code> alone) lowers only the cells on
+the mapped streams, each as far as it needs to be for the DEM to fall
+all the way along them. It has no depth or distance to set, and what it
+cut is stored in the table <code>flowdir_settings</code>;</li>
+<li>the <strong>sloped burn</strong>
+(<code>burn_method = "slope"</code>, used when
+<code>burn_slope_dist</code> or <code>burn_slope_depth</code> is given)
+first lowers the ground towards the mapped streams over
+<code>burn_slope_dist</code> meters, by <code>burn_slope_depth</code> at
+the stream, and then carves. Both are estimated from the DEM and the
+mapped streams when they are left out;</li>
+<li>the <strong>trench burn</strong>
+(<code>burn_method = "trench"</code>, used when <code>burn_depth</code>
+is given) lowers the DEM by <code>burn_depth</code> along the mapped
+streams, inside a gentler slope of <code>burn_slope_depth</code> over
+<code>burn_slope_dist</code> meters.</li>
+</ul>
+<p>This article uses carving, the default.</p>
+<p><code><a href="../reference/check_streams.html">check_streams()</a></code> reports the problems of a mapped stream
+layer (gaps, loops, lines digitized the wrong way) before it is burned,
+and <code><a href="../reference/assess_streams.html">assess_streams()</a></code> measures how well the derived streams
+follow it afterwards.</p>
+<p>By default the streams start where the flow accumulation reaches
+<code>threshold</code>. To have them start where the mapped streams do,
+use <code>stream_heads = "burn_streams"</code>: the streams are then the
+flow paths from the upstream ends of the mapped streams, and
+<code>threshold</code> is not needed.</p>
+<p>The burning methods are compared at the end of this article, under <a href="#stream-burning-options">Stream burning options</a>.</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Outputs of all functions are always saved to output_filename, but can also</span></span>
 <span><span class="co"># be returned in R with return_products = TRUE (this can be slow for large</span></span>
@@ -189,11 +214,7 @@ DEM streams that follow the mapped ones, see
 <span><span class="va">hydro_out</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/process_flowdir.html">process_flowdir</a></span><span class="op">(</span></span>
 <span>  dem <span class="op">=</span> <span class="va">toy_dem</span>,</span>
 <span>  burn_streams <span class="op">=</span> <span class="va">mapped_streams</span>,</span>
-<span>  burn_depth <span class="op">=</span> <span class="fl">5</span>,</span>
-<span>  burn_slope_dist <span class="op">=</span> <span class="fl">500</span>,</span>
-<span>  burn_slope_depth <span class="op">=</span> <span class="fl">5</span>,</span>
 <span>  min_length <span class="op">=</span> <span class="fl">10</span>,</span>
-<span>  depression_corr <span class="op">=</span> <span class="st">"breach"</span>,</span>
 <span>  threshold <span class="op">=</span> <span class="fl">100L</span>,</span>
 <span>  return_products <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  output_filename <span class="op">=</span> <span class="va">output_filename_hydro</span>,</span>
@@ -203,9 +224,9 @@ DEM streams that follow the mapped ones, see
 <span></span>
 <span><span class="co"># Printing the object lists the layers in the GeoPackage</span></span>
 <span><span class="va">hydro_out</span></span>
-<span><span class="co">#&gt; &lt;ihydro&gt; /tmp/RtmpgOcMb3/ihydro_hydrology/Processed_Hydrology.gpkg</span></span>
+<span><span class="co">#&gt; &lt;ihydro&gt; /tmp/Rtmp7iRP5z/ihydro_hydrology/Processed_Hydrology.gpkg</span></span>
 <span><span class="co">#&gt;   hydro (7): dem_raw, dem_final, dem_d8, dem_accum_d8, dem_accum_d8_sca, dem_streams_d8, ... (1 more)</span></span>
-<span><span class="co">#&gt;   meta (1):  DEM_Extent</span></span>
+<span><span class="co">#&gt;   meta (2):  flowdir_settings, DEM_Extent</span></span>
 <span><span class="co">#&gt; Also held in this object: dem_raw.tif, dem_final.tif, dem_d8.tif, dem_accum_d8.tif, dem_accum_d8_sca.tif, dem_streams_d8.tif, dem_streams_d8_sub.tif</span></span>
 <span><span class="co">#&gt; See summary() for an overview, and read_ihydro() to read a layer.</span></span></code></pre></div>
 <p><code>hydro_out$outfile</code> is the path of the GeoPackage. With
@@ -229,29 +250,41 @@ catchment area).</li>
 <p>Whatever <code>return_products</code> is, every layer can be read
 from the GeoPackage with <code><a href="../reference/read_ihydro.html">read_ihydro()</a></code>.</p>
 <p>The effect of stream burning is the difference between the
-conditioned and the original DEM: the mapped streams are cut in by
-<code>burn_depth</code>, inside a shallow valley of width
-<code>burn_slope_dist</code>.</p>
+conditioned and the original DEM: the cells on the mapped streams are
+lowered where the DEM does not already fall along them. The settings
+that were used, and how much was carved, are in the table
+<code>flowdir_settings</code>:</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/read_ihydro.html">read_ihydro</a></span><span class="op">(</span><span class="va">hydro_out</span>, <span class="st">"flowdir_settings"</span><span class="op">)</span></span>
+<span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 6 × 2</span></span></span>
+<span><span class="co">#&gt;   setting           value            </span></span>
+<span><span class="co">#&gt;   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>             <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>            </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> burn_method       carve            </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span> depression_corr   breach           </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span> burn_carved_share 0.751066560299677</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span> burn_carved_mean  1.57290891212463 </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span> burn_carved_max   18.2183413394523 </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">6</span> threshold         100</span></span></code></pre></div>
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">burn_effect</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read_ihydro.html">read_ihydro</a></span><span class="op">(</span><span class="va">hydro_out</span>, <span class="st">"dem_final"</span><span class="op">)</span> <span class="op">-</span> <span class="va">toy_dem</span></span>
 <span></span>
 <span><span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_shape.html" class="external-link">tm_shape</a></span><span class="op">(</span><span class="va">burn_effect</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_raster.html" class="external-link">tm_raster</a></span><span class="op">(</span></span>
-<span>    col.scale <span class="op">=</span> <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_scale_continuous.html" class="external-link">tm_scale_continuous</a></span><span class="op">(</span>values <span class="op">=</span> <span class="st">"-brewer.blues"</span>, limits <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="op">-</span><span class="fl">10</span>, <span class="fl">0</span><span class="op">)</span>, outliers.trunc <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="cn">TRUE</span>, <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>    col.scale <span class="op">=</span> <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_scale_continuous.html" class="external-link">tm_scale_continuous</a></span><span class="op">(</span>values <span class="op">=</span> <span class="st">"-brewer.blues"</span>, limits <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="op">-</span><span class="fl">5</span>, <span class="fl">0</span><span class="op">)</span>, outliers.trunc <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="cn">TRUE</span>, <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span>,</span>
 <span>    col.legend <span class="op">=</span> <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_legend.html" class="external-link">tm_legend</a></span><span class="op">(</span>title <span class="op">=</span> <span class="st">"Change in\nelevation (m)"</span><span class="op">)</span></span>
 <span>  <span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_layout.html" class="external-link">tm_layout</a></span><span class="op">(</span>legend.outside <span class="op">=</span> <span class="cn">TRUE</span>, frame <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
-<p><img src="hydrology_files/figure-html/unnamed-chunk-5-1.png" class="r-plt" alt="" width="100%"></p>
+<p><img src="hydrology_files/figure-html/unnamed-chunk-6-1.png" class="r-plt" alt="" width="100%"></p>
 <p><code><a href="https://rspatial.github.io/terra/reference/plot.html" class="external-link">plot()</a></code> maps what an <code>ihydro</code> object holds so
 far. After this step, that is the stream cells extracted at
 <code>threshold</code>, here over the flow accumulation (log10 of the
 number of upstream cells):</p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rspatial.github.io/terra/reference/plot.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">hydro_out</span>, background <span class="op">=</span> <span class="st">"dem_accum_d8"</span><span class="op">)</span></span></code></pre></div>
-<p><img src="hydrology_files/figure-html/unnamed-chunk-6-1.png" class="r-plt" alt="" width="100%"></p>
+<p><img src="hydrology_files/figure-html/unnamed-chunk-7-1.png" class="r-plt" alt="" width="100%"></p>
 <p>An <code>ihydro</code> object can be made from any existing
 GeoPackage, e.g. one made in an earlier R session:</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">hydro_out_new</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/as.ihydro.html">as_ihydro</a></span><span class="op">(</span><span class="va">output_filename_hydro</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/ihydro_layers.html">ihydro_layers</a></span><span class="op">(</span><span class="va">hydro_out_new</span><span class="op">)</span></span>
 <span><span class="co">#&gt;           layer_name data_type data_group</span></span>
@@ -262,7 +295,8 @@ GeoPackage, e.g. one made in an earlier R session:</p>
 <span><span class="co">#&gt; 5   dem_accum_d8_sca    Raster      hydro</span></span>
 <span><span class="co">#&gt; 6     dem_streams_d8    Raster      hydro</span></span>
 <span><span class="co">#&gt; 7 dem_streams_d8_sub    Raster      hydro</span></span>
-<span><span class="co">#&gt; 8         DEM_Extent    Vector       meta</span></span></code></pre></div>
+<span><span class="co">#&gt; 8   flowdir_settings     Table       meta</span></span>
+<span><span class="co">#&gt; 9         DEM_Extent    Vector       meta</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="stream-vectors-and-subbasins-generate_vectors">2. Stream vectors and subbasins:
@@ -277,7 +311,7 @@ keep their position on the network (e.g. upstream vs downstream of an
 effluent outflow), <code><a href="../reference/generate_vectors.html">generate_vectors()</a></code> snaps the sampling
 points to the nearest stream and splits the stream lines and subbasins
 at them.</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">hydro_out</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/generate_vectors.html">generate_vectors</a></span><span class="op">(</span></span>
 <span>  input <span class="op">=</span> <span class="va">hydro_out</span>,</span>
 <span>  points <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">ex_loc</span>, <span class="st">"sites.shp"</span><span class="op">)</span>, <span class="co"># optional sampling locations</span></span>
@@ -300,14 +334,15 @@ at them.</p>
 <span><span class="co">#&gt; 7  dem_streams_d8_sub    Raster         hydro</span></span>
 <span><span class="co">#&gt; 8   stream_links_attr     Table         hydro</span></span>
 <span><span class="co">#&gt; 9  stream_points_attr     Table         hydro</span></span>
-<span><span class="co">#&gt; 10        site_id_col     Table          meta</span></span>
-<span><span class="co">#&gt; 11     Subbasins_poly    Vector         hydro</span></span>
-<span><span class="co">#&gt; 12       stream_lines    Vector         hydro</span></span>
-<span><span class="co">#&gt; 13       stream_links    Vector         hydro</span></span>
-<span><span class="co">#&gt; 14      stream_points    Vector         hydro</span></span>
-<span><span class="co">#&gt; 15         DEM_Extent    Vector          meta</span></span>
-<span><span class="co">#&gt; 16    original_points    Vector sample_points</span></span>
-<span><span class="co">#&gt; 17     snapped_points    Vector sample_points</span></span></code></pre></div>
+<span><span class="co">#&gt; 10   flowdir_settings     Table          meta</span></span>
+<span><span class="co">#&gt; 11        site_id_col     Table          meta</span></span>
+<span><span class="co">#&gt; 12     Subbasins_poly    Vector         hydro</span></span>
+<span><span class="co">#&gt; 13       stream_lines    Vector         hydro</span></span>
+<span><span class="co">#&gt; 14       stream_links    Vector         hydro</span></span>
+<span><span class="co">#&gt; 15      stream_points    Vector         hydro</span></span>
+<span><span class="co">#&gt; 16         DEM_Extent    Vector          meta</span></span>
+<span><span class="co">#&gt; 17    original_points    Vector sample_points</span></span>
+<span><span class="co">#&gt; 18     snapped_points    Vector sample_points</span></span></code></pre></div>
 <p>A few columns are used throughout the vector layers:</p>
 <ul>
 <li>
@@ -337,9 +372,9 @@ and the reach contributing area (m²).</li>
 <code>stream_lines</code>: stream lines, with
 <code>link_id</code>.</li>
 <li>
-<code>stream_lines_virtual</code>: only for networks trimmed with
-<code>stream_keep_thresh</code>: the lines along their virtual streams
-(see <code><a href="../articles/stream-keep.html">vignette("stream-keep")</a></code>).</li>
+<code>stream_lines_virtual</code>: only for networks with virtual
+streams (see <code><a href="../reference/process_flowdir.html">process_flowdir()</a></code>): the lines along their
+virtual streams (see <code><a href="../articles/stream-keep.html">vignette("stream-keep")</a></code>).</li>
 <li>
 <code>points</code>: points along the lines, identifying nodes
 (confluences) and links, with <code>link_id</code>,
@@ -357,12 +392,12 @@ warning if <code>break_on_noSnap = FALSE</code>).</li>
 stream lines and the snapped sampling points, over the conditioned DEM.
 <code><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary()</a></code> gives the size of the network and the steps of
 the workflow that have been run:</p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rspatial.github.io/terra/reference/plot.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">hydro_out</span><span class="op">)</span></span></code></pre></div>
-<p><img src="hydrology_files/figure-html/unnamed-chunk-9-1.png" class="r-plt" alt="" width="100%"></p>
 <div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rspatial.github.io/terra/reference/plot.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">hydro_out</span><span class="op">)</span></span></code></pre></div>
+<p><img src="hydrology_files/figure-html/unnamed-chunk-10-1.png" class="r-plt" alt="" width="100%"></p>
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">hydro_out</span><span class="op">)</span></span>
-<span><span class="co">#&gt; &lt;ihydro&gt; /tmp/RtmpgOcMb3/ihydro_hydrology/Processed_Hydrology.gpkg (7.3 MB)</span></span>
+<span><span class="co">#&gt; &lt;ihydro&gt; /tmp/Rtmp7iRP5z/ihydro_hydrology/Processed_Hydrology.gpkg (7.4 MB)</span></span>
 <span><span class="co">#&gt; Grid</span></span>
 <span><span class="co">#&gt;   Cells              500 x 450</span></span>
 <span><span class="co">#&gt;   Resolution         30 x 30</span></span>
@@ -370,16 +405,16 @@ the workflow that have been run:</p>
 <span><span class="co">#&gt; Steps run</span></span>
 <span><span class="co">#&gt;                      flow direction, stream network, subbasins</span></span>
 <span><span class="co">#&gt; Stream network</span></span>
-<span><span class="co">#&gt;   Links              1,247</span></span>
-<span><span class="co">#&gt;   Outlets            50</span></span>
-<span><span class="co">#&gt;   Stream cells       12,805</span></span>
-<span><span class="co">#&gt;   Stream length      450.3 km</span></span>
-<span><span class="co">#&gt;   Subbasin area      199.79 km2</span></span>
+<span><span class="co">#&gt;   Links              1,303</span></span>
+<span><span class="co">#&gt;   Outlets            51</span></span>
+<span><span class="co">#&gt;   Stream cells       13,054</span></span>
+<span><span class="co">#&gt;   Stream length      458.1 km</span></span>
+<span><span class="co">#&gt;   Subbasin area      199.39 km2</span></span>
 <span><span class="co">#&gt;   Sampling points    60 (site_id)</span></span></code></pre></div>
 <p>The stream links carry the attributes computed by WhiteboxTools, such
 as stream orders and upstream channel length. Here the lines are
 coloured by Strahler order:</p>
-<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">attrs</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read_ihydro.html">read_ihydro</a></span><span class="op">(</span><span class="va">hydro_out</span>, <span class="st">"stream_links_attr"</span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">hydro_out</span><span class="op">$</span><span class="va">stream_lines</span> <span class="op">|&gt;</span></span>
@@ -396,10 +431,10 @@ coloured by Strahler order:</p>
 <span>    lwd.legend <span class="op">=</span> <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_legend.html" class="external-link">tm_legend_combine</a></span><span class="op">(</span><span class="st">"col"</span><span class="op">)</span></span>
 <span>  <span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_layout.html" class="external-link">tm_layout</a></span><span class="op">(</span>legend.outside <span class="op">=</span> <span class="cn">TRUE</span>, frame <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
-<p><img src="hydrology_files/figure-html/unnamed-chunk-11-1.png" class="r-plt" alt="" width="100%"></p>
+<p><img src="hydrology_files/figure-html/unnamed-chunk-12-1.png" class="r-plt" alt="" width="100%"></p>
 <p>The original sampling points (black) and where they were snapped onto
 the network (grey), over the conditioned DEM:</p>
-<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_shape.html" class="external-link">tm_shape</a></span><span class="op">(</span><span class="va">hydro_out</span><span class="op">$</span><span class="va">dem_final.tif</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_raster.html" class="external-link">tm_raster</a></span><span class="op">(</span></span>
 <span>    col.scale <span class="op">=</span> <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_scale.html" class="external-link">tm_scale</a></span><span class="op">(</span>values <span class="op">=</span> <span class="st">"cividis"</span><span class="op">)</span>,</span>
@@ -412,12 +447,14 @@ the network (grey), over the conditioned DEM:</p>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_shape.html" class="external-link">tm_shape</a></span><span class="op">(</span><span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_read.html" class="external-link">read_sf</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">ex_loc</span>, <span class="st">"sites.shp"</span><span class="op">)</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_symbols.html" class="external-link">tm_dots</a></span><span class="op">(</span>fill <span class="op">=</span> <span class="st">"black"</span>, size <span class="op">=</span> <span class="fl">0.35</span>, col <span class="op">=</span> <span class="st">"black"</span>, lwd <span class="op">=</span> <span class="fl">1</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_layout.html" class="external-link">tm_layout</a></span><span class="op">(</span>frame <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
-<p><img src="hydrology_files/figure-html/unnamed-chunk-12-1.png" class="r-plt" alt="" width="100%"></p>
+<p><img src="hydrology_files/figure-html/unnamed-chunk-13-1.png" class="r-plt" alt="" width="100%"></p>
 <p>Up close, each site is moved onto the nearest stream line, and the
-link it falls on is split there:</p>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">site_zoom</span> <span class="op">&lt;-</span> <span class="va">hydro_out</span><span class="op">$</span><span class="va">snapped_points</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="va">site_id</span> <span class="op">==</span> <span class="st">"62"</span><span class="op">)</span></span>
-<span><span class="va">zoom_box</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_bbox.html" class="external-link">st_bbox</a></span><span class="op">(</span><span class="fu"><a href="https://r-spatial.github.io/sf/reference/geos_unary.html" class="external-link">st_buffer</a></span><span class="op">(</span><span class="va">site_zoom</span>, <span class="fl">600</span><span class="op">)</span><span class="op">)</span></span>
+link it falls on is split there. Site 34 (white: as given; black:
+snapped) lies about half way along its link, which becomes two links of
+nearly the same length:</p>
+<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">site_zoom</span> <span class="op">&lt;-</span> <span class="va">hydro_out</span><span class="op">$</span><span class="va">snapped_points</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="va">site_id</span> <span class="op">==</span> <span class="st">"34"</span><span class="op">)</span></span>
+<span><span class="va">zoom_box</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_bbox.html" class="external-link">st_bbox</a></span><span class="op">(</span><span class="fu"><a href="https://r-spatial.github.io/sf/reference/geos_unary.html" class="external-link">st_buffer</a></span><span class="op">(</span><span class="va">site_zoom</span>, <span class="fl">700</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">orig</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_read.html" class="external-link">read_sf</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">ex_loc</span>, <span class="st">"sites.shp"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">snap_lines</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://r-spatial.github.io/sf/reference/sfc.html" class="external-link">st_sfc</a></span><span class="op">(</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/mapply.html" class="external-link">mapply</a></span><span class="op">(</span></span>
@@ -445,11 +482,11 @@ link it falls on is split there:</p>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_shape.html" class="external-link">tm_shape</a></span><span class="op">(</span><span class="fu"><a href="https://r-spatial.github.io/sf/reference/sf.html" class="external-link">st_sf</a></span><span class="op">(</span>geometry <span class="op">=</span> <span class="va">snap_lines</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_lines.html" class="external-link">tm_lines</a></span><span class="op">(</span>col <span class="op">=</span> <span class="st">"black"</span>, lty <span class="op">=</span> <span class="st">"dashed"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_shape.html" class="external-link">tm_shape</a></span><span class="op">(</span><span class="va">orig</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_symbols.html" class="external-link">tm_dots</a></span><span class="op">(</span>fill <span class="op">=</span> <span class="st">"white"</span>, col <span class="op">=</span> <span class="st">"black"</span>, size <span class="op">=</span> <span class="fl">0.6</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_symbols.html" class="external-link">tm_symbols</a></span><span class="op">(</span>shape <span class="op">=</span> <span class="fl">21</span>, fill <span class="op">=</span> <span class="st">"white"</span>, col <span class="op">=</span> <span class="st">"black"</span>, lwd <span class="op">=</span> <span class="fl">1.5</span>, size <span class="op">=</span> <span class="fl">0.6</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_shape.html" class="external-link">tm_shape</a></span><span class="op">(</span><span class="va">hydro_out</span><span class="op">$</span><span class="va">snapped_points</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_symbols.html" class="external-link">tm_dots</a></span><span class="op">(</span>fill <span class="op">=</span> <span class="st">"black"</span>, size <span class="op">=</span> <span class="fl">0.6</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_layout.html" class="external-link">tm_layout</a></span><span class="op">(</span>legend.outside <span class="op">=</span> <span class="cn">TRUE</span>, frame <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
-<p><img src="hydrology_files/figure-html/unnamed-chunk-13-1.png" class="r-plt" alt="" width="100%"></p>
+<p><img src="hydrology_files/figure-html/unnamed-chunk-14-1.png" class="r-plt" alt="" width="100%"></p>
 </div>
 <div class="section level2">
 <h2 id="flow-path-lookups-trace_flowpaths">3. Flow path lookups: <code>trace_flowpaths()</code><a class="anchor" aria-label="anchor" href="#flow-path-lookups-trace_flowpaths"></a>
@@ -460,7 +497,7 @@ upstream (<code>us_flowpaths</code>) and downstream
 (<code>ds_flowpaths</code>) of each link. With
 <code>pwise_dist = TRUE</code> it also computes pairwise distances (see
 <code><a href="../articles/pairwise-distances.html">vignette("pairwise-distances")</a></code>).</p>
-<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">hydro_out</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/trace_flowpaths.html">trace_flowpaths</a></span><span class="op">(</span></span>
 <span>  input <span class="op">=</span> <span class="va">hydro_out</span>,</span>
 <span>  pwise_dist <span class="op">=</span> <span class="cn">TRUE</span>, <span class="co"># all flow-connected pairwise distances</span></span>
@@ -483,17 +520,18 @@ upstream (<code>us_flowpaths</code>) and downstream
 <span><span class="co">#&gt; 9        us_flowpaths     Table     flow_path</span></span>
 <span><span class="co">#&gt; 10  stream_links_attr     Table         hydro</span></span>
 <span><span class="co">#&gt; 11 stream_points_attr     Table         hydro</span></span>
-<span><span class="co">#&gt; 12        site_id_col     Table          meta</span></span>
-<span><span class="co">#&gt; 13   unnest_catchment     Table          meta</span></span>
-<span><span class="co">#&gt; 14    fcon_pwise_dist     Table    pwise_dist</span></span>
-<span><span class="co">#&gt; 15  funcon_pwise_dist     Table    pwise_dist</span></span>
-<span><span class="co">#&gt; 16     Subbasins_poly    Vector         hydro</span></span>
-<span><span class="co">#&gt; 17       stream_lines    Vector         hydro</span></span>
-<span><span class="co">#&gt; 18       stream_links    Vector         hydro</span></span>
-<span><span class="co">#&gt; 19      stream_points    Vector         hydro</span></span>
-<span><span class="co">#&gt; 20         DEM_Extent    Vector          meta</span></span>
-<span><span class="co">#&gt; 21    original_points    Vector sample_points</span></span>
-<span><span class="co">#&gt; 22     snapped_points    Vector sample_points</span></span>
+<span><span class="co">#&gt; 12   flowdir_settings     Table          meta</span></span>
+<span><span class="co">#&gt; 13        site_id_col     Table          meta</span></span>
+<span><span class="co">#&gt; 14   unnest_catchment     Table          meta</span></span>
+<span><span class="co">#&gt; 15    fcon_pwise_dist     Table    pwise_dist</span></span>
+<span><span class="co">#&gt; 16  funcon_pwise_dist     Table    pwise_dist</span></span>
+<span><span class="co">#&gt; 17     Subbasins_poly    Vector         hydro</span></span>
+<span><span class="co">#&gt; 18       stream_lines    Vector         hydro</span></span>
+<span><span class="co">#&gt; 19       stream_links    Vector         hydro</span></span>
+<span><span class="co">#&gt; 20      stream_points    Vector         hydro</span></span>
+<span><span class="co">#&gt; 21         DEM_Extent    Vector          meta</span></span>
+<span><span class="co">#&gt; 22    original_points    Vector sample_points</span></span>
+<span><span class="co">#&gt; 23     snapped_points    Vector sample_points</span></span>
 <span></span>
 <span><span class="fu"><a href="https://rspatial.github.io/terra/reference/headtail.html" class="external-link">head</a></span><span class="op">(</span><span class="va">hydro_out</span><span class="op">$</span><span class="va">us_flowpaths</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 6 × 2</span></span></span>
@@ -502,9 +540,9 @@ upstream (<code>us_flowpaths</code>) and downstream
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> 1             1             </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span> 10            10            </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span> 100           100           </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span> 1000          130           </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span> 1000          1089          </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">6</span> 1000          1088.1</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span> 1000          134           </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span> 1000          1139          </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">6</span> 1000          1150</span></span>
 <span></span>
 <span><span class="fu"><a href="https://rspatial.github.io/terra/reference/headtail.html" class="external-link">head</a></span><span class="op">(</span><span class="va">hydro_out</span><span class="op">$</span><span class="va">ds_flowpaths</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://dplyr.tidyverse.org/reference/arrange.html" class="external-link">arrange</a></span><span class="op">(</span><span class="va">destination_link_id</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 6 × 2</span></span></span>
@@ -513,13 +551,13 @@ upstream (<code>us_flowpaths</code>) and downstream
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> 1                   1             </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span> 10                  10            </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span> 100                 100           </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span> 1000                130           </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span> 1000                1089          </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">6</span> 1000                1088.1</span></span></code></pre></div>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span> 1000                134           </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span> 1000                1139          </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">6</span> 1000                1150</span></span></code></pre></div>
 <p>For example, the links upstream of link <code>800</code>, and the
 links downstream of the link that sampling site <code>62</code> sits
 on:</p>
-<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">us_800</span> <span class="op">&lt;-</span> <span class="va">hydro_out</span><span class="op">$</span><span class="va">us_flowpaths</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="va">pour_point_id</span> <span class="op">==</span> <span class="st">"800"</span><span class="op">)</span></span>
 <span></span>
@@ -542,14 +580,14 @@ on:</p>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_shape.html" class="external-link">tm_shape</a></span><span class="op">(</span><span class="va">hydro_out</span><span class="op">$</span><span class="va">links</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="va">link_id</span> <span class="op"><a href="https://rspatial.github.io/terra/reference/match.html" class="external-link">%in%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"800"</span>, <span class="va">site_62_link</span><span class="op">)</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_symbols.html" class="external-link">tm_dots</a></span><span class="op">(</span>size <span class="op">=</span> <span class="fl">0.45</span>, col <span class="op">=</span> <span class="st">"black"</span>, lwd <span class="op">=</span> <span class="fl">1</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_layout.html" class="external-link">tm_layout</a></span><span class="op">(</span>frame <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
-<p><img src="hydrology_files/figure-html/unnamed-chunk-15-1.png" class="r-plt" alt="" width="100%"></p>
+<p><img src="hydrology_files/figure-html/unnamed-chunk-16-1.png" class="r-plt" alt="" width="100%"></p>
 </div>
 <div class="section level2">
 <h2 id="catchments-get_catchment">4. Catchments: <code>get_catchment()</code><a class="anchor" aria-label="anchor" href="#catchments-get_catchment"></a>
 </h2>
 <p>With the lookups in place, the catchment of any link or sampling
 point is the union of its upstream subbasins:</p>
-<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">subbasin_catchments</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/get_catchment.html">get_catchment</a></span><span class="op">(</span></span>
 <span>  input <span class="op">=</span> <span class="va">hydro_out</span>,</span>
 <span>  sample_points <span class="op">=</span> <span class="cn">NULL</span>,</span>
@@ -567,7 +605,7 @@ point is the union of its upstream subbasins:</p>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_shape.html" class="external-link">tm_shape</a></span><span class="op">(</span><span class="va">hydro_out</span><span class="op">$</span><span class="va">stream_lines</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_lines.html" class="external-link">tm_lines</a></span><span class="op">(</span>col <span class="op">=</span> <span class="st">"blue"</span>, col_alpha <span class="op">=</span> <span class="fl">0.5</span>, lwd <span class="op">=</span> <span class="fl">2</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_layout.html" class="external-link">tm_layout</a></span><span class="op">(</span>frame <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
-<p><img src="hydrology_files/figure-html/unnamed-chunk-16-1.png" class="r-plt" alt="" width="100%"></p>
+<p><img src="hydrology_files/figure-html/unnamed-chunk-17-1.png" class="r-plt" alt="" width="100%"></p>
 </div>
 <div class="section level2">
 <h2 id="the-whole-workflow-in-one-step-process_hydrology">The whole workflow in one step:
@@ -577,13 +615,12 @@ point is the union of its upstream subbasins:</p>
 <code><a href="../reference/generate_vectors.html">generate_vectors()</a></code> and <code><a href="../reference/trace_flowpaths.html">trace_flowpaths()</a></code> in
 one call. Here with a higher stream initiation threshold, which gives a
 sparser network and runs faster:</p>
-<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">output_filename_hydro_sparse</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">ex_loc</span>, <span class="st">"Processed_Hydrology_sparse.gpkg"</span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">hydro_out_sparse</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/process_hydrology.html">process_hydrology</a></span><span class="op">(</span></span>
 <span>  dem <span class="op">=</span> <span class="va">toy_dem</span>,</span>
 <span>  output_filename <span class="op">=</span> <span class="va">output_filename_hydro_sparse</span>,</span>
-<span>  burn_depth <span class="op">=</span> <span class="fl">5</span>,</span>
 <span>  depression_corr <span class="op">=</span> <span class="st">"breach"</span>,</span>
 <span>  threshold <span class="op">=</span> <span class="fl">500L</span>,</span>
 <span>  points <span class="op">=</span> <span class="va">hydro_out</span><span class="op">$</span><span class="va">snapped_points</span>,</span>
@@ -597,7 +634,7 @@ sparser network and runs faster:</p>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu"><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">hydro_out_sparse</span><span class="op">)</span></span>
-<span><span class="co">#&gt; &lt;ihydro&gt; /tmp/RtmpgOcMb3/ihydro_hydrology/Processed_Hydrology_sparse.gpkg (5.3 MB)</span></span>
+<span><span class="co">#&gt; &lt;ihydro&gt; /tmp/Rtmp7iRP5z/ihydro_hydrology/Processed_Hydrology_sparse.gpkg (5.3 MB)</span></span>
 <span><span class="co">#&gt; Grid</span></span>
 <span><span class="co">#&gt;   Cells              500 x 450</span></span>
 <span><span class="co">#&gt;   Resolution         30 x 30</span></span>
@@ -614,7 +651,7 @@ sparser network and runs faster:</p>
 <p>The stream initiation <code>threshold</code> sets how far up the
 valleys the network reaches. The two networks built in this article,
 side by side:</p>
-<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">net_dense</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_shape.html" class="external-link">tm_shape</a></span><span class="op">(</span><span class="va">hydro_out</span><span class="op">$</span><span class="va">stream_lines</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_lines.html" class="external-link">tm_lines</a></span><span class="op">(</span>col <span class="op">=</span> <span class="st">"#1f5f8b"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_title.html" class="external-link">tm_title</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"threshold = 100 cells ("</span>, <span class="fu"><a href="https://rspatial.github.io/terra/reference/dimensions.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">hydro_out</span><span class="op">$</span><span class="va">stream_lines</span><span class="op">)</span>, <span class="st">" links)"</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
@@ -629,7 +666,404 @@ side by side:</p>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_layout.html" class="external-link">tm_layout</a></span><span class="op">(</span>frame <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tmap_arrange.html" class="external-link">tmap_arrange</a></span><span class="op">(</span><span class="va">net_dense</span>, <span class="va">net_sparse</span>, ncol <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span></code></pre></div>
-<p><img src="hydrology_files/figure-html/unnamed-chunk-18-1.png" class="r-plt" alt="" width="100%"></p>
+<p><img src="hydrology_files/figure-html/unnamed-chunk-19-1.png" class="r-plt" alt="" width="100%"></p>
+</div>
+<div class="section level2">
+<h2 id="stream-burning-options">Stream burning options<a class="anchor" aria-label="anchor" href="#stream-burning-options"></a>
+</h2>
+<p>A DEM does not always put the streams where they are mapped, least of
+all in flat ground or at a coarse resolution. Burning the mapped streams
+into the DEM makes the derived network follow them. This section
+compares the options on the example data: no burn, carving, the sloped
+burn and the trench burn.</p>
+<div class="section level3">
+<h3 id="check-the-mapped-streams-first">Check the mapped streams first<a class="anchor" aria-label="anchor" href="#check-the-mapped-streams-first"></a>
+</h3>
+<p>The burns only use <em>where</em> the mapped streams are, so they do
+not need clean lines. It is still worth knowing what a layer contains,
+and <code>stream_heads = "burn_streams"</code> uses the ends of the
+lines. <code><a href="../reference/check_streams.html">check_streams()</a></code> reports the usual problems of a
+mapped stream layer:</p>
+<div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">checked</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/check_streams.html">check_streams</a></span><span class="op">(</span><span class="va">mapped_streams</span>, dem <span class="op">=</span> <span class="va">toy_dem</span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">checked</span><span class="op">$</span><span class="va">summary</span> <span class="op">|&gt;</span> <span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
+<table class="table">
+<colgroup>
+<col width="17%">
+<col width="6%">
+<col width="75%">
+</colgroup>
+<thead><tr class="header">
+<th align="left">check</th>
+<th align="right">n</th>
+<th align="left">detail</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">lines</td>
+<td align="right">8288</td>
+<td align="left">single lines checked</td>
+</tr>
+<tr class="even">
+<td align="left">multipart</td>
+<td align="right">0</td>
+<td align="left">features with more than one part</td>
+</tr>
+<tr class="odd">
+<td align="left">dropped</td>
+<td align="right">0</td>
+<td align="left">empty or zero-length lines dropped</td>
+</tr>
+<tr class="even">
+<td align="left">gaps</td>
+<td align="right">329</td>
+<td align="left">ends within the tolerance of another line, not touching
+it</td>
+</tr>
+<tr class="odd">
+<td align="left">missing_nodes</td>
+<td align="right">21</td>
+<td align="left">ends on another line, between its ends</td>
+</tr>
+<tr class="even">
+<td align="left">crossings</td>
+<td align="right">3</td>
+<td align="left">places where two lines cross and neither ends</td>
+</tr>
+<tr class="odd">
+<td align="left">duplicates</td>
+<td align="right">0</td>
+<td align="left">lines with the geometry of an earlier line</td>
+</tr>
+<tr class="even">
+<td align="left">loops</td>
+<td align="right">46</td>
+<td align="left">closed loops (294 lines in loops)</td>
+</tr>
+<tr class="odd">
+<td align="left">parts</td>
+<td align="right">108</td>
+<td align="left">connected parts, as the lines are</td>
+</tr>
+<tr class="even">
+<td align="left">parts_snapped</td>
+<td align="right">54</td>
+<td align="left">connected parts, with gaps and missing nodes
+joined</td>
+</tr>
+<tr class="odd">
+<td align="left">reversed</td>
+<td align="right">110</td>
+<td align="left">lines digitized against the others</td>
+</tr>
+<tr class="even">
+<td align="left">direction</td>
+<td align="right">NA</td>
+<td align="left">lines are digitized downstream</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>An end that nearly touches another line is a <strong>gap</strong>,
+and an end that lies on a line that is not split there is a
+<strong>missing node</strong>. Neither is a stream head.</li>
+<li>The lines of a <strong>loop</strong> (a braided channel, or two
+channels around an island) cannot both be followed: a D8 flow direction
+leaves each cell in one direction only.</li>
+<li>Lines <strong>digitized against the others</strong> do not matter to
+the burns, which never read the direction of a line.</li>
+</ul>
+<p><code>checked$issues</code> has the places of the gaps, missing nodes
+and crossings, and <code>checked$ends</code> the ends that touch no
+other line, where streams are traced from.</p>
+</div>
+<div class="section level3">
+<h3 id="four-ways-to-condition-the-dem">Four ways to condition the DEM<a class="anchor" aria-label="anchor" href="#four-ways-to-condition-the-dem"></a>
+</h3>
+<p>To compare the burns and nothing else, the streams of all four
+networks are traced from the same stream heads: the free ends of the
+mapped streams (<code>stream_heads = "burn_streams"</code>).</p>
+<div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">burn_flowdir</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">name</span>, <span class="va">...</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="fu"><a href="../reference/process_flowdir.html">process_flowdir</a></span><span class="op">(</span></span>
+<span>    dem <span class="op">=</span> <span class="va">toy_dem</span>,</span>
+<span>    burn_streams <span class="op">=</span> <span class="va">mapped_streams</span>,</span>
+<span>    stream_heads <span class="op">=</span> <span class="st">"burn_streams"</span>,</span>
+<span>    depression_corr <span class="op">=</span> <span class="st">"breach"</span>,</span>
+<span>    output_filename <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">ex_loc</span>, <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"burn_"</span>, <span class="va">name</span>, <span class="st">".gpkg"</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>    <span class="va">...</span></span>
+<span>  <span class="op">)</span></span>
+<span><span class="op">}</span></span>
+<span></span>
+<span><span class="va">burns</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span></span>
+<span>  <span class="co"># the DEM as it is: only its depressions are removed</span></span>
+<span>  <span class="st">"No burn"</span> <span class="op">=</span> <span class="fu">burn_flowdir</span><span class="op">(</span><span class="st">"none"</span>, burn_method <span class="op">=</span> <span class="st">"none"</span><span class="op">)</span>,</span>
+<span>  <span class="co"># the default: nothing to set</span></span>
+<span>  <span class="st">"Carving"</span> <span class="op">=</span> <span class="fu">burn_flowdir</span><span class="op">(</span><span class="st">"carve"</span><span class="op">)</span>,</span>
+<span>  <span class="co"># width and depth are estimated</span></span>
+<span>  <span class="st">"Sloped burn"</span> <span class="op">=</span> <span class="fu">burn_flowdir</span><span class="op">(</span><span class="st">"slope"</span>, burn_method <span class="op">=</span> <span class="st">"slope"</span><span class="op">)</span>,</span>
+<span>  <span class="co"># a trench of a chosen depth</span></span>
+<span>  <span class="st">"Trench burn"</span> <span class="op">=</span> <span class="fu">burn_flowdir</span><span class="op">(</span><span class="st">"trench"</span>, burn_depth <span class="op">=</span> <span class="fl">5</span><span class="op">)</span></span>
+<span><span class="op">)</span></span></code></pre></div>
+<p>Carving was given no settings. The table
+<code>flowdir_settings</code> records what it did:</p>
+<div class="sourceCode" id="cb21"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/read_ihydro.html">read_ihydro</a></span><span class="op">(</span><span class="va">burns</span><span class="op">[[</span><span class="st">"Carving"</span><span class="op">]</span><span class="op">]</span>, <span class="st">"flowdir_settings"</span><span class="op">)</span></span>
+<span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 7 × 2</span></span></span>
+<span><span class="co">#&gt;   setting           value            </span></span>
+<span><span class="co">#&gt;   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>             <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>            </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> burn_method       carve            </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span> depression_corr   breach           </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span> burn_carved_share 0.751066560299677</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span> burn_carved_mean  1.57290891212463 </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span> burn_carved_max   18.2183413394523 </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">6</span> stream_heads      1603             </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">7</span> virtual_dist      60</span></span></code></pre></div>
+<ul>
+<li>
+<code>burn_carved_share</code> is the share of the cells on the
+mapped streams that were lowered, and <code>burn_carved_mean</code> and
+<code>burn_carved_max</code> their mean and largest lowering. A cell is
+lowered to just below the ground next to it and the stream cells
+upstream of it, and left alone where it already is.</li>
+<li>A large <code>burn_carved_max</code> is a place where a mapped
+stream crosses high ground in the DEM: a road embankment over a culvert,
+or a line that is wrong.</li>
+<li>
+<code>depression_corr</code> is <code>"breach"</code> after carving
+or a sloped burn unless you choose otherwise.</li>
+</ul>
+<p>The sloped burn was given no width or depth, and estimated them:</p>
+<div class="sourceCode" id="cb22"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/read_ihydro.html">read_ihydro</a></span><span class="op">(</span><span class="va">burns</span><span class="op">[[</span><span class="st">"Sloped burn"</span><span class="op">]</span><span class="op">]</span>, <span class="st">"flowdir_settings"</span><span class="op">)</span></span>
+<span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 10 × 2</span></span></span>
+<span><span class="co">#&gt;    setting           value            </span></span>
+<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>             <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>            </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span> burn_method       slope            </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span> depression_corr   breach           </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span> burn_slope_dist   90               </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 4</span> burn_slope_depth  2.15756378173828 </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 5</span> burn_slope_shape  2                </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 6</span> burn_carved_share 0.445527383718914</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span> burn_carved_mean  1.41699468600802 </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span> burn_carved_max   18.2183187057076 </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> stream_heads      1603             </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> virtual_dist      60</span></span></code></pre></div>
+<ul>
+<li>
+<code>burn_slope_dist</code> is three cells, the narrowest slope
+that reaches beyond the cells beside a stream.</li>
+<li>
+<code>burn_slope_depth</code> comes from the terrain across the
+mapped streams: for each cell on a mapped stream, how far it lies above
+the lowest ground beside it. The depth is the one that leaves nine
+tenths of those cells lower than the ground beside them.</li>
+</ul>
+</div>
+<div class="section level3">
+<h3 id="what-each-burn-does-to-the-dem">What each burn does to the DEM<a class="anchor" aria-label="anchor" href="#what-each-burn-does-to-the-dem"></a>
+</h3>
+<p>The change of the DEM (conditioned less original), in a small part of
+the area. Carving changes only the cells on the mapped streams. The
+sloped burn also lowers a band of ground towards each of them. The
+trench burn cuts a channel of one depth, and smooths the whole DEM:</p>
+<div class="sourceCode" id="cb23"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">zoom</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rspatial.github.io/terra/reference/ext.html" class="external-link">ext</a></span><span class="op">(</span><span class="va">toy_dem</span><span class="op">)</span> <span class="op">*</span> <span class="fl">0.2</span></span>
+<span><span class="va">burn_change</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rspatial.github.io/terra/reference/rast.html" class="external-link">rast</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Carving"</span>, <span class="st">"Sloped burn"</span>, <span class="st">"Trench burn"</span><span class="op">)</span>,</span>
+<span>  <span class="kw">function</span><span class="op">(</span><span class="va">name</span><span class="op">)</span> <span class="fu"><a href="https://rspatial.github.io/terra/reference/crop.html" class="external-link">crop</a></span><span class="op">(</span><span class="fu"><a href="../reference/read_ihydro.html">read_ihydro</a></span><span class="op">(</span><span class="va">burns</span><span class="op">[[</span><span class="va">name</span><span class="op">]</span><span class="op">]</span>, <span class="st">"dem_final"</span><span class="op">)</span> <span class="op">-</span> <span class="va">toy_dem</span>, <span class="va">zoom</span><span class="op">)</span></span>
+<span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rspatial.github.io/terra/reference/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">burn_change</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Carving"</span>, <span class="st">"Sloped burn"</span>, <span class="st">"Trench burn"</span><span class="op">)</span></span>
+<span></span>
+<span><span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_shape.html" class="external-link">tm_shape</a></span><span class="op">(</span><span class="va">burn_change</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_raster.html" class="external-link">tm_raster</a></span><span class="op">(</span></span>
+<span>    col.scale <span class="op">=</span> <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_scale_continuous.html" class="external-link">tm_scale_continuous</a></span><span class="op">(</span>values <span class="op">=</span> <span class="st">"-brewer.blues"</span>, limits <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="op">-</span><span class="fl">6</span>, <span class="fl">0</span><span class="op">)</span>, outliers.trunc <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="cn">TRUE</span>, <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>    col.legend <span class="op">=</span> <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_legend.html" class="external-link">tm_legend</a></span><span class="op">(</span></span>
+<span>      title <span class="op">=</span> <span class="st">"Change in elevation (m)"</span>,</span>
+<span>      orientation <span class="op">=</span> <span class="st">"landscape"</span>,</span>
+<span>      position <span class="op">=</span> <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_pos.html" class="external-link">tm_pos_out</a></span><span class="op">(</span><span class="st">"center"</span>, <span class="st">"bottom"</span><span class="op">)</span></span>
+<span>    <span class="op">)</span>,</span>
+<span>    col.free <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span>  <span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_facets.html" class="external-link">tm_facets</a></span><span class="op">(</span>ncol <span class="op">=</span> <span class="fl">3</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_layout.html" class="external-link">tm_layout</a></span><span class="op">(</span>frame <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
+<p><img src="hydrology_files/figure-html/unnamed-chunk-24-1.png" class="r-plt" alt="" width="100%"></p>
+</div>
+<div class="section level3">
+<h3 id="how-well-the-streams-follow-the-mapped-ones">How well the streams follow the mapped ones<a class="anchor" aria-label="anchor" href="#how-well-the-streams-follow-the-mapped-ones"></a>
+</h3>
+<p><code><a href="../reference/assess_streams.html">assess_streams()</a></code> compares a derived network with the
+mapped streams: the share of each that lies within a tolerance of the
+other, and how much the DEM was changed to get there. Here with a
+tolerance of one cell:</p>
+<div class="sourceCode" id="cb24"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">assessed</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="va">burns</span>, <span class="va">assess_streams</span>, streams <span class="op">=</span> <span class="va">mapped_streams</span>, tolerance <span class="op">=</span> <span class="fl">30</span><span class="op">)</span></span>
+<span></span>
+<span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/bind_rows.html" class="external-link">bind_rows</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="va">assessed</span>, <span class="kw">function</span><span class="op">(</span><span class="va">a</span><span class="op">)</span> <span class="va">a</span><span class="op">$</span><span class="va">summary</span><span class="op">)</span>, .id <span class="op">=</span> <span class="st">"burn"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu"><a href="https://dplyr.tidyverse.org/reference/transmute.html" class="external-link">transmute</a></span><span class="op">(</span></span>
+<span>    Burn <span class="op">=</span> <span class="va">burn</span>,</span>
+<span>    `Mapped streams matched (%)` <span class="op">=</span> <span class="fu"><a href="https://rspatial.github.io/terra/reference/math-generics.html" class="external-link">round</a></span><span class="op">(</span><span class="fl">100</span> <span class="op">*</span> <span class="va">mapped_matched</span><span class="op">)</span>,</span>
+<span>    `Derived streams matched (%)` <span class="op">=</span> <span class="fu"><a href="https://rspatial.github.io/terra/reference/math-generics.html" class="external-link">round</a></span><span class="op">(</span><span class="fl">100</span> <span class="op">*</span> <span class="va">stream_matched</span><span class="op">)</span>,</span>
+<span>    `Median offset (m)` <span class="op">=</span> <span class="fu"><a href="https://rspatial.github.io/terra/reference/math-generics.html" class="external-link">round</a></span><span class="op">(</span><span class="va">offset_median</span><span class="op">)</span>,</span>
+<span>    `DEM cells changed (%)` <span class="op">=</span> <span class="fu"><a href="https://rspatial.github.io/terra/reference/math-generics.html" class="external-link">round</a></span><span class="op">(</span><span class="fl">100</span> <span class="op">*</span> <span class="va">dem_changed</span><span class="op">)</span>,</span>
+<span>    `Mean change (m)` <span class="op">=</span> <span class="fu"><a href="https://rspatial.github.io/terra/reference/math-generics.html" class="external-link">round</a></span><span class="op">(</span><span class="va">dem_mean_change</span>, <span class="fl">2</span><span class="op">)</span>,</span>
+<span>    `Largest lowering (m)` <span class="op">=</span> <span class="fu"><a href="https://rspatial.github.io/terra/reference/math-generics.html" class="external-link">round</a></span><span class="op">(</span><span class="va">dem_max_lowered</span>, <span class="fl">1</span><span class="op">)</span></span>
+<span>  <span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
+<table class="table">
+<colgroup>
+<col width="8%">
+<col width="18%">
+<col width="19%">
+<col width="12%">
+<col width="15%">
+<col width="11%">
+<col width="14%">
+</colgroup>
+<thead><tr class="header">
+<th align="left">Burn</th>
+<th align="right">Mapped streams matched (%)</th>
+<th align="right">Derived streams matched (%)</th>
+<th align="right">Median offset (m)</th>
+<th align="right">DEM cells changed (%)</th>
+<th align="right">Mean change (m)</th>
+<th align="right">Largest lowering (m)</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">No burn</td>
+<td align="right">78</td>
+<td align="right">83</td>
+<td align="right">16</td>
+<td align="right">4</td>
+<td align="right">0.02</td>
+<td align="right">12.0</td>
+</tr>
+<tr class="even">
+<td align="left">Carving</td>
+<td align="right">94</td>
+<td align="right">99</td>
+<td align="right">13</td>
+<td align="right">11</td>
+<td align="right">0.16</td>
+<td align="right">18.7</td>
+</tr>
+<tr class="odd">
+<td align="left">Sloped burn</td>
+<td align="right">94</td>
+<td align="right">99</td>
+<td align="right">13</td>
+<td align="right">53</td>
+<td align="right">0.58</td>
+<td align="right">20.8</td>
+</tr>
+<tr class="even">
+<td align="left">Trench burn</td>
+<td align="right">91</td>
+<td align="right">98</td>
+<td align="right">15</td>
+<td align="right">66</td>
+<td align="right">1.10</td>
+<td align="right">18.4</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>
+<strong>Mapped streams matched</strong> is the share of the mapped
+stream length with a derived stream within the tolerance; the rest is
+mapped stream that the network misses.</li>
+<li>
+<strong>Derived streams matched</strong> is the share of the derived
+stream length that runs along a mapped stream; the rest is where a
+traced flow path leaves the mapped streams.</li>
+<li>The <strong>change of the DEM</strong> includes the depression
+correction, which is why it is not zero without a burn.</li>
+</ul>
+<p>All three burns bring the network much closer to the mapped streams
+than the DEM alone. They differ less in how well the streams match than
+in what they do to the DEM to get there: carving changes it least, and
+has nothing to be chosen. A closer match is not always a better network:
+these numbers measure agreement with the mapped streams, and a mapped
+stream can be wrong.</p>
+<p>The stretches that do not match are returned as lines. The mapped
+streams that the network misses (red), without a burn and with carving,
+in the middle of the area:</p>
+<div class="sourceCode" id="cb25"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">middle</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rspatial.github.io/terra/reference/ext.html" class="external-link">ext</a></span><span class="op">(</span><span class="va">toy_dem</span><span class="op">)</span> <span class="op">*</span> <span class="fl">0.4</span></span>
+<span><span class="va">middle</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_bbox.html" class="external-link">st_bbox</a></span><span class="op">(</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>xmin <span class="op">=</span> <span class="fu"><a href="https://rspatial.github.io/terra/reference/xmin.html" class="external-link">xmin</a></span><span class="op">(</span><span class="va">middle</span><span class="op">)</span>, xmax <span class="op">=</span> <span class="fu"><a href="https://rspatial.github.io/terra/reference/xmin.html" class="external-link">xmax</a></span><span class="op">(</span><span class="va">middle</span><span class="op">)</span>, ymin <span class="op">=</span> <span class="fu"><a href="https://rspatial.github.io/terra/reference/xmin.html" class="external-link">ymin</a></span><span class="op">(</span><span class="va">middle</span><span class="op">)</span>, ymax <span class="op">=</span> <span class="fu"><a href="https://rspatial.github.io/terra/reference/xmin.html" class="external-link">ymax</a></span><span class="op">(</span><span class="va">middle</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>  crs <span class="op">=</span> <span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_crs.html" class="external-link">st_crs</a></span><span class="op">(</span><span class="fu"><a href="https://rspatial.github.io/terra/reference/crs.html" class="external-link">crs</a></span><span class="op">(</span><span class="va">toy_dem</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">missed</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">name</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_shape.html" class="external-link">tm_shape</a></span><span class="op">(</span><span class="va">mapped_streams</span>, bbox <span class="op">=</span> <span class="va">middle</span><span class="op">)</span> <span class="op">+</span></span>
+<span>    <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_lines.html" class="external-link">tm_lines</a></span><span class="op">(</span>col <span class="op">=</span> <span class="st">"grey70"</span><span class="op">)</span> <span class="op">+</span></span>
+<span>    <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_shape.html" class="external-link">tm_shape</a></span><span class="op">(</span><span class="va">assessed</span><span class="op">[[</span><span class="va">name</span><span class="op">]</span><span class="op">]</span><span class="op">$</span><span class="va">mapped_unmatched</span><span class="op">)</span> <span class="op">+</span></span>
+<span>    <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_lines.html" class="external-link">tm_lines</a></span><span class="op">(</span>col <span class="op">=</span> <span class="st">"#d7301f"</span>, lwd <span class="op">=</span> <span class="fl">2</span><span class="op">)</span> <span class="op">+</span></span>
+<span>    <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_title.html" class="external-link">tm_title</a></span><span class="op">(</span><span class="va">name</span><span class="op">)</span> <span class="op">+</span></span>
+<span>    <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_layout.html" class="external-link">tm_layout</a></span><span class="op">(</span>frame <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span><span class="op">}</span></span>
+<span></span>
+<span><span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tmap_arrange.html" class="external-link">tmap_arrange</a></span><span class="op">(</span><span class="fu">missed</span><span class="op">(</span><span class="st">"No burn"</span><span class="op">)</span>, <span class="fu">missed</span><span class="op">(</span><span class="st">"Carving"</span><span class="op">)</span>, ncol <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span></code></pre></div>
+<p><img src="hydrology_files/figure-html/unnamed-chunk-26-1.png" class="r-plt" alt="" width="100%"></p>
+</div>
+<div class="section level3">
+<h3 id="choosing">Choosing<a class="anchor" aria-label="anchor" href="#choosing"></a>
+</h3>
+<table class="table">
+<colgroup>
+<col width="50%">
+<col width="50%">
+</colgroup>
+<thead><tr class="header">
+<th>Situation</th>
+<th>Suggested settings</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td>Mapped streams available, any DEM</td>
+<td>
+<code>burn_streams</code> alone: carving</td>
+</tr>
+<tr class="even">
+<td>The network should have the extent of the mapped streams</td>
+<td>add <code>stream_heads = "burn_streams"</code>;
+<code>threshold</code> is not needed</td>
+</tr>
+<tr class="odd">
+<td>The ground beside the mapped streams should drain to them as
+well</td>
+<td>
+<code>burn_method = "slope"</code>; a wider
+<code>burn_slope_dist</code> reaches farther, and the depth is estimated
+for it</td>
+</tr>
+<tr class="even">
+<td>A trench of a known depth along the mapped streams</td>
+<td>
+<code>burn_depth</code> (the trench burn), with
+<code>burn_slope_dist</code> and <code>burn_slope_depth</code> for a
+slope around it</td>
+</tr>
+<tr class="odd">
+<td>Mapped streams only for the stream heads, on a DEM that is
+trusted</td>
+<td><code>burn_method = "none"</code></td>
+</tr>
+</tbody>
+</table>
+<p>Carving follows the mapped streams wherever they lead: a stream
+mapped across a rise is cut through it. That is what a culvert under a
+road needs, and what a wrong line gets too. <code><a href="../reference/check_streams.html">check_streams()</a></code>
+before, and <code>burn_carved_max</code> and
+<code><a href="../reference/assess_streams.html">assess_streams()</a></code> after, show where to look.</p>
+<p>In a network traced from stream heads, the stream cells farther than
+<code>virtual_dist</code> (two cells by default) from every mapped
+stream are <em>virtual</em> streams: <code><a href="../reference/generate_vectors.html">generate_vectors()</a></code>
+flags them, and sampling points are not snapped to them.</p>
+</div>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

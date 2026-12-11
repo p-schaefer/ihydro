@@ -105,10 +105,10 @@ half-lengths of sampled links are left out: if A and B are sampled and X
 is not, A and B are `len(X)` apart, and A is `len(J)/2` from an
 unsampled J.
 
-Distances are rounded to 6 decimal places. In networks trimmed with
-`stream_keep_thresh` (see
+Distances are rounded to 6 decimal places. In networks with virtual
+streams (see
 [`process_flowdir()`](https://p-schaefer.github.io/ihydro/reference/process_flowdir.md)),
-they include the virtual streams.
+they include them.
 [`vignette("pairwise-distances")`](https://p-schaefer.github.io/ihydro/articles/pairwise-distances.md)
 has worked examples.
 
@@ -129,8 +129,6 @@ hydro <- process_hydrology(
   output_filename = file.path(tempdir(), "hydro.gpkg"),
   threshold = 1000L,
   burn_streams = ex_data("streams.shp"),
-  burn_depth = 5,
-  depression_corr = "breach",
   points = ex_data("sites_nc.shp"),
   site_id_col = "site_id",
   snap_distance = 250,

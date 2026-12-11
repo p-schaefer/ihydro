@@ -19,6 +19,16 @@ runs the other steps in one call.
 - [`get_catchment()`](https://p-schaefer.github.io/ihydro/reference/get_catchment.md)
   : Get the upstream catchments of links or sampling points
 
+## Mapped streams
+
+Check a mapped stream layer before it is burned into the DEM, and
+compare the derived stream network with it.
+
+- [`check_streams()`](https://p-schaefer.github.io/ihydro/reference/check_streams.md)
+  : Check mapped streams for problems
+- [`assess_streams()`](https://p-schaefer.github.io/ihydro/reference/assess_streams.md)
+  : Compare the derived streams with the mapped streams
+
 ## Landscape attributes
 
 Prepare layers of interest and summarise them over catchments.

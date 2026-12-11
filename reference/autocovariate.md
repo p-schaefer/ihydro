@@ -267,15 +267,13 @@ hydro <- process_hydrology(
   output_filename = tempfile(fileext = ".gpkg"),
   threshold = 500L,
   burn_streams = ex_data("streams.shp"),
-  burn_depth = 5,
-  depression_corr = "breach",
   points = ex_data("sites_nc.shp"),
   site_id_col = "site_id",
   snap_distance = 250, # one site is further than this from a stream,
   break_on_noSnap = FALSE, # and is dropped with a warning
   pwise_dist = TRUE
 )
-#> Warning: Could not snap: 30
+#> Warning: Could not snap: 23, 30
 
 # A response measured at the sampling sites (the site that did not snap
 # is not in the network)
@@ -299,21 +297,23 @@ nearby <- autocovariate(
   range = 2000,
   max_distance = 10000
 )
+#> Warning: 1 reach of `data` is not in the stream network, and is left out.
+#> ✖ `site_id`: "23"
 nearby
-#> # A tibble: 59 × 5
+#> # A tibble: 58 × 5
 #>    link_id site_id autocovariate n_neighbours neighbour_weight
 #>    <chr>   <chr>           <dbl>        <int>            <dbl>
-#>  1 12.3    41               5.54           18            0.791
-#>  2 20.2    1                2.64           12            1.86 
-#>  3 207.1   62               4.55           27            2.83 
-#>  4 24.2    26               4.14           23            2.20 
-#>  5 23.2    32               4.29           22            2.04 
-#>  6 20.1    4                2.40           16            3.31 
-#>  7 12.2    43               6.05           23            1.81 
-#>  8 203.1   63               4.52           33            4.07 
-#>  9 29.1    7                2.39           16            3.41 
-#> 10 29.2    5                2.49           13            2.55 
-#> # ℹ 49 more rows
+#>  1 12.3    41               5.42           19            0.819
+#>  2 19.2    1                2.64           13            1.85 
+#>  3 207.1   62               4.53           27            2.94 
+#>  4 23.2    26               4.13           23            2.18 
+#>  5 22.4    32               4.29           23            2.07 
+#>  6 19.1    4                2.42           16            3.25 
+#>  7 12.2    43               5.85           22            1.78 
+#>  8 203.1   63               4.50           30            4.19 
+#>  9 28.1    7                2.41           16            3.34 
+#> 10 28.2    5                2.50           13            2.47 
+#> # ℹ 48 more rows
 
 # Only sites that water flows to or from, not those on other branches
 autocovariate(
@@ -323,20 +323,22 @@ autocovariate(
   range = 2000,
   flow_connected = TRUE
 )
-#> # A tibble: 59 × 5
+#> Warning: 1 reach of `data` is not in the stream network, and is left out.
+#> ✖ `site_id`: "23"
+#> # A tibble: 58 × 5
 #>    link_id site_id autocovariate n_neighbours neighbour_weight
 #>    <chr>   <chr>           <dbl>        <int>            <dbl>
-#>  1 12.3    41               5.53            5            0.619
-#>  2 20.2    1                2.88           14            1.07 
-#>  3 207.1   62               5.52            8            1.14 
-#>  4 24.2    26               5.15           12            1.23 
-#>  5 23.2    32               4.30           11            1.35 
-#>  6 20.1    4                2.62           14            1.67 
-#>  7 12.2    43               6.21            5            1.22 
-#>  8 203.1   63               5.81            8            1.42 
-#>  9 29.1    7                2.50           14            1.91 
-#> 10 29.2    5                2.61           14            1.53 
-#> # ℹ 49 more rows
+#>  1 12.3    41               5.44            4            0.593
+#>  2 19.2    1                2.83           13            1.11 
+#>  3 207.1   62               5.49            7            1.17 
+#>  4 23.2    26               5.12           11            1.22 
+#>  5 22.4    32               4.28           10            1.36 
+#>  6 19.1    4                2.58           13            1.72 
+#>  7 12.2    43               6.07            4            1.09 
+#>  8 203.1   63               5.78            7            1.45 
+#>  9 28.1    7                2.47           13            1.94 
+#> 10 28.2    5                2.59           13            1.53 
+#> # ℹ 48 more rows
 
 # Only what was measured upstream of each site
 autocovariate(
@@ -346,20 +348,22 @@ autocovariate(
   range = 2000,
   direction = "upstream"
 )
-#> # A tibble: 59 × 5
+#> Warning: 1 reach of `data` is not in the stream network, and is left out.
+#> ✖ `site_id`: "23"
+#> # A tibble: 58 × 5
 #>    link_id site_id autocovariate n_neighbours neighbour_weight
 #>    <chr>   <chr>           <dbl>        <int>            <dbl>
-#>  1 12.3    41               4.47            0            0    
-#>  2 20.2    1                4.47            0            0    
-#>  3 207.1   62               4.47            0            0    
-#>  4 24.2    26               4.47            0            0    
-#>  5 23.2    32               4.47            0            0    
-#>  6 20.1    4                3.33            1            0.490
-#>  7 12.2    43               5.34            1            0.327
-#>  8 203.1   63               5.86            1            0.645
-#>  9 29.1    7                3.06            1            0.690
-#> 10 29.2    5                4.47            0            0    
-#> # ℹ 49 more rows
+#>  1 12.3    41               4.41            0            0    
+#>  2 19.2    1                4.41            0            0    
+#>  3 207.1   62               4.41            0            0    
+#>  4 23.2    26               4.41            0            0    
+#>  5 22.4    32               4.41            0            0    
+#>  6 19.1    4                3.28            1            0.496
+#>  7 12.2    43               5.32            1            0.339
+#>  8 203.1   63               5.83            1            0.652
+#>  9 28.1    7                3.03            1            0.680
+#> 10 28.2    5                4.41            0            0    
+#> # ℹ 48 more rows
 
 # In a straight line, with the unweighted mean of everything within 3 km
 autocovariate(
@@ -369,20 +373,22 @@ autocovariate(
   distance = "euclidean",
   kernel = function(d) as.numeric(d <= 3000)
 )
-#> # A tibble: 59 × 5
+#> Warning: 1 reach of `data` is not in the stream network, and is left out.
+#> ✖ `site_id`: "23"
+#> # A tibble: 58 × 5
 #>    link_id site_id autocovariate n_neighbours neighbour_weight
 #>    <chr>   <chr>           <dbl>        <int>            <dbl>
-#>  1 12.3    41               4.27           12               12
-#>  2 20.2    1                2.75            5                5
+#>  1 12.3    41               4.26           12               12
+#>  2 19.2    1                2.74            5                5
 #>  3 207.1   62               4.32           16               16
-#>  4 24.2    26               2.96           11               11
-#>  5 23.2    32               4.50           14               14
-#>  6 20.1    4                3.27            8                8
-#>  7 12.2    43               4.63           14               14
-#>  8 203.1   63               4.15           16               16
-#>  9 29.1    7                3.27            8                8
-#> 10 29.2    5                3.31            7                7
-#> # ℹ 49 more rows
+#>  4 23.2    26               2.95           11               11
+#>  5 22.4    32               4.49           14               14
+#>  6 19.1    4                3.27            8                8
+#>  7 12.2    43               5.03           14               14
+#>  8 203.1   63               4.08           16               16
+#>  9 28.1    7                3.27            8                8
+#> 10 28.2    5                3.30            7                7
+#> # ℹ 48 more rows
 
 # For a model: from the training sites only, for all sites. The held-out
 # sites get a value, but their own response is never used.
@@ -394,18 +400,22 @@ autocovariate(
   range = 2000,
   sample_points = sites$site_id
 )
-#> # A tibble: 59 × 5
+#> Warning: 1 reach of `data` is not in the stream network, and is left out.
+#> ✖ `site_id`: "23"
+#> Warning: Some of the requested targets are not in the stream network, and are left out.
+#> ✖ `sample_points`: "23"
+#> # A tibble: 58 × 5
 #>    link_id site_id autocovariate n_neighbours neighbour_weight
 #>    <chr>   <chr>           <dbl>        <int>            <dbl>
-#>  1 12.3    41               5.60           39            0.809
-#>  2 20.2    1                2.69           39            1.88 
-#>  3 207.1   62               4.46           40            1.89 
-#>  4 24.2    26               4.18           39            2.18 
-#>  5 23.2    32               4.32           39            1.91 
-#>  6 20.1    4                2.44           39            3.33 
-#>  7 12.2    43               6.13           39            1.80 
-#>  8 203.1   63               4.44           40            2.93 
-#>  9 29.1    7                2.43           39            3.43 
-#> 10 29.2    5                2.53           39            2.58 
-#> # ℹ 49 more rows
+#>  1 12.3    41               5.47           38            0.823
+#>  2 19.2    1                2.68           38            1.88 
+#>  3 207.1   62               4.43           39            1.98 
+#>  4 23.2    26               4.16           38            2.15 
+#>  5 22.4    32               4.29           38            1.92 
+#>  6 19.1    4                2.45           38            3.27 
+#>  7 12.2    43               5.92           38            1.77 
+#>  8 203.1   63               4.42           39            3.03 
+#>  9 28.1    7                2.44           38            3.36 
+#> 10 28.2    5                2.53           38            2.50 
+#> # ℹ 48 more rows
 ```

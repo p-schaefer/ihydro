@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">ihydro</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -103,8 +103,6 @@ legible, and the example sampling sites:</p>
 <span>  dem <span class="op">=</span> <span class="fu"><a href="../reference/ex_data.html">ex_data</a></span><span class="op">(</span><span class="st">"elev_ned_30m.tif"</span><span class="op">)</span>,</span>
 <span>  output_filename <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">"network_terms.gpkg"</span><span class="op">)</span>,</span>
 <span>  burn_streams <span class="op">=</span> <span class="fu"><a href="../reference/ex_data.html">ex_data</a></span><span class="op">(</span><span class="st">"streams.shp"</span><span class="op">)</span>,</span>
-<span>  burn_depth <span class="op">=</span> <span class="fl">5</span>,</span>
-<span>  depression_corr <span class="op">=</span> <span class="st">"breach"</span>,</span>
 <span>  threshold <span class="op">=</span> <span class="fl">500L</span>,</span>
 <span>  points <span class="op">=</span> <span class="fu"><a href="../reference/ex_data.html">ex_data</a></span><span class="op">(</span><span class="st">"sites_nc.shp"</span><span class="op">)</span>,</span>
 <span>  site_id_col <span class="op">=</span> <span class="st">"site_id"</span>,</span>
@@ -136,10 +134,46 @@ legible, and the example sampling sites:</p>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggsf.html" class="external-link">coord_sf</a></span><span class="op">(</span>xlim <span class="op">=</span> <span class="va">bb</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">3</span><span class="op">)</span><span class="op">]</span>, ylim <span class="op">=</span> <span class="va">bb</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">2</span>, <span class="fl">4</span><span class="op">)</span><span class="op">]</span>, datum <span class="op">=</span> <span class="cn">NA</span>, expand <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span><span class="op">}</span></span>
 <span></span>
-<span><span class="co"># Label each line half way along it</span></span>
-<span><span class="va">line_labels</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">x</span>, <span class="va">col</span><span class="op">)</span> <span class="op">{</span></span>
-<span>  <span class="va">pts</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/warning.html" class="external-link">suppressWarnings</a></span><span class="op">(</span><span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_line_sample.html" class="external-link">st_line_sample</a></span><span class="op">(</span><span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_geometry.html" class="external-link">st_geometry</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span>, sample <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_cast.html" class="external-link">st_cast</a></span><span class="op">(</span><span class="st">"POINT"</span><span class="op">)</span></span>
-<span>  <span class="fu"><a href="https://r-spatial.github.io/sf/reference/sf.html" class="external-link">st_sf</a></span><span class="op">(</span>label <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">as.character</a></span><span class="op">(</span><span class="va">x</span><span class="op">[[</span><span class="va">col</span><span class="op">]</span><span class="op">]</span><span class="op">)</span>, geometry <span class="op">=</span> <span class="va">pts</span><span class="op">)</span></span>
+<span><span class="co"># Label each line half way along it, and a little to one side of it, so that</span></span>
+<span><span class="co"># the label does not cover the line. Of the two sides, the label goes to the</span></span>
+<span><span class="co"># one with more room: the one farther from the other lines. `offset` is the</span></span>
+<span><span class="co"># distance from the line (default: 4% of the extent of `x`). The labels are</span></span>
+<span><span class="co"># aligned (`hjust`) so that they extend away from their line.</span></span>
+<span><span class="va">line_labels</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">x</span>, <span class="va">col</span>, <span class="va">offset</span> <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="va">geom</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_geometry.html" class="external-link">st_geometry</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span></span>
+<span>  <span class="va">at</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">share</span><span class="op">)</span> <span class="op">{</span></span>
+<span>    <span class="va">pts</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/warning.html" class="external-link">suppressWarnings</a></span><span class="op">(</span><span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_line_sample.html" class="external-link">st_line_sample</a></span><span class="op">(</span><span class="va">geom</span>, sample <span class="op">=</span> <span class="va">share</span><span class="op">)</span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_cast.html" class="external-link">st_cast</a></span><span class="op">(</span><span class="st">"POINT"</span><span class="op">)</span></span>
+<span>    <span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_coordinates.html" class="external-link">st_coordinates</a></span><span class="op">(</span><span class="va">pts</span><span class="op">)</span><span class="op">[</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">2</span>, drop <span class="op">=</span> <span class="cn">FALSE</span><span class="op">]</span></span>
+<span>  <span class="op">}</span></span>
+<span>  <span class="kw">if</span> <span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/NULL.html" class="external-link">is.null</a></span><span class="op">(</span><span class="va">offset</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span>
+<span>    <span class="va">bb</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_bbox.html" class="external-link">st_bbox</a></span><span class="op">(</span><span class="va">geom</span><span class="op">)</span></span>
+<span>    <span class="va">offset</span> <span class="op">&lt;-</span> <span class="fl">0.04</span> <span class="op">*</span> <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="va">bb</span><span class="op">[</span><span class="fl">3</span><span class="op">]</span> <span class="op">-</span> <span class="va">bb</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span>, <span class="va">bb</span><span class="op">[</span><span class="fl">4</span><span class="op">]</span> <span class="op">-</span> <span class="va">bb</span><span class="op">[</span><span class="fl">2</span><span class="op">]</span><span class="op">)</span></span>
+<span>  <span class="op">}</span></span>
+<span>  <span class="co"># the direction of the line at its middle, and the direction across it</span></span>
+<span>  <span class="va">along</span> <span class="op">&lt;-</span> <span class="fu">at</span><span class="op">(</span><span class="fl">0.55</span><span class="op">)</span> <span class="op">-</span> <span class="fu">at</span><span class="op">(</span><span class="fl">0.45</span><span class="op">)</span></span>
+<span>  <span class="va">along</span> <span class="op">&lt;-</span> <span class="va">along</span> <span class="op">/</span> <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">pmax</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">sqrt</a></span><span class="op">(</span><span class="fu"><a href="https://rspatial.github.io/terra/reference/rowSums.html" class="external-link">rowSums</a></span><span class="op">(</span><span class="va">along</span><span class="op">^</span><span class="fl">2</span><span class="op">)</span><span class="op">)</span>, <span class="fl">1e-9</span><span class="op">)</span></span>
+<span>  <span class="va">across</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind</a></span><span class="op">(</span><span class="va">along</span><span class="op">[</span>, <span class="fl">2</span><span class="op">]</span>, <span class="op">-</span><span class="va">along</span><span class="op">[</span>, <span class="fl">1</span><span class="op">]</span><span class="op">)</span></span>
+<span>  <span class="va">across</span> <span class="op">&lt;-</span> <span class="va">across</span> <span class="op">*</span> <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html" class="external-link">ifelse</a></span><span class="op">(</span><span class="va">across</span><span class="op">[</span>, <span class="fl">1</span><span class="op">]</span> <span class="op">&lt;</span> <span class="fl">0</span>, <span class="op">-</span><span class="fl">1</span>, <span class="fl">1</span><span class="op">)</span> <span class="co"># towards the east</span></span>
+<span>  <span class="va">as_points</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">xy</span><span class="op">)</span> <span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_as_sf.html" class="external-link">st_as_sf</a></span><span class="op">(</span><span class="fu"><a href="https://rspatial.github.io/terra/reference/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="va">xy</span><span class="op">)</span>, coords <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="fl">2</span>, crs <span class="op">=</span> <span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_crs.html" class="external-link">st_crs</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_geometry.html" class="external-link">st_geometry</a></span><span class="op">(</span><span class="op">)</span></span>
+<span>  <span class="va">east</span> <span class="op">&lt;-</span> <span class="fu">as_points</span><span class="op">(</span><span class="fu">at</span><span class="op">(</span><span class="fl">0.5</span><span class="op">)</span> <span class="op">+</span> <span class="va">offset</span> <span class="op">*</span> <span class="va">across</span><span class="op">)</span></span>
+<span>  <span class="va">west</span> <span class="op">&lt;-</span> <span class="fu">as_points</span><span class="op">(</span><span class="fu">at</span><span class="op">(</span><span class="fl">0.5</span><span class="op">)</span> <span class="op">-</span> <span class="va">offset</span> <span class="op">*</span> <span class="va">across</span><span class="op">)</span></span>
+<span></span>
+<span>  <span class="co"># distance from each side to the nearest of the other lines</span></span>
+<span>  <span class="va">shape</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_as_text.html" class="external-link">st_as_text</a></span><span class="op">(</span><span class="va">geom</span><span class="op">)</span></span>
+<span>  <span class="va">others</span> <span class="op">&lt;-</span> <span class="va">geom</span><span class="op">[</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/duplicated.html" class="external-link">duplicated</a></span><span class="op">(</span><span class="va">shape</span><span class="op">)</span><span class="op">]</span></span>
+<span>  <span class="va">room</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">pts</span><span class="op">)</span> <span class="op">{</span></span>
+<span>    <span class="va">d</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/numeric.html" class="external-link">as.numeric</a></span><span class="op">(</span><span class="fu"><a href="https://r-spatial.github.io/sf/reference/geos_measures.html" class="external-link">st_distance</a></span><span class="op">(</span><span class="va">pts</span>, <span class="va">others</span><span class="op">)</span><span class="op">)</span>, nrow <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">pts</span><span class="op">)</span><span class="op">)</span></span>
+<span>    <span class="va">d</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_along</a></span><span class="op">(</span><span class="va">pts</span><span class="op">)</span>, <span class="fu"><a href="https://rspatial.github.io/terra/reference/match.html" class="external-link">match</a></span><span class="op">(</span><span class="va">shape</span>, <span class="va">shape</span><span class="op">[</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/duplicated.html" class="external-link">duplicated</a></span><span class="op">(</span><span class="va">shape</span><span class="op">)</span><span class="op">]</span><span class="op">)</span><span class="op">)</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="cn">Inf</span></span>
+<span>    <span class="fu"><a href="https://rdrr.io/r/base/apply.html" class="external-link">apply</a></span><span class="op">(</span><span class="va">d</span>, <span class="fl">1</span>, <span class="va">min</span><span class="op">)</span></span>
+<span>  <span class="op">}</span></span>
+<span>  <span class="va">to_east</span> <span class="op">&lt;-</span> <span class="fu">room</span><span class="op">(</span><span class="va">east</span><span class="op">)</span> <span class="op">&gt;=</span> <span class="fu">room</span><span class="op">(</span><span class="va">west</span><span class="op">)</span></span>
+<span></span>
+<span>  <span class="va">labels</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_geometry.html" class="external-link">st_drop_geometry</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span></span>
+<span>  <span class="va">labels</span><span class="op">$</span><span class="va">label</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">as.character</a></span><span class="op">(</span><span class="va">x</span><span class="op">[[</span><span class="va">col</span><span class="op">]</span><span class="op">]</span><span class="op">)</span></span>
+<span>  <span class="va">labels</span><span class="op">$</span><span class="va">hjust</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html" class="external-link">ifelse</a></span><span class="op">(</span><span class="va">to_east</span>, <span class="fl">0</span>, <span class="fl">1</span><span class="op">)</span></span>
+<span>  <span class="va">pts</span> <span class="op">&lt;-</span> <span class="va">east</span></span>
+<span>  <span class="va">pts</span><span class="op">[</span><span class="op">!</span><span class="va">to_east</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="va">west</span><span class="op">[</span><span class="op">!</span><span class="va">to_east</span><span class="op">]</span></span>
+<span>  <span class="fu"><a href="https://r-spatial.github.io/sf/reference/sf.html" class="external-link">st_sf</a></span><span class="op">(</span><span class="va">labels</span>, geometry <span class="op">=</span> <span class="va">pts</span><span class="op">)</span></span>
 <span><span class="op">}</span></span></code></pre></div>
 </div>
 <div class="section level2">
@@ -170,9 +204,11 @@ or between a confluence and a channel head or outlet. Each has a
 <tr class="even">
 <td><code>stream_lines_virtual</code></td>
 <td>link with virtual stream cells</td>
-<td>the line along those cells (only in networks trimmed with
+<td>the line along those cells (only in networks with virtual streams:
+those traced from <code>stream_heads</code> with
+<code>burn_streams</code>, or trimmed with the deprecated
 <code>stream_keep_thresh</code>; see
-<code><a href="../articles/stream-keep.html">vignette("stream-keep")</a></code>)</td>
+<code><a href="../reference/process_flowdir.html">process_flowdir()</a></code>)</td>
 </tr>
 <tr class="odd">
 <td><code>stream_links</code></td>
@@ -291,7 +327,7 @@ links have no upstream link; outlet links have no downstream link
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggsf.html" class="external-link">geom_sf</a></span><span class="op">(</span>data <span class="op">=</span> <span class="fu"><a href="https://dplyr.tidyverse.org/reference/near.html" class="external-link">near</a></span><span class="op">(</span><span class="va">lines</span><span class="op">)</span>, colour <span class="op">=</span> <span class="st">"grey75"</span>, linewidth <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggsf.html" class="external-link">geom_sf</a></span><span class="op">(</span>data <span class="op">=</span> <span class="va">role_lines</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>colour <span class="op">=</span> <span class="va">role</span><span class="op">)</span>, linewidth <span class="op">=</span> <span class="fl">1.6</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggsf.html" class="external-link">geom_sf</a></span><span class="op">(</span>data <span class="op">=</span> <span class="va">links</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="va">link_id</span> <span class="op"><a href="https://rspatial.github.io/terra/reference/match.html" class="external-link">%in%</a></span> <span class="va">roles</span><span class="op">$</span><span class="va">link_id</span><span class="op">)</span>, size <span class="op">=</span> <span class="fl">2.4</span>, colour <span class="op">=</span> <span class="st">"black"</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggsf.html" class="external-link">geom_sf_label</a></span><span class="op">(</span>data <span class="op">=</span> <span class="fu">line_labels</span><span class="op">(</span><span class="va">role_lines</span>, <span class="st">"link_id"</span><span class="op">)</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>label <span class="op">=</span> <span class="va">label</span><span class="op">)</span>, size <span class="op">=</span> <span class="fl">3.2</span>, label.size <span class="op">=</span> <span class="fl">0.2</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggsf.html" class="external-link">geom_sf_label</a></span><span class="op">(</span>data <span class="op">=</span> <span class="fu">line_labels</span><span class="op">(</span><span class="va">role_lines</span>, <span class="st">"link_id"</span><span class="op">)</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>label <span class="op">=</span> <span class="va">label</span>, hjust <span class="op">=</span> <span class="va">hjust</span><span class="op">)</span>, size <span class="op">=</span> <span class="fl">3.2</span>, label.size <span class="op">=</span> <span class="fl">0.2</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/scale_manual.html" class="external-link">scale_colour_manual</a></span><span class="op">(</span>values <span class="op">=</span> <span class="va">pal</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">2</span>, <span class="fl">3</span>, <span class="fl">6</span><span class="op">)</span><span class="op">]</span>, name <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu">zoom_to</span><span class="op">(</span><span class="va">focal_catchment</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="va">map_theme</span></span></code></pre></div>
@@ -325,14 +361,14 @@ The row of the focal link:</p>
 <th align="right">dstrib_id1</th>
 </tr></thead>
 <tbody><tr class="odd">
-<td align="left">186</td>
-<td align="right">38</td>
-<td align="right">38</td>
-<td align="right">173</td>
-<td align="right">147</td>
-<td align="right">38</td>
-<td align="right">43</td>
-<td align="right">38</td>
+<td align="left">187</td>
+<td align="right">37</td>
+<td align="right">37</td>
+<td align="right">175</td>
+<td align="right">149</td>
+<td align="right">37</td>
+<td align="right">41</td>
+<td align="right">37</td>
 </tr></tbody>
 </table>
 <p><code>dslink_id1</code> of the upstream links is the focal link, and
@@ -367,18 +403,18 @@ tributaries upstream and downstream of a link, like
 <span></span>
 <span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggsf.html" class="external-link">geom_sf</a></span><span class="op">(</span>data <span class="op">=</span> <span class="va">trib_lines</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>colour <span class="op">=</span> <span class="va">trib_id</span><span class="op">)</span>, linewidth <span class="op">=</span> <span class="fl">1.3</span>, show.legend <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggsf.html" class="external-link">geom_sf_label</a></span><span class="op">(</span>data <span class="op">=</span> <span class="fu">line_labels</span><span class="op">(</span><span class="va">trib_labels</span>, <span class="st">"trib_id"</span><span class="op">)</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>label <span class="op">=</span> <span class="va">label</span><span class="op">)</span>, size <span class="op">=</span> <span class="fl">3</span>, label.size <span class="op">=</span> <span class="fl">0.2</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggsf.html" class="external-link">geom_sf_label</a></span><span class="op">(</span>data <span class="op">=</span> <span class="fu">line_labels</span><span class="op">(</span><span class="va">trib_labels</span>, <span class="st">"trib_id"</span><span class="op">)</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>label <span class="op">=</span> <span class="va">label</span>, hjust <span class="op">=</span> <span class="va">hjust</span><span class="op">)</span>, size <span class="op">=</span> <span class="fl">3</span>, label.size <span class="op">=</span> <span class="fl">0.2</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/scale_manual.html" class="external-link">scale_colour_manual</a></span><span class="op">(</span>values <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="va">pal</span>, length.out <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/nlevels.html" class="external-link">nlevels</a></span><span class="op">(</span><span class="va">trib_lines</span><span class="op">$</span><span class="va">trib_id</span><span class="op">)</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu">zoom_to</span><span class="op">(</span><span class="va">focal_catchment</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="va">map_theme</span></span></code></pre></div>
 <p><img src="network-terms_files/figure-html/unnamed-chunk-8-1.png" class="r-plt" alt="" width="100%"></p>
 <p>Each colour is one tributary, labelled with its <code>trib_id</code>.
-The focal link is on tributary 38. Of its two upstream links, link 38
-continues tributary 38, and link 173 starts tributary 43. At a
+The focal link is on tributary 37. Of its two upstream links, link 37
+continues tributary 37, and link 175 starts tributary 41. At a
 confluence, the branch with the longer channel upstream carries the
 <code>trib_id</code> of the stem below: here <code>USChnLn_Fr</code> is
-3.1 km for link 38 and 2.3 km for link 173. The downstream link is on
-tributary 38.</p>
+3.1 km for link 37 and 2.2 km for link 175. The downstream link is on
+tributary 37.</p>
 </div>
 <div class="section level2">
 <h2 id="link_class-and-link_type">
@@ -474,26 +510,26 @@ into the network (see below) get class 6:</p>
 <tr class="odd">
 <td align="right">1</td>
 <td align="left">Exterior Link</td>
-<td align="right">3042</td>
-<td align="right">102</td>
+<td align="right">3121</td>
+<td align="right">104</td>
 </tr>
 <tr class="even">
 <td align="right">2</td>
 <td align="left">Interior Link</td>
-<td align="right">2225</td>
-<td align="right">88</td>
+<td align="right">2124</td>
+<td align="right">86</td>
 </tr>
 <tr class="odd">
 <td align="right">3</td>
 <td align="left">Source Node (head water)</td>
 <td align="right">117</td>
-<td align="right">2</td>
+<td align="right">1</td>
 </tr>
 <tr class="even">
 <td align="right">4</td>
 <td align="left">Link Node</td>
-<td align="right">95</td>
-<td align="right">NA</td>
+<td align="right">96</td>
+<td align="right">1</td>
 </tr>
 <tr class="odd">
 <td align="right">5</td>
@@ -504,8 +540,8 @@ into the network (see below) get class 6:</p>
 <tr class="even">
 <td align="right">6</td>
 <td align="left">Sample Point</td>
-<td align="right">59</td>
-<td align="right">59</td>
+<td align="right">58</td>
+<td align="right">58</td>
 </tr>
 </tbody>
 </table>
@@ -530,10 +566,9 @@ into the network (see below) get class 6:</p>
 <tr class="even">
 <td><code>virt_lngth</code></td>
 <td>length of the part of the link that is a virtual stream (m); 0
-unless the network was trimmed with <code>stream_keep_thresh</code> (see
-<code><a href="../articles/stream-keep.html">vignette("stream-keep")</a></code>). In
-<code>stream_points_attr</code>, <code>virtual</code> is 1 for a virtual
-stream cell</td>
+unless the network has virtual streams (see
+<code><a href="../reference/process_flowdir.html">process_flowdir()</a></code>). In <code>stream_points_attr</code>,
+<code>virtual</code> is 1 for a virtual stream cell</td>
 </tr>
 <tr class="odd">
 <td><code>USChnLn_Fr</code></td>
@@ -594,9 +629,8 @@ theirs, …</td>
 <span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggsf.html" class="external-link">geom_sf</a></span><span class="op">(</span>data <span class="op">=</span> <span class="va">order_lines</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>colour <span class="op">=</span> <span class="va">value</span>, linewidth <span class="op">=</span> <span class="va">value</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggsf.html" class="external-link">geom_sf_text</a></span><span class="op">(</span></span>
-<span>    data <span class="op">=</span> <span class="va">order_lines</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://dplyr.tidyverse.org/reference/group_by.html" class="external-link">group_by</a></span><span class="op">(</span><span class="va">order</span>, <span class="va">link_id</span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://dplyr.tidyverse.org/reference/slice.html" class="external-link">slice</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://dplyr.tidyverse.org/reference/group_by.html" class="external-link">ungroup</a></span><span class="op">(</span><span class="op">)</span> <span class="op">|&gt;</span></span>
-<span>      <span class="fu"><a href="https://dplyr.tidyverse.org/reference/mutate.html" class="external-link">mutate</a></span><span class="op">(</span>geom <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/warning.html" class="external-link">suppressWarnings</a></span><span class="op">(</span><span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_line_sample.html" class="external-link">st_line_sample</a></span><span class="op">(</span><span class="va">geom</span>, sample <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span><span class="op">)</span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_cast.html" class="external-link">st_cast</a></span><span class="op">(</span><span class="st">"POINT"</span><span class="op">)</span>,</span>
-<span>    <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>label <span class="op">=</span> <span class="va">value</span><span class="op">)</span>, size <span class="op">=</span> <span class="fl">2.6</span>, colour <span class="op">=</span> <span class="st">"black"</span></span>
+<span>    data <span class="op">=</span> <span class="fu">line_labels</span><span class="op">(</span><span class="va">order_lines</span>, <span class="st">"value"</span><span class="op">)</span>,</span>
+<span>    <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>label <span class="op">=</span> <span class="va">label</span>, hjust <span class="op">=</span> <span class="va">hjust</span><span class="op">)</span>, size <span class="op">=</span> <span class="fl">2.6</span>, colour <span class="op">=</span> <span class="st">"black"</span></span>
 <span>  <span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/scale_gradient.html" class="external-link">scale_colour_gradient</a></span><span class="op">(</span>low <span class="op">=</span> <span class="st">"#9ecae1"</span>, high <span class="op">=</span> <span class="st">"#08306b"</span>, guide <span class="op">=</span> <span class="st">"none"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/scale_linewidth.html" class="external-link">scale_linewidth</a></span><span class="op">(</span>range <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.6</span>, <span class="fl">2.2</span><span class="op">)</span>, guide <span class="op">=</span> <span class="st">"none"</span><span class="op">)</span> <span class="op">+</span></span>
@@ -646,7 +680,7 @@ decimal link.</p>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggsf.html" class="external-link">geom_sf</a></span><span class="op">(</span>data <span class="op">=</span> <span class="va">family</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>colour <span class="op">=</span> <span class="va">link_id</span><span class="op">)</span>, linewidth <span class="op">=</span> <span class="fl">1.8</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggsf.html" class="external-link">geom_sf</a></span><span class="op">(</span>data <span class="op">=</span> <span class="va">links</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="va">link_id</span> <span class="op"><a href="https://rspatial.github.io/terra/reference/match.html" class="external-link">%in%</a></span> <span class="va">family</span><span class="op">$</span><span class="va">link_id</span><span class="op">)</span>, size <span class="op">=</span> <span class="fl">2.6</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggsf.html" class="external-link">geom_sf</a></span><span class="op">(</span>data <span class="op">=</span> <span class="va">sites</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="va">link_id</span> <span class="op"><a href="https://rspatial.github.io/terra/reference/match.html" class="external-link">%in%</a></span> <span class="va">family</span><span class="op">$</span><span class="va">link_id</span><span class="op">)</span>, shape <span class="op">=</span> <span class="fl">21</span>, fill <span class="op">=</span> <span class="st">"#f2a600"</span>, size <span class="op">=</span> <span class="fl">4</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggsf.html" class="external-link">geom_sf_label</a></span><span class="op">(</span>data <span class="op">=</span> <span class="fu">line_labels</span><span class="op">(</span><span class="va">family</span>, <span class="st">"link_id"</span><span class="op">)</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>label <span class="op">=</span> <span class="va">label</span><span class="op">)</span>, size <span class="op">=</span> <span class="fl">3.2</span>, label.size <span class="op">=</span> <span class="fl">0.2</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggsf.html" class="external-link">geom_sf_label</a></span><span class="op">(</span>data <span class="op">=</span> <span class="fu">line_labels</span><span class="op">(</span><span class="va">family</span>, <span class="st">"link_id"</span><span class="op">)</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>label <span class="op">=</span> <span class="va">label</span>, hjust <span class="op">=</span> <span class="va">hjust</span><span class="op">)</span>, size <span class="op">=</span> <span class="fl">3.2</span>, label.size <span class="op">=</span> <span class="fl">0.2</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/scale_manual.html" class="external-link">scale_colour_manual</a></span><span class="op">(</span>values <span class="op">=</span> <span class="va">pal</span>, name <span class="op">=</span> <span class="st">"link_id"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu">zoom_to</span><span class="op">(</span><span class="va">family</span>, <span class="fl">300</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="va">map_theme</span></span></code></pre></div>
@@ -681,7 +715,7 @@ decimal link.</p>
 <td align="left">12.3</td>
 <td align="left">41</td>
 <td align="left">Sample Point</td>
-<td align="right">1093.675</td>
+<td align="right">1003.6753</td>
 <td align="right">12.2</td>
 <td align="right">NA</td>
 <td align="right">NA</td>
@@ -690,7 +724,7 @@ decimal link.</p>
 <td align="left">12.2</td>
 <td align="left">43</td>
 <td align="left">Sample Point</td>
-<td align="right">2234.924</td>
+<td align="right">2162.4978</td>
 <td align="right">12.1</td>
 <td align="right">12.3</td>
 <td align="right">NA</td>
@@ -699,7 +733,7 @@ decimal link.</p>
 <td align="left">12.1</td>
 <td align="left">44</td>
 <td align="left">Sample Point</td>
-<td align="right">1376.102</td>
+<td align="right">1483.6753</td>
 <td align="right">12.0</td>
 <td align="right">12.2</td>
 <td align="right">NA</td>
@@ -708,7 +742,7 @@ decimal link.</p>
 <td align="left">12</td>
 <td align="left">NA</td>
 <td align="left">Exterior Link</td>
-<td align="right">482.132</td>
+<td align="right">506.9848</td>
 <td align="right">197.1</td>
 <td align="right">12.1</td>
 <td align="right">NA</td>
@@ -776,7 +810,7 @@ the lines of its <code>ds_flowpaths</code> destinations:</p>
 <span>  <span class="va">map_theme</span></span></code></pre></div>
 <p><img src="network-terms_files/figure-html/unnamed-chunk-16-1.png" class="r-plt" alt="" width="100%"></p>
 <p>In blue, the 7 links upstream of the focal link (black dot), itself
-included, with their subbasins: its catchment. In orange, the 16 links
+included, with their subbasins: its catchment. In orange, the 15 links
 below it down to the outlet.</p>
 </div>
 <div class="section level2">

@@ -50,11 +50,7 @@ hydro_out <- process_hydrology(
   dem = toy_dem,
   output_filename = file.path(ex_loc, "Processed_Hydrology.gpkg"),
   burn_streams = ex_data("streams.shp"),
-  burn_depth = 5,
-  burn_slope_dist = 500,
-  burn_slope_depth = 5,
   min_length = 10,
-  depression_corr = "breach",
   threshold = 100L,
   points = sites,
   site_id_col = "site_id",
@@ -144,12 +140,12 @@ head(response_table)
 #> # A tibble: 6 × 3
 #>   site_id value link_id
 #>   <chr>   <dbl> <chr>  
-#> 1 1           1 1088.1 
-#> 2 4           1 1073.1 
-#> 3 5           1 1037.1 
-#> 4 7           1 1036.1 
-#> 5 8           1 1059.1 
-#> 6 11          2 1056.1
+#> 1 1           1 1137.1 
+#> 2 4           1 1122.1 
+#> 3 5           1 1082.1 
+#> 4 7           1 1086.1 
+#> 5 8           1 1111.1 
+#> 6 11          2 1108.1
 
 # Groups of neighbouring sites, for spatial cross-validation: clusters of the
 # in-stream distances between the sites. pairwise_matrix() gives one matrix
@@ -158,8 +154,8 @@ head(response_table)
 # a network, so that a group never spans two networks.
 site_distances <- pairwise_matrix(hydro_out, link_id = response_table$link_id)
 sapply(site_distances, nrow)
-#> 971 644 
-#>  45  15
+#> 1118  687 
+#>   45   15
 
 far_apart <- 2 * max(unlist(site_distances))
 spatial_groups <- combine_networks(site_distances, between = far_apart) |>
@@ -174,18 +170,18 @@ comb_data <- response_table |>
 table(comb_data$spatial_group)
 #> 
 #>  1  2  3  4  5 
-#>  9 18 18  5 10
+#>  9 23 13  5 10
 
 head(comb_data)
 #> # A tibble: 6 × 96
 #>   site_id value link_id slope_lumped_mean slope_lumped_sd slope_lumped_min
 #>   <chr>   <dbl> <chr>               <dbl>           <dbl>            <dbl>
-#> 1 1           1 1088.1               3.02            1.45           0.213 
-#> 2 4           1 1073.1               3.37            1.74           0.105 
-#> 3 5           1 1037.1               2.55            1.61           0.0323
-#> 4 7           1 1036.1               2.76            1.76           0.0323
-#> 5 8           1 1059.1               3.24            1.89           0.0323
-#> 6 11          2 1056.1               3.41            2.22           0.0323
+#> 1 1           1 1137.1               2.95            1.47           0.194 
+#> 2 4           1 1122.1               3.34            1.76           0.146 
+#> 3 5           1 1082.1               2.51            1.61           0.0323
+#> 4 7           1 1086.1               2.74            1.77           0.0323
+#> 5 8           1 1111.1               3.19            1.88           0.0323
+#> 6 11          2 1108.1               3.39            2.22           0.0323
 #> # ℹ 90 more variables: slope_lumped_max <dbl>, LC_1_lumped_prop <dbl>,
 #> #   LC_2_lumped_prop <dbl>, LC_3_lumped_prop <dbl>, LC_4_lumped_prop <dbl>,
 #> #   LC_5_lumped_prop <dbl>, LC_6_lumped_prop <dbl>, LC_7_lumped_prop <dbl>,
@@ -319,31 +315,31 @@ map_dfr(final_out, show_best, n = 5, metric = "mae", .id = "Cross-validation str
 #> # A tibble: 10 × 10
 #>    `Cross-validation strategy`  mtry trees min_n .metric .estimator  mean     n
 #>    <chr>                       <int> <int> <int> <chr>   <chr>      <dbl> <int>
-#>  1 standard                       44   231     5 mae     standard    2.20     5
-#>  2 standard                        8   488     4 mae     standard    2.22     5
-#>  3 standard                       53   339     3 mae     standard    2.22     5
-#>  4 standard                       28   638     5 mae     standard    2.23     5
-#>  5 standard                       24   981     4 mae     standard    2.23     5
-#>  6 spatial                        70   104     2 mae     standard    2.31     5
-#>  7 spatial                        44   231     5 mae     standard    2.36     5
-#>  8 spatial                        64   552     5 mae     standard    2.37     5
-#>  9 spatial                        45   335    10 mae     standard    2.37     5
-#> 10 spatial                        59   204    15 mae     standard    2.38     5
+#>  1 standard                       31   466     6 mae     standard    2.38     5
+#>  2 standard                       56   167     3 mae     standard    2.38     5
+#>  3 standard                       44   231     5 mae     standard    2.39     5
+#>  4 standard                       67   380     6 mae     standard    2.39     5
+#>  5 standard                       47   959     5 mae     standard    2.39     5
+#>  6 spatial                        70   104     2 mae     standard    2.41     5
+#>  7 spatial                        58  1000     9 mae     standard    2.45     5
+#>  8 spatial                        60   724     5 mae     standard    2.46     5
+#>  9 spatial                        53   339     3 mae     standard    2.47     5
+#> 10 spatial                        58   895     4 mae     standard    2.48     5
 #> # ℹ 2 more variables: std_err <dbl>, .config <chr>
 map_dfr(final_out, show_best, n = 5, metric = "rsq", .id = "Cross-validation strategy")
 #> # A tibble: 10 × 10
-#>    `Cross-validation strategy`  mtry trees min_n .metric .estimator  mean     n
-#>    <chr>                       <int> <int> <int> <chr>   <chr>      <dbl> <int>
-#>  1 standard                       36   226    13 rsq     standard   0.329     5
-#>  2 standard                       64   552     5 rsq     standard   0.328     5
-#>  3 standard                       45   335    10 rsq     standard   0.327     5
-#>  4 standard                       68   484    12 rsq     standard   0.322     5
-#>  5 standard                       58  1000     9 rsq     standard   0.321     5
-#>  6 spatial                         1   312    12 rsq     standard   0.269     5
-#>  7 spatial                         1   208     7 rsq     standard   0.224     5
-#>  8 spatial                        50   199    23 rsq     standard   0.222     5
-#>  9 spatial                        47   267    17 rsq     standard   0.218     5
-#> 10 spatial                        44   231     5 rsq     standard   0.215     5
+#>    `Cross-validation strategy`  mtry trees min_n .metric .estimator   mean     n
+#>    <chr>                       <int> <int> <int> <chr>   <chr>       <dbl> <int>
+#>  1 standard                       54   443     8 rsq     standard   0.254      5
+#>  2 standard                       31   466     6 rsq     standard   0.251      5
+#>  3 standard                       68   484    12 rsq     standard   0.250      5
+#>  4 standard                       51   511     2 rsq     standard   0.248      5
+#>  5 standard                       56   375    14 rsq     standard   0.244      5
+#>  6 spatial                         2   520    24 rsq     standard   0.116      5
+#>  7 spatial                         4   140    13 rsq     standard   0.112      5
+#>  8 spatial                        64   552     5 rsq     standard   0.0983     5
+#>  9 spatial                         1   312    12 rsq     standard   0.0942     5
+#> 10 spatial                         2   624    30 rsq     standard   0.0938     5
 #> # ℹ 2 more variables: std_err <dbl>, .config <chr>
 ```
 
@@ -370,7 +366,7 @@ best_tunes
 #> # A tibble: 1 × 4
 #>    mtry trees min_n .config          
 #>   <int> <int> <int> <chr>            
-#> 1    44   231     5 pre0_mod131_post0
+#> 1    31   466     6 pre0_mod091_post0
 #> 
 #> $spatial
 #> # A tibble: 1 × 4
@@ -414,20 +410,20 @@ prediction_data <- final_attributes_all |>
 # reaches with the highest values at the sites around them first
 bake(prepared, new_data = prediction_data, link_id, starts_with("autocov")) |>
   arrange(desc(autocov_value))
-#> # A tibble: 1,244 × 4
+#> # A tibble: 1,301 × 4
 #>    link_id autocov_upstream_value autocov_downstream_value autocov_value
 #>    <chr>                    <dbl>                    <dbl>         <dbl>
-#>  1 1039                      6.45                     4.57          6.45
-#>  2 1067                      6.38                     4.57          6.38
-#>  3 999                       4.57                     7.08          6.35
-#>  4 971                       6.34                     4.57          6.34
-#>  5 1103                      6.08                     5.52          6.33
-#>  6 251                       4.57                     4.57          6.31
-#>  7 1078                      6.06                     5.50          6.30
-#>  8 1047                      5.46                     6.02          6.29
-#>  9 984                       5.37                     7.06          6.28
-#> 10 223                       4.57                     6.88          6.28
-#> # ℹ 1,234 more rows
+#>  1 1118                      6.37                     4.57          6.37
+#>  2 1089                      5.18                     7.18          6.31
+#>  3 1159                      6.08                     5.54          6.29
+#>  4 1054                      4.57                     7.04          6.24
+#>  5 1156                      5.84                     5.72          6.21
+#>  6 1101                      6.10                     5.42          6.21
+#>  7 1146                      5.55                     5.95          6.20
+#>  8 1138                      5.70                     5.82          6.20
+#>  9 173                       4.57                     5.98          6.18
+#> 10 1129                      5.98                     5.53          6.17
+#> # ℹ 1,291 more rows
 ```
 
 A reach with no sampled site within reach of the kernel has the mean of

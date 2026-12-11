@@ -44,11 +44,7 @@ hydro_out <- process_hydrology(
   dem = toy_dem,
   output_filename = file.path(ex_loc, "hydrology.gpkg"),
   burn_streams = ex_data("streams.shp"),
-  burn_depth = 5,
-  burn_slope_dist = 500,
-  burn_slope_depth = 5,
   min_length = 10,
-  depression_corr = "breach",
   threshold = 100L,
   points = sites,
   site_id_col = "site_id",
@@ -135,7 +131,7 @@ ssn_obj
 #>   xmin   ymin   xmax   ymax 
 #> 630015 215015 644985 228485 
 #> 
-#> Object also includes 1 set of prediction points with 1056 locations
+#> Object also includes 1 set of prediction points with 1101 locations
 #> 
 #> Variable names are (found using ssn_names(object)):
 #> $obs
@@ -256,23 +252,23 @@ summary(ssn_mod)
 #> 
 #> Deviance Residuals:
 #>      Min       1Q   Median       3Q      Max 
-#> -2.05119 -0.65088  0.04166  0.40905  1.67224 
+#> -1.46442 -0.64454 -0.02705  0.40921  1.05963 
 #> 
 #> Coefficients (fixed):
-#>                   Estimate Std. Error z value Pr(>|z|)    
-#> (Intercept)        1.14219    0.31226   3.658 0.000254 ***
-#> slope_lumped_mean  0.20477    0.08306   2.465 0.013688 *  
-#> LC_5_lumped_prop  -1.18090    0.37831  -3.122 0.001799 ** 
-#> LC_6_lumped_prop  25.26073    9.17730   2.753 0.005914 ** 
+#>                   Estimate Std. Error z value Pr(>|z|)   
+#> (Intercept)        1.13245    0.35464   3.193  0.00141 **
+#> slope_lumped_mean  0.19887    0.09694   2.052  0.04022 * 
+#> LC_5_lumped_prop  -1.09869    0.42507  -2.585  0.00975 **
+#> LC_6_lumped_prop  23.47093   10.07684   2.329  0.01985 * 
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 #> 
-#> Pseudo R-squared: 0.2136
+#> Pseudo R-squared: 0.1945
 #> 
 #> Coefficients (covariance):
 #>               Effect     Parameter   Estimate
-#>   tailup exponential  de (parsill)  1.674e-01
-#>   tailup exponential         range  1.096e+04
+#>   tailup exponential  de (parsill)  2.354e-01
+#>   tailup exponential         range  1.938e+04
 #>               nugget        nugget  1.000e-04
 #>           dispersion    dispersion  1.000e+00
 
@@ -281,15 +277,15 @@ varcomp(ssn_mod)
 #> # A tibble: 5 × 2
 #>   varcomp            proportion
 #>   <chr>                   <dbl>
-#> 1 Covariates (PR-sq)   0.214   
-#> 2 tailup_de            0.786   
+#> 1 Covariates (PR-sq)   0.194   
+#> 2 tailup_de            0.805   
 #> 3 taildown_de          0       
 #> 4 euclid_de            0       
-#> 5 nugget               0.000469
+#> 5 nugget               0.000342
 ```
 
-On the log scale of the model, the tail-up covariance accounts for 79%
-of the variance and the covariates for 21%.
+On the log scale of the model, the tail-up covariance accounts for 81%
+of the variance and the covariates for 19%.
 
 Other covariance structures can be compared with
 [`glances()`](https://usepa.github.io/spmodel/reference/glances.html),
@@ -303,8 +299,8 @@ glances(ssn_mod, ssn_mod_td)
 #> # A tibble: 2 × 11
 #>   model          n     p  npar value   AIC  AICc   BIC logLik deviance
 #>   <chr>      <int> <dbl> <int> <dbl> <dbl> <dbl> <dbl>  <dbl>    <dbl>
-#> 1 ssn_mod       60     4     3  275.  281.  281.  287.  -137.     37.8
-#> 2 ssn_mod_td    60     4     5  274.  284.  285.  294.  -137.     35.9
+#> 1 ssn_mod       60     4     3  273.  279.  280.  285.  -137.     28.1
+#> 2 ssn_mod_td    60     4     5  273.  283.  284.  294.  -137.     28.0
 #> # ℹ 1 more variable: pseudo.r.squared <dbl>
 ```
 
@@ -322,7 +318,7 @@ cv$stats
 #> # A tibble: 1 × 4
 #>    bias  MSPE RMSPE   RAV
 #>   <dbl> <dbl> <dbl> <dbl>
-#> 1 0.186  5.15  2.27 0.372
+#> 1 0.296  5.03  2.24 0.417
 
 cv_df <- tibble(
   observed = obs$value[match(ssn_obj$obs$site_id, obs$site_id)],
@@ -341,8 +337,8 @@ cv_df |>
 
 ![](ssn_files/figure-html/unnamed-chunk-10-1.png)
 
-The leave-one-out predictions follow the observed values (r² = 0.46,
-root mean squared prediction error 2.3), but with considerable scatter.
+The leave-one-out predictions follow the observed values (r² = 0.49,
+root mean squared prediction error 2.2), but with considerable scatter.
 With only 60 sites, part of the variation remains unexplained by the
 covariates and the network.
 

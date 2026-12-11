@@ -167,13 +167,17 @@ value are replaced by their centroid.
 
 ## Virtual streams
 
-If the network was trimmed to mapped streams (`stream_keep_thresh` in
+If the streams were traced from the heads of mapped streams
+(`stream_heads` with `burn_streams` in
 [`process_flowdir()`](https://p-schaefer.github.io/ihydro/reference/process_flowdir.md)),
-it can contain *virtual* streams: D8 flow paths that connect a kept
-stream to the next kept stream below it (or to the edge of the DEM)
-where no stream was mapped. They are part of the network like any other
-stream cell, so links, stream orders, lengths, subbasins and distances
-include them, and they are flagged in the outputs:
+the network can contain *virtual* streams: stretches of the D8 flow
+paths that are away from every mapped stream, where a flow path leaves
+the mapped stream, crosses a gap in the mapping, or runs on below its
+end. (In networks trimmed with the deprecated `stream_keep_thresh`, they
+are the flow paths that connect a kept stream to the next kept stream
+below it.) They are part of the network like any other stream cell, so
+links, stream orders, lengths, subbasins and distances include them, and
+they are flagged in the outputs:
 
 - `stream_points_attr$virtual` is 1 for a virtual stream cell and 0
   otherwise;
@@ -185,9 +189,9 @@ include them, and they are flagged in the outputs:
 - `stream_lines_virtual` has the lines along the virtual cells, for
   mapping.
 
-Sampling points are not snapped to virtual stream cells. Networks that
-were not trimmed have no virtual streams (`virtual` and `virt_lngth` are
-0, and there is no `stream_lines_virtual` layer). See
+Sampling points are not snapped to virtual stream cells. Other networks
+have no virtual streams (`virtual` and `virt_lngth` are 0, and there is
+no `stream_lines_virtual` layer). See
 [`vignette("stream-keep")`](https://p-schaefer.github.io/ihydro/articles/stream-keep.md).
 
 ## See also
@@ -207,8 +211,6 @@ flowdir <- process_flowdir(
   dem = ex_data("elev_ned_30m.tif"),
   threshold = 1000L,
   burn_streams = ex_data("streams.shp"),
-  burn_depth = 5,
-  depression_corr = "breach",
   output_filename = file.path(tempdir(), "network.gpkg")
 )
 

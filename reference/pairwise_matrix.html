@@ -23,7 +23,7 @@ with a value of your choice between networks."><meta property="og:image" content
 
     <a class="navbar-brand me-2" href="../index.html">ihydro</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -216,29 +216,27 @@ American Statistical Association</em> 105, 6-18.</p>
 <span class="r-in"><span>  output_filename <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".gpkg"</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  threshold <span class="op">=</span> <span class="fl">500L</span>,</span></span>
 <span class="r-in"><span>  burn_streams <span class="op">=</span> <span class="fu"><a href="ex_data.html">ex_data</a></span><span class="op">(</span><span class="st">"streams.shp"</span><span class="op">)</span>,</span></span>
-<span class="r-in"><span>  burn_depth <span class="op">=</span> <span class="fl">5</span>,</span></span>
-<span class="r-in"><span>  depression_corr <span class="op">=</span> <span class="st">"breach"</span>,</span></span>
 <span class="r-in"><span>  points <span class="op">=</span> <span class="fu"><a href="ex_data.html">ex_data</a></span><span class="op">(</span><span class="st">"sites_nc.shp"</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  site_id_col <span class="op">=</span> <span class="st">"site_id"</span>,</span></span>
 <span class="r-in"><span>  snap_distance <span class="op">=</span> <span class="fl">250</span>, <span class="co"># one site is further than this from a stream,</span></span></span>
 <span class="r-in"><span>  break_on_noSnap <span class="op">=</span> <span class="cn">FALSE</span>, <span class="co"># and is dropped with a warning</span></span></span>
 <span class="r-in"><span>  pwise_dist <span class="op">=</span> <span class="cn">TRUE</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>Could not snap: 30</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>Could not snap: 23, 30</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Distances along the streams between the sampled reaches: one matrix for</span></span></span>
 <span class="r-in"><span><span class="co"># each network, named after the outlet of the network</span></span></span>
 <span class="r-in"><span><span class="va">distances</span> <span class="op">&lt;-</span> <span class="fu">pairwise_matrix</span><span class="op">(</span><span class="va">hydro</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">distances</span>, <span class="va">dim</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>      200 123</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1,]  44  15</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [2,]  44  15</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>      200 120</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1,]  43  15</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [2,]  43  15</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">distances</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">4</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">4</span><span class="op">]</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>        12.3  20.2 207.1  24.2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 12.3      0 23131 15062 19693</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 20.2  23131     0 12694  6306</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 207.1 15062 12694     0  9256</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 24.2  19693  6306  9256     0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>        12.3  19.2 207.1  23.2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 12.3      0 22902 14875 19536</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 19.2  22902     0 12492  6269</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 207.1 14875 12492     0  9127</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 23.2  19536  6269  9127     0</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Between flow-connected sites only: NA for sites on different branches.</span></span></span>
 <span class="r-in"><span><span class="co"># Shown for one site and some of the sites up- or downstream of it</span></span></span>
@@ -246,22 +244,22 @@ American Statistical Association</em> 105, 6-18.</p>
 <span class="r-in"><span><span class="va">along_the_flow</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/which.html" class="external-link">which</a></span><span class="op">(</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">flow_connected</span><span class="op">[</span><span class="fl">1</span>, <span class="op">]</span><span class="op">)</span><span class="op">)</span>, <span class="fl">5</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">flow_connected</span><span class="op">[</span><span class="va">along_the_flow</span>, <span class="va">along_the_flow</span><span class="op">]</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       12.3 12.2 12.1 197.1 200.1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 12.3     0 2235 3611  4927  9625</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 12.2  2235    0 1376  2692  7391</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 12.1  3611 1376    0  1316  6014</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 197.1 4927 2692 1316     0  4698</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 200.1 9625 7391 6014  4698     0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 12.3     0 2162 3646  4945  9778</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 12.2  2162    0 1484  2782  7615</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 12.1  3646 1484    0  1299  6131</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 197.1 4945 2782 1299     0  4833</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 200.1 9778 7615 6131  4833     0</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># The share of catchment that two sites do not have in common: 1 on</span></span></span>
 <span class="r-in"><span><span class="co"># different branches</span></span></span>
 <span class="r-in"><span><span class="va">shared</span> <span class="op">&lt;-</span> <span class="fu">pairwise_matrix</span><span class="op">(</span><span class="va">hydro</span>, measure <span class="op">=</span> <span class="st">"shared_catchment"</span><span class="op">)</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">shared</span><span class="op">[</span><span class="va">along_the_flow</span>, <span class="va">along_the_flow</span><span class="op">]</span>, <span class="fl">2</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       12.3 12.2 12.1 197.1 200.1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 12.3  0.00 0.69 0.77  0.83  0.98</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 12.2  0.69 0.00 0.26  0.47  0.94</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 12.1  0.77 0.26 0.00  0.28  0.92</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 197.1 0.83 0.47 0.28  0.00  0.90</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 200.1 0.98 0.94 0.92  0.90  0.00</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 12.3  0.00 0.67 0.78  0.84  0.98</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 12.2  0.67 0.00 0.32  0.51  0.95</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 12.1  0.78 0.32 0.00  0.28  0.92</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 197.1 0.84 0.51 0.28  0.00  0.90</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 200.1 0.98 0.95 0.92  0.90  0.00</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Groups of neighbouring sites, for spatial cross-validation. Sites of</span></span></span>
 <span class="r-in"><span><span class="co"># different networks have no distance along the streams: here they are</span></span></span>
@@ -273,7 +271,7 @@ American Statistical Association</em> 105, 6-18.</p>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">groups</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> groups</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  1  2  3  4  5 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 19  9 16  5 10 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 20  9 14  5 10 </span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Each group is then kept together in one fold, e.g. with</span></span></span>
 <span class="r-in"><span><span class="co"># rsample::group_vfold_cv(data, group = group), after</span></span></span>

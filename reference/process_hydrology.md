@@ -15,17 +15,18 @@ distances). All results are written to one GeoPackage.
 process_hydrology(
   dem,
   output_filename,
-  threshold,
+  threshold = NULL,
   burn_streams = NULL,
+  burn_method = NULL,
   burn_depth = NULL,
   burn_slope_dist = NULL,
   burn_slope_depth = NULL,
-  stream_keep_thresh = NULL,
-  chunk_size = 250,
-  stream_keep_burnbuff = 25,
-  stream_keep_dembuff = 1,
+  burn_slope_shape = 2,
+  stream_heads = NULL,
+  virtual_dist = NULL,
   min_length = NULL,
-  depression_corr = c("fill", "breach", "none"),
+  depression_corr = c("fill", "breach", "breach_least_cost", "none"),
+  breach_dist = NULL,
   extra_attr = c("link_slope", "cont_slope", "USChnLn_To", "Elevation", "StOrd_Hack",
     "StOrd_Str", "StOrd_Hort", "StOrd_Shr"),
   points = NULL,
@@ -38,7 +39,8 @@ process_hydrology(
   return_products = FALSE,
   temp_dir = NULL,
   compress = FALSE,
-  verbose = FALSE
+  verbose = FALSE,
+  ...
 )
 ```
 
@@ -57,7 +59,7 @@ process_hydrology(
 - threshold:
 
   Integer. Flow accumulation (number of upstream cells) at which a
-  stream starts.
+  stream starts. Not needed with `stream_heads`.
 
 - burn_streams:
 
@@ -65,47 +67,49 @@ process_hydrology(
   `SpatVector` or `PackedSpatVector` of lines. `NULL` (default) for no
   burning. See the section on stream burning.
 
+- burn_method:
+
+  Character, or `NULL` (default). How `burn_streams` is burned:
+  `"carve"`, `"slope"`, `"trench"`, or `"none"`. `NULL` is `"trench"`
+  when `burn_depth` is given, `"slope"` when `burn_slope_dist` or
+  `burn_slope_depth` is, and `"carve"` otherwise.
+
 - burn_depth:
 
-  Numeric, or `NULL` (default). Depth of the burn along `burn_streams`,
-  in the elevation units of the DEM.
+  Numeric, or `NULL` (default). Only for the trench burn: depth of the
+  burn along `burn_streams`, in the elevation units of the DEM.
 
 - burn_slope_dist:
 
-  Numeric, or `NULL` (default). Distance from `burn_streams`, in meters,
-  over which the sloped burn is applied.
+  Numeric, or `NULL` (default). For the sloped and the trench burn:
+  distance from `burn_streams`, in meters, over which the slope is
+  applied. `NULL` is three cells for the sloped burn.
 
 - burn_slope_depth:
 
-  Numeric, or `NULL` (default). Depth of the sloped burn at
-  `burn_streams`, in the elevation units of the DEM.
+  Numeric, or `NULL` (default). For the sloped and the trench burn:
+  depth of the slope at `burn_streams`, in the elevation units of the
+  DEM. `NULL` estimates it for the sloped burn.
 
-- stream_keep_thresh:
+- burn_slope_shape:
 
-  Numeric in (0, 1\], or `NULL` (default) to keep all DEM-derived
-  streams. The overlap with `burn_streams` that a piece of a DEM-derived
-  stream must exceed to be kept. Needs `burn_streams`. See the section
-  on trimming.
+  Numeric \> 0. Only for the sloped burn: how the burn falls off with
+  distance. 1 is a straight slope; above 1, the slope is steeper at the
+  stream and levels off towards `burn_slope_dist`. Default 2.
 
-- chunk_size:
+- stream_heads:
 
-  Numeric. Only used with `stream_keep_thresh`: length, in meters, of
-  the pieces each DEM-derived stream link is cut into before its overlap
-  with `burn_streams` is measured. Smaller pieces trim links more
-  precisely; a piece is never shorter than one cell. Default 250.
+  Where the streams start. `NULL` (default): where the flow accumulation
+  reaches `threshold`. `"burn_streams"`: at the upstream ends of
+  `burn_streams`. Or the stream heads themselves: a file path, or an
+  `sf`, `SpatVector` or `PackedSpatVector` of points. See the section on
+  where the streams start.
 
-- stream_keep_burnbuff:
+- virtual_dist:
 
-  Numeric. Only used with `stream_keep_thresh`: half-width, in meters,
-  of the buffer around `burn_streams` that a DEM-derived stream must
-  fall into to count as overlapping. Larger values tolerate more
-  positional error in `burn_streams`. Default 25.
-
-- stream_keep_dembuff:
-
-  Numeric. Only used with `stream_keep_thresh`: half-width, in meters,
-  of the buffer around each DEM-derived stream piece; its share inside
-  the `burn_streams` buffer is the piece's overlap. Default 1.
+  Numeric, or `NULL` (default) for two cells. Only with `stream_heads`
+  and `burn_streams`: distance from the mapped streams, in meters,
+  beyond which a traced stream cell is a virtual stream.
 
 - min_length:
 
@@ -116,12 +120,23 @@ process_hydrology(
 - depression_corr:
 
   Character. How depressions in the DEM are removed before the flow
-  directions are derived: `"fill"` (default;
-  [`whitebox::wbt_fill_depressions()`](https://whiteboxr.gishub.org/reference/wbt_fill_depressions.html)),
+  directions are derived: `"fill"`
+  ([`whitebox::wbt_fill_depressions()`](https://whiteboxr.gishub.org/reference/wbt_fill_depressions.html)),
   `"breach"`
   ([`whitebox::wbt_breach_depressions()`](https://whiteboxr.gishub.org/reference/wbt_breach_depressions.html)),
-  or `"none"` for a DEM that is already hydrologically conditioned.
-  `NULL` is read as `"none"`.
+  `"breach_least_cost"`
+  ([`whitebox::wbt_breach_depressions_least_cost()`](https://whiteboxr.gishub.org/reference/wbt_breach_depressions_least_cost.html),
+  which breaches along the path that lowers the DEM least, and fills the
+  depressions it cannot breach within `breach_dist`), or `"none"` for a
+  DEM that is already hydrologically conditioned. Left out, it is
+  `"breach"` after carving or a sloped burn, which change the DEM least
+  that way, and `"fill"` otherwise. `NULL` is read as `"none"`.
+
+- breach_dist:
+
+  Numeric, or `NULL` (default) for 100. Only for
+  `depression_corr = "breach_least_cost"`: the distance, in cells,
+  within which a breach path is searched for.
 
 - extra_attr:
 
@@ -204,6 +219,12 @@ process_hydrology(
 
   Logical. If `TRUE`, progress messages are printed. Default `FALSE`.
 
+- ...:
+
+  Deprecated arguments: `stream_keep_thresh`, `chunk_size`,
+  `stream_keep_burnbuff` and `stream_keep_dembuff`. See the section on
+  trimming.
+
 ## Value
 
 An `ihydro` object: a list whose element `outfile` is the path of the
@@ -218,15 +239,13 @@ and
 The arguments are those of the three functions; their help pages
 describe each step and the layers it writes.
 
-With `stream_keep_thresh`, the DEM-derived streams are trimmed to those
-that follow `burn_streams`. Flow direction, flow accumulation and
-catchments remain those of the DEM. Where a stretch is trimmed away
-below a kept stream, the D8 flow path across it is kept as a *virtual*
-stream, so the network stays connected; see
-[`process_flowdir()`](https://p-schaefer.github.io/ihydro/reference/process_flowdir.md),
-[`generate_vectors()`](https://p-schaefer.github.io/ihydro/reference/generate_vectors.md)
+With `stream_heads`, the streams are the D8 flow paths from given stream
+heads (`"burn_streams"`: the upstream ends of the mapped streams) down
+to the edge of the DEM, and `threshold` is not needed. Where such a flow
+path is away from every mapped stream, it is a *virtual* stream; see
+[`process_flowdir()`](https://p-schaefer.github.io/ihydro/reference/process_flowdir.md)
 and
-[`vignette("stream-keep")`](https://p-schaefer.github.io/ihydro/articles/stream-keep.md).
+[`generate_vectors()`](https://p-schaefer.github.io/ihydro/reference/generate_vectors.md).
 
 ## See also
 
@@ -253,8 +272,6 @@ hydro <- process_hydrology(
   output_filename = file.path(tempdir(), "hydro.gpkg"),
   threshold = 1000L,
   burn_streams = ex_data("streams.shp"),
-  burn_depth = 5,
-  depression_corr = "breach",
   points = ex_data("sites_nc.shp"),
   site_id_col = "site_id",
   snap_distance = 250,

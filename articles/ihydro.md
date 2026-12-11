@@ -88,11 +88,7 @@ hydro_out <- process_hydrology(
   dem = toy_dem,
   output_filename = file.path(ex_loc, "hydrology.gpkg"),
   burn_streams = ex_data("streams.shp"),
-  burn_depth = 5,
-  burn_slope_dist = 500,
-  burn_slope_depth = 5,
   min_length = 10,
-  depression_corr = "breach",
   threshold = 100L,
   points = sites,
   site_id_col = "site_id",
@@ -103,12 +99,12 @@ hydro_out <- process_hydrology(
 )
 
 hydro_out
-#> <ihydro> /tmp/RtmprCiPdY/ihydro_get_started/hydrology.gpkg
+#> <ihydro> /tmp/Rtmpga2Vk5/ihydro_get_started/hydrology.gpkg
 #>   hydro (13):        dem_raw, dem_final, dem_d8, dem_accum_d8, dem_accum_d8_sca, dem_streams_d8, ... (7 more)
 #>   sample_points (2): original_points, snapped_points
 #>   flow_path (2):     ds_flowpaths, us_flowpaths
 #>   pwise_dist (2):    fcon_pwise_dist, funcon_pwise_dist
-#>   meta (3):          site_id_col, unnest_catchment, DEM_Extent
+#>   meta (4):          flowdir_settings, site_id_col, unnest_catchment, DEM_Extent
 #> See summary() for an overview, and read_ihydro() to read a layer.
 ```
 
@@ -121,7 +117,7 @@ gives the size of the network.
 ``` r
 
 summary(hydro_out)
-#> <ihydro> /tmp/RtmprCiPdY/ihydro_get_started/hydrology.gpkg (24.2 MB)
+#> <ihydro> /tmp/Rtmpga2Vk5/ihydro_get_started/hydrology.gpkg (25.0 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30
@@ -129,11 +125,11 @@ summary(hydro_out)
 #> Steps run
 #>                      flow direction, stream network, subbasins, flow paths, pairwise distances
 #> Stream network
-#>   Links              1,247
-#>   Outlets            50
-#>   Stream cells       12,805
-#>   Stream length      450.3 km
-#>   Subbasin area      199.79 km2
+#>   Links              1,303
+#>   Outlets            51
+#>   Stream cells       13,054
+#>   Stream length      458.1 km
+#>   Subbasin area      199.39 km2
 #>   Sampling points    60 (site_id)
 ```
 
@@ -171,17 +167,18 @@ ihydro_layers(hydro_out)
 #> 9        us_flowpaths     Table     flow_path
 #> 10  stream_links_attr     Table         hydro
 #> 11 stream_points_attr     Table         hydro
-#> 12        site_id_col     Table          meta
-#> 13   unnest_catchment     Table          meta
-#> 14    fcon_pwise_dist     Table    pwise_dist
-#> 15  funcon_pwise_dist     Table    pwise_dist
-#> 16     Subbasins_poly    Vector         hydro
-#> 17       stream_lines    Vector         hydro
-#> 18       stream_links    Vector         hydro
-#> 19      stream_points    Vector         hydro
-#> 20         DEM_Extent    Vector          meta
-#> 21    original_points    Vector sample_points
-#> 22     snapped_points    Vector sample_points
+#> 12   flowdir_settings     Table          meta
+#> 13        site_id_col     Table          meta
+#> 14   unnest_catchment     Table          meta
+#> 15    fcon_pwise_dist     Table    pwise_dist
+#> 16  funcon_pwise_dist     Table    pwise_dist
+#> 17     Subbasins_poly    Vector         hydro
+#> 18       stream_lines    Vector         hydro
+#> 19       stream_links    Vector         hydro
+#> 20      stream_points    Vector         hydro
+#> 21         DEM_Extent    Vector          meta
+#> 22    original_points    Vector sample_points
+#> 23     snapped_points    Vector sample_points
 ```
 
 The maps in the rest of this article are made from layers read this way:
@@ -263,12 +260,12 @@ head(fcon)
 #> # A tibble: 6 × 6
 #>   origin destination directed_path_length prop_shared_catchment
 #>   <chr>  <chr>                      <dbl>                 <dbl>
-#> 1 1      1                             0                 1     
-#> 2 10     10                            0                 1     
-#> 3 10     1180                        190.                0.0886
-#> 4 10     1197                        341.                0.0831
-#> 5 10     1196                        413.                0.0764
-#> 6 100    100                           0                 1     
+#> 1 1      1                             0                  1    
+#> 2 10     10                            0                  1    
+#> 3 10     1241                        516.                 0.127
+#> 4 100    100                           0                  1    
+#> 5 100    1172                        172.                 0.296
+#> 6 100    1162                        564.                 0.124
 #> # ℹ 2 more variables: prop_shared_logcatchment <dbl>,
 #> #   undirected_path_length <dbl>
 ```
@@ -396,16 +393,16 @@ site_attributes |>
 #> # A tibble: 60 × 12
 #>    site_id link_id slope_lumped_mean slope_lumped_sd slope_iFLS_mean
 #>    <chr>   <chr>               <dbl>           <dbl>           <dbl>
-#>  1 41      1103.1               2.41            1.56            2.45
-#>  2 1       1088.1               3.02            1.45            3.07
-#>  3 62      103.1                3.04            1.81            3.12
-#>  4 26      140.1                2.84            1.36            2.88
-#>  5 32      1072.1               2.63            1.49            2.67
-#>  6 4       1073.1               3.37            1.74            3.42
-#>  7 43      1078.1               2.95            1.66            2.98
-#>  8 63      176.1                4.92            2.27            5.08
-#>  9 7       1036.1               2.76            1.76            2.83
-#> 10 5       1037.1               2.55            1.61            2.59
+#>  1 41      1159.1               2.38            1.57            2.42
+#>  2 1       1137.1               2.95            1.47            3.00
+#>  3 62      104.1                3.18            1.82            3.26
+#>  4 32      1124.1               2.65            1.49            2.69
+#>  5 26      148.1                2.83            1.35            2.89
+#>  6 4       1122.1               3.34            1.76            3.39
+#>  7 43      1101.1               2.90            1.67            2.92
+#>  8 63      177.1                4.87            2.25            5.04
+#>  9 7       1086.1               2.74            1.77            2.82
+#> 10 5       1082.1               2.51            1.61            2.55
 #> # ℹ 50 more rows
 #> # ℹ 7 more variables: slope_iFLS_sd <dbl>, slope_HAiFLS_mean <dbl>,
 #> #   slope_HAiFLS_sd <dbl>, slope_iFLO_mean <dbl>, slope_iFLO_sd <dbl>,
@@ -492,16 +489,16 @@ autocovariate(hydro_out, data = model_data, response = "value", range = 2000)
 #> # A tibble: 60 × 5
 #>    link_id site_id autocovariate n_neighbours neighbour_weight
 #>    <chr>   <chr>           <dbl>        <int>            <dbl>
-#>  1 1103.1  41               5.56           44            0.815
-#>  2 1088.1  1                2.67           44            1.98 
-#>  3 103.1   62               4.60           44            2.79 
-#>  4 140.1   26               4.19           44            2.18 
-#>  5 1072.1  32               4.34           44            2.05 
-#>  6 1073.1  4                2.44           44            3.40 
-#>  7 1078.1  43               6.06           44            1.87 
-#>  8 176.1   63               4.55           44            4.17 
-#>  9 1036.1  7                2.43           44            3.42 
-#> 10 1037.1  5                2.53           44            2.57 
+#>  1 1159.1  41               5.52           44            0.861
+#>  2 1137.1  1                2.72           44            1.88 
+#>  3 104.1   62               4.59           44            2.80 
+#>  4 1124.1  32               4.35           44            2.12 
+#>  5 148.1   26               4.20           44            2.21 
+#>  6 1122.1  4                2.48           44            3.29 
+#>  7 1101.1  43               5.94           44            1.88 
+#>  8 177.1   63               4.54           44            4.19 
+#>  9 1086.1  7                2.47           44            3.37 
+#> 10 1082.1  5                2.57           44            2.51 
 #> # ℹ 50 more rows
 ```
 

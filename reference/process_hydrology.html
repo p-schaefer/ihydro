@@ -15,7 +15,7 @@ results are written to one GeoPackage."><meta property="og:image" content="https
 
     <a class="navbar-brand me-2" href="../index.html">ihydro</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -68,17 +68,18 @@ results are written to one GeoPackage.</p>
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">process_hydrology</span><span class="op">(</span></span>
 <span>  <span class="va">dem</span>,</span>
 <span>  <span class="va">output_filename</span>,</span>
-<span>  <span class="va">threshold</span>,</span>
+<span>  threshold <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  burn_streams <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  burn_method <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  burn_depth <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  burn_slope_dist <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  burn_slope_depth <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  stream_keep_thresh <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  chunk_size <span class="op">=</span> <span class="fl">250</span>,</span>
-<span>  stream_keep_burnbuff <span class="op">=</span> <span class="fl">25</span>,</span>
-<span>  stream_keep_dembuff <span class="op">=</span> <span class="fl">1</span>,</span>
+<span>  burn_slope_shape <span class="op">=</span> <span class="fl">2</span>,</span>
+<span>  stream_heads <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  virtual_dist <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  min_length <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  depression_corr <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"fill"</span>, <span class="st">"breach"</span>, <span class="st">"none"</span><span class="op">)</span>,</span>
+<span>  depression_corr <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"fill"</span>, <span class="st">"breach"</span>, <span class="st">"breach_least_cost"</span>, <span class="st">"none"</span><span class="op">)</span>,</span>
+<span>  breach_dist <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  extra_attr <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"link_slope"</span>, <span class="st">"cont_slope"</span>, <span class="st">"USChnLn_To"</span>, <span class="st">"Elevation"</span>, <span class="st">"StOrd_Hack"</span>,</span>
 <span>    <span class="st">"StOrd_Str"</span>, <span class="st">"StOrd_Hort"</span>, <span class="st">"StOrd_Shr"</span><span class="op">)</span>,</span>
 <span>  points <span class="op">=</span> <span class="cn">NULL</span>,</span>
@@ -91,7 +92,8 @@ results are written to one GeoPackage.</p>
 <span>  return_products <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  temp_dir <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  compress <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  verbose <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span>  verbose <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -111,7 +113,7 @@ end in <code>.gpkg</code> and not exist yet.</p></dd>
 
 <dt id="arg-threshold">threshold<a class="anchor" aria-label="anchor" href="#arg-threshold"></a></dt>
 <dd><p>Integer. Flow accumulation (number of upstream cells) at
-which a stream starts.</p></dd>
+which a stream starts. Not needed with <code>stream_heads</code>.</p></dd>
 
 
 <dt id="arg-burn-streams">burn_streams<a class="anchor" aria-label="anchor" href="#arg-burn-streams"></a></dt>
@@ -120,47 +122,50 @@ which a stream starts.</p></dd>
 burning. See the section on stream burning.</p></dd>
 
 
+<dt id="arg-burn-method">burn_method<a class="anchor" aria-label="anchor" href="#arg-burn-method"></a></dt>
+<dd><p>Character, or <code>NULL</code> (default). How <code>burn_streams</code> is
+burned: <code>"carve"</code>, <code>"slope"</code>, <code>"trench"</code>, or <code>"none"</code>. <code>NULL</code> is
+<code>"trench"</code> when <code>burn_depth</code> is given, <code>"slope"</code> when <code>burn_slope_dist</code>
+or <code>burn_slope_depth</code> is, and <code>"carve"</code> otherwise.</p></dd>
+
+
 <dt id="arg-burn-depth">burn_depth<a class="anchor" aria-label="anchor" href="#arg-burn-depth"></a></dt>
-<dd><p>Numeric, or <code>NULL</code> (default). Depth of the burn along
-<code>burn_streams</code>, in the elevation units of the DEM.</p></dd>
+<dd><p>Numeric, or <code>NULL</code> (default). Only for the trench burn:
+depth of the burn along <code>burn_streams</code>, in the elevation units of the
+DEM.</p></dd>
 
 
 <dt id="arg-burn-slope-dist">burn_slope_dist<a class="anchor" aria-label="anchor" href="#arg-burn-slope-dist"></a></dt>
-<dd><p>Numeric, or <code>NULL</code> (default). Distance from
-<code>burn_streams</code>, in meters, over which the sloped burn is applied.</p></dd>
+<dd><p>Numeric, or <code>NULL</code> (default). For the sloped and the
+trench burn: distance from <code>burn_streams</code>, in meters, over which the
+slope is applied. <code>NULL</code> is three cells for the sloped burn.</p></dd>
 
 
 <dt id="arg-burn-slope-depth">burn_slope_depth<a class="anchor" aria-label="anchor" href="#arg-burn-slope-depth"></a></dt>
-<dd><p>Numeric, or <code>NULL</code> (default). Depth of the sloped
-burn at <code>burn_streams</code>, in the elevation units of the DEM.</p></dd>
+<dd><p>Numeric, or <code>NULL</code> (default). For the sloped and
+the trench burn: depth of the slope at <code>burn_streams</code>, in the elevation
+units of the DEM. <code>NULL</code> estimates it for the sloped burn.</p></dd>
 
 
-<dt id="arg-stream-keep-thresh">stream_keep_thresh<a class="anchor" aria-label="anchor" href="#arg-stream-keep-thresh"></a></dt>
-<dd><p>Numeric in (0, 1], or <code>NULL</code> (default) to keep
-all DEM-derived streams. The overlap with <code>burn_streams</code> that a piece of a
-DEM-derived stream must exceed to be kept. Needs <code>burn_streams</code>. See the
-section on trimming.</p></dd>
+<dt id="arg-burn-slope-shape">burn_slope_shape<a class="anchor" aria-label="anchor" href="#arg-burn-slope-shape"></a></dt>
+<dd><p>Numeric &gt; 0. Only for the sloped burn: how the burn
+falls off with distance. 1 is a straight slope; above 1, the slope is
+steeper at the stream and levels off towards <code>burn_slope_dist</code>. Default
+2.</p></dd>
 
 
-<dt id="arg-chunk-size">chunk_size<a class="anchor" aria-label="anchor" href="#arg-chunk-size"></a></dt>
-<dd><p>Numeric. Only used with <code>stream_keep_thresh</code>: length, in
-meters, of the pieces each DEM-derived stream link is cut into before its
-overlap with <code>burn_streams</code> is measured. Smaller pieces trim links more
-precisely; a piece is never shorter than one cell. Default 250.</p></dd>
+<dt id="arg-stream-heads">stream_heads<a class="anchor" aria-label="anchor" href="#arg-stream-heads"></a></dt>
+<dd><p>Where the streams start. <code>NULL</code> (default): where the
+flow accumulation reaches <code>threshold</code>. <code>"burn_streams"</code>: at the upstream
+ends of <code>burn_streams</code>. Or the stream heads themselves: a file path, or an
+<code>sf</code>, <code>SpatVector</code> or <code>PackedSpatVector</code> of points. See the section on
+where the streams start.</p></dd>
 
 
-<dt id="arg-stream-keep-burnbuff">stream_keep_burnbuff<a class="anchor" aria-label="anchor" href="#arg-stream-keep-burnbuff"></a></dt>
-<dd><p>Numeric. Only used with <code>stream_keep_thresh</code>:
-half-width, in meters, of the buffer around <code>burn_streams</code> that a
-DEM-derived stream must fall into to count as overlapping. Larger values
-tolerate more positional error in <code>burn_streams</code>. Default 25.</p></dd>
-
-
-<dt id="arg-stream-keep-dembuff">stream_keep_dembuff<a class="anchor" aria-label="anchor" href="#arg-stream-keep-dembuff"></a></dt>
-<dd><p>Numeric. Only used with <code>stream_keep_thresh</code>:
-half-width, in meters, of the buffer around each DEM-derived stream
-piece; its share inside the <code>burn_streams</code> buffer is the piece's overlap.
-Default 1.</p></dd>
+<dt id="arg-virtual-dist">virtual_dist<a class="anchor" aria-label="anchor" href="#arg-virtual-dist"></a></dt>
+<dd><p>Numeric, or <code>NULL</code> (default) for two cells. Only with
+<code>stream_heads</code> and <code>burn_streams</code>: distance from the mapped streams, in
+meters, beyond which a traced stream cell is a virtual stream.</p></dd>
 
 
 <dt id="arg-min-length">min_length<a class="anchor" aria-label="anchor" href="#arg-min-length"></a></dt>
@@ -171,10 +176,22 @@ order tributaries shorter than this, in meters, are removed
 
 <dt id="arg-depression-corr">depression_corr<a class="anchor" aria-label="anchor" href="#arg-depression-corr"></a></dt>
 <dd><p>Character. How depressions in the DEM are removed
-before the flow directions are derived: <code>"fill"</code> (default;
-<code><a href="https://whiteboxr.gishub.org/reference/wbt_fill_depressions.html" class="external-link">whitebox::wbt_fill_depressions()</a></code>), <code>"breach"</code>
-(<code><a href="https://whiteboxr.gishub.org/reference/wbt_breach_depressions.html" class="external-link">whitebox::wbt_breach_depressions()</a></code>), or <code>"none"</code> for a DEM that is
-already hydrologically conditioned. <code>NULL</code> is read as <code>"none"</code>.</p></dd>
+before the flow directions are derived: <code>"fill"</code>
+(<code><a href="https://whiteboxr.gishub.org/reference/wbt_fill_depressions.html" class="external-link">whitebox::wbt_fill_depressions()</a></code>), <code>"breach"</code>
+(<code><a href="https://whiteboxr.gishub.org/reference/wbt_breach_depressions.html" class="external-link">whitebox::wbt_breach_depressions()</a></code>), <code>"breach_least_cost"</code>
+(<code><a href="https://whiteboxr.gishub.org/reference/wbt_breach_depressions_least_cost.html" class="external-link">whitebox::wbt_breach_depressions_least_cost()</a></code>, which breaches along
+the path that lowers the DEM least, and fills the depressions it cannot
+breach within <code>breach_dist</code>), or <code>"none"</code> for a DEM that is already
+hydrologically conditioned. Left out, it is <code>"breach"</code> after carving or
+a sloped burn, which change the DEM least that way, and <code>"fill"</code>
+otherwise. <code>NULL</code> is read as
+<code>"none"</code>.</p></dd>
+
+
+<dt id="arg-breach-dist">breach_dist<a class="anchor" aria-label="anchor" href="#arg-breach-dist"></a></dt>
+<dd><p>Numeric, or <code>NULL</code> (default) for 100. Only for
+<code>depression_corr = "breach_least_cost"</code>: the distance, in cells, within
+which a breach path is searched for.</p></dd>
 
 
 <dt id="arg-extra-attr">extra_attr<a class="anchor" aria-label="anchor" href="#arg-extra-attr"></a></dt>
@@ -248,6 +265,12 @@ WhiteboxTools are compressed. Default <code>FALSE</code>.</p></dd>
 <dd><p>Logical. If <code>TRUE</code>, progress messages are printed. Default
 <code>FALSE</code>.</p></dd>
 
+
+<dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
+<dd><p>Deprecated arguments: <code>stream_keep_thresh</code>, <code>chunk_size</code>,
+<code>stream_keep_burnbuff</code> and <code>stream_keep_dembuff</code>. See the section on
+trimming.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -259,12 +282,11 @@ the GeoPackage. The GeoPackage holds the layers and tables written by
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>The arguments are those of the three functions; their help pages describe
 each step and the layers it writes.</p>
-<p>With <code>stream_keep_thresh</code>, the DEM-derived streams are trimmed to those
-that follow <code>burn_streams</code>. Flow direction, flow accumulation and
-catchments remain those of the DEM. Where a stretch is trimmed away below a
-kept stream, the D8 flow path across it is kept as a <em>virtual</em> stream, so
-the network stays connected; see <code><a href="process_flowdir.html">process_flowdir()</a></code>, <code><a href="generate_vectors.html">generate_vectors()</a></code>
-and <code><a href="../articles/stream-keep.html">vignette("stream-keep")</a></code>.</p>
+<p>With <code>stream_heads</code>, the streams are the D8 flow paths from given stream
+heads (<code>"burn_streams"</code>: the upstream ends of the mapped streams) down to
+the edge of the DEM, and <code>threshold</code> is not needed. Where such a flow path
+is away from every mapped stream, it is a <em>virtual</em> stream; see
+<code><a href="process_flowdir.html">process_flowdir()</a></code> and <code><a href="generate_vectors.html">generate_vectors()</a></code>.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -282,8 +304,6 @@ and <code><a href="../articles/stream-keep.html">vignette("stream-keep")</a></co
 <span class="r-in"><span>  output_filename <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">"hydro.gpkg"</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  threshold <span class="op">=</span> <span class="fl">1000L</span>,</span></span>
 <span class="r-in"><span>  burn_streams <span class="op">=</span> <span class="fu"><a href="ex_data.html">ex_data</a></span><span class="op">(</span><span class="st">"streams.shp"</span><span class="op">)</span>,</span></span>
-<span class="r-in"><span>  burn_depth <span class="op">=</span> <span class="fl">5</span>,</span></span>
-<span class="r-in"><span>  depression_corr <span class="op">=</span> <span class="st">"breach"</span>,</span></span>
 <span class="r-in"><span>  points <span class="op">=</span> <span class="fu"><a href="ex_data.html">ex_data</a></span><span class="op">(</span><span class="st">"sites_nc.shp"</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  site_id_col <span class="op">=</span> <span class="st">"site_id"</span>,</span></span>
 <span class="r-in"><span>  snap_distance <span class="op">=</span> <span class="fl">250</span>,</span></span>

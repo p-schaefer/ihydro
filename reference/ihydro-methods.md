@@ -101,27 +101,25 @@ hydro <- process_hydrology(
   output_filename = tempfile(fileext = ".gpkg"),
   threshold = 500L,
   burn_streams = ex_data("streams.shp"),
-  burn_depth = 5,
-  depression_corr = "breach",
   points = ex_data("sites_nc.shp"),
   site_id_col = "site_id",
   snap_distance = 250, # one site is further than this from a stream,
   break_on_noSnap = FALSE # and is dropped with a warning
 )
-#> Warning: Could not snap: 30
+#> Warning: Could not snap: 23, 30
 
 # print(): the layers of the GeoPackage, by group
 hydro
-#> <ihydro> /tmp/RtmpkYQUEh/file1ef618edbb45.gpkg
+#> <ihydro> /tmp/Rtmpd6Qp7X/file222b68b5be76.gpkg
 #>   hydro (13):        dem_raw, dem_final, dem_d8, dem_accum_d8, dem_accum_d8_sca, dem_streams_d8, ... (7 more)
 #>   sample_points (2): original_points, snapped_points
 #>   flow_path (2):     ds_flowpaths, us_flowpaths
-#>   meta (3):          site_id_col, unnest_catchment, DEM_Extent
+#>   meta (4):          flowdir_settings, site_id_col, unnest_catchment, DEM_Extent
 #> See summary() for an overview, and read_ihydro() to read a layer.
 
 # summary(): the size of the network, and the steps that have been run
 summary(hydro)
-#> <ihydro> /tmp/RtmpkYQUEh/file1ef618edbb45.gpkg (5.0 MB)
+#> <ihydro> /tmp/Rtmpd6Qp7X/file222b68b5be76.gpkg (4.9 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30
@@ -129,19 +127,19 @@ summary(hydro)
 #> Steps run
 #>                      flow direction, stream network, subbasins, flow paths
 #> Stream network
-#>   Links              273
+#>   Links              272
 #>   Outlets            22
-#>   Stream cells       5,560
-#>   Stream length      197.5 km
-#>   Subbasin area      193.79 km2
-#>   Sampling points    59 (site_id)
+#>   Stream cells       5,538
+#>   Stream length      195.1 km
+#>   Subbasin area      193.37 km2
+#>   Sampling points    58 (site_id)
 
 # the numbers behind it, in the units of the CRS
 network <- summary(hydro)$network
 network$links
-#> [1] 273
+#> [1] 272
 network$stream_length / 1000 # km
-#> [1] 197.4545
+#> [1] 195.117
 
 # plot(): a map of the network over the DEM ...
 plot(hydro)
@@ -160,7 +158,7 @@ loi <- process_loi(
   output_filename = tempfile(fileext = ".gpkg")
 )
 summary(loi)
-#> <ihydro> /tmp/RtmpkYQUEh/file1ef6782b9a5d.gpkg (0.4 MB)
+#> <ihydro> /tmp/Rtmpd6Qp7X/file222bbe785a6.gpkg (0.4 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30

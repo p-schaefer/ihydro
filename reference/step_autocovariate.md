@@ -189,15 +189,13 @@ hydro <- process_hydrology(
   output_filename = tempfile(fileext = ".gpkg"),
   threshold = 500L,
   burn_streams = ex_data("streams.shp"),
-  burn_depth = 5,
-  depression_corr = "breach",
   points = ex_data("sites_nc.shp"),
   site_id_col = "site_id",
   snap_distance = 250, # one site is further than this from a stream,
   break_on_noSnap = FALSE, # and is dropped with a warning
   pwise_dist = TRUE
 )
-#> Warning: Could not snap: 30
+#> Warning: Could not snap: 23, 30
 sites <- as.data.frame(ex_data("sites_nc.shp"))[, c("site_id", "value")]
 sites <- sites[sites$site_id != 30, ]
 training <- sites[1:40, ]
@@ -213,20 +211,26 @@ rec <- recipe(value ~ ., data = training) |>
 # Prepared on the training sites: their autocovariates, each from the
 # other training sites
 prepared <- prep(rec, training = training)
+#> Warning: 1 reach of `data` is not in the stream network, and is left out.
+#> ✖ `site_id`: "23"
+#> Warning: 1 row is at a reach that is not in the stream network: its autocovariate is NA.
+#> Warning: 1 reach of `data` is not in the stream network, and is left out.
+#> ✖ `site_id`: "23"
+#> Warning: 1 row is at a reach that is not in the stream network: its autocovariate is NA.
 bake(prepared, new_data = NULL)
 #> # A tibble: 40 × 4
 #>    site_id value autocov_upstream_value autocov_downstream_value
 #>    <chr>   <dbl>                  <dbl>                    <dbl>
-#>  1 1           1                   4.58                     2.93
-#>  2 4           1                   3.40                     3.03
-#>  3 5           1                   4.58                     2.65
-#>  4 7           1                   3.12                     3.01
-#>  5 8           1                   2.08                     3.89
-#>  6 11          2                   2.74                     4.10
-#>  7 12          3                   4.47                     4.64
-#>  8 15          4                   4.32                     4.97
-#>  9 16          5                   4.28                     5.06
-#> 10 17          5                   4.04                     5.22
+#>  1 1           1                   4.49                     2.86
+#>  2 4           1                   3.33                     2.96
+#>  3 5           1                   4.49                     2.62
+#>  4 7           1                   3.08                     2.95
+#>  5 8           1                   2.02                     3.85
+#>  6 11          2                   2.68                     4.07
+#>  7 12          3                   4.46                     4.58
+#>  8 15          4                   4.28                     4.93
+#>  9 16          5                   4.23                     5.02
+#> 10 17          5                   4.01                     5.17
 #> # ℹ 30 more rows
 
 # The held-out sites, from the training sites. Their own response is not
@@ -235,22 +239,22 @@ bake(prepared, new_data = held_out[, "site_id", drop = FALSE])
 #> # A tibble: 18 × 3
 #>    site_id autocov_upstream_value autocov_downstream_value
 #>    <chr>                    <dbl>                    <dbl>
-#>  1 61                        3.28                     6.02
-#>  2 62                        4.58                     4.95
-#>  3 63                        4.58                     5.06
-#>  4 66                        4.58                     5.15
-#>  5 67                        4.58                     4.58
-#>  6 69                        4.58                     4.58
-#>  7 70                        4.58                     4.58
-#>  8 71                        4.58                     4.58
-#>  9 72                        4.58                     4.58
-#> 10 73                        4.58                     4.58
-#> 11 74                        4.58                     4.58
-#> 12 76                        4.58                     4.58
-#> 13 77                        4.58                     4.58
-#> 14 78                        4.58                     4.58
-#> 15 79                        4.58                     4.58
-#> 16 80                        4.58                     4.58
-#> 17 81                        4.58                     4.58
-#> 18 84                        4.58                     4.58
+#>  1 61                        3.23                     5.83
+#>  2 62                        4.49                     4.89
+#>  3 63                        4.49                     5.01
+#>  4 66                        4.49                     5.09
+#>  5 67                        4.49                     4.49
+#>  6 69                        4.49                     4.49
+#>  7 70                        4.49                     4.49
+#>  8 71                        4.49                     4.49
+#>  9 72                        4.49                     4.49
+#> 10 73                        4.49                     4.49
+#> 11 74                        4.49                     4.49
+#> 12 76                        4.49                     4.49
+#> 13 77                        4.49                     4.49
+#> 14 78                        4.49                     4.49
+#> 15 79                        4.49                     4.49
+#> 16 80                        4.49                     4.49
+#> 17 81                        4.49                     4.49
+#> 18 84                        4.49                     4.49
 ```

@@ -15,7 +15,7 @@ are written to the GeoPackage."><meta property="og:image" content="https://p-sch
 
     <a class="navbar-brand me-2" href="../index.html">ihydro</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -147,9 +147,8 @@ through X to a confluence with B, A and B are <code>len(A)/2 + len(X) + len(B)/2
 <code>len(X)</code>. With <code>position = "site_outlet"</code>, the half-lengths of sampled
 links are left out: if A and B are sampled and X is not, A and B are
 <code>len(X)</code> apart, and A is <code>len(J)/2</code> from an unsampled J.</p>
-<p>Distances are rounded to 6 decimal places. In networks trimmed with
-<code>stream_keep_thresh</code> (see <code><a href="process_flowdir.html">process_flowdir()</a></code>), they include the virtual
-streams. <code><a href="../articles/pairwise-distances.html">vignette("pairwise-distances")</a></code> has worked examples.</p>
+<p>Distances are rounded to 6 decimal places. In networks with virtual
+streams (see <code><a href="process_flowdir.html">process_flowdir()</a></code>), they include them. <code><a href="../articles/pairwise-distances.html">vignette("pairwise-distances")</a></code> has worked examples.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -167,8 +166,6 @@ models.</p></div>
 <span class="r-in"><span>  output_filename <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">"hydro.gpkg"</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  threshold <span class="op">=</span> <span class="fl">1000L</span>,</span></span>
 <span class="r-in"><span>  burn_streams <span class="op">=</span> <span class="fu"><a href="ex_data.html">ex_data</a></span><span class="op">(</span><span class="st">"streams.shp"</span><span class="op">)</span>,</span></span>
-<span class="r-in"><span>  burn_depth <span class="op">=</span> <span class="fl">5</span>,</span></span>
-<span class="r-in"><span>  depression_corr <span class="op">=</span> <span class="st">"breach"</span>,</span></span>
 <span class="r-in"><span>  points <span class="op">=</span> <span class="fu"><a href="ex_data.html">ex_data</a></span><span class="op">(</span><span class="st">"sites_nc.shp"</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  site_id_col <span class="op">=</span> <span class="st">"site_id"</span>,</span></span>
 <span class="r-in"><span>  snap_distance <span class="op">=</span> <span class="fl">250</span>,</span></span>

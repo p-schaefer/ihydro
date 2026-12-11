@@ -25,8 +25,6 @@ hydro_out <- process_hydrology(
   dem = ex_data("elev_ned_30m.tif"),
   output_filename = file.path(tempdir(), "network_terms.gpkg"),
   burn_streams = ex_data("streams.shp"),
-  burn_depth = 5,
-  depression_corr = "breach",
   threshold = 500L,
   points = ex_data("sites_nc.shp"),
   site_id_col = "site_id",
@@ -62,10 +60,46 @@ zoom_to <- function(x, buffer = 150) {
   coord_sf(xlim = bb[c(1, 3)], ylim = bb[c(2, 4)], datum = NA, expand = FALSE)
 }
 
-# Label each line half way along it
-line_labels <- function(x, col) {
-  pts <- suppressWarnings(st_line_sample(st_geometry(x), sample = 0.5)) |> st_cast("POINT")
-  st_sf(label = as.character(x[[col]]), geometry = pts)
+# Label each line half way along it, and a little to one side of it, so that
+# the label does not cover the line. Of the two sides, the label goes to the
+# one with more room: the one farther from the other lines. `offset` is the
+# distance from the line (default: 4% of the extent of `x`). The labels are
+# aligned (`hjust`) so that they extend away from their line.
+line_labels <- function(x, col, offset = NULL) {
+  geom <- st_geometry(x)
+  at <- function(share) {
+    pts <- suppressWarnings(st_line_sample(geom, sample = share)) |> st_cast("POINT")
+    st_coordinates(pts)[, 1:2, drop = FALSE]
+  }
+  if (is.null(offset)) {
+    bb <- st_bbox(geom)
+    offset <- 0.04 * max(bb[3] - bb[1], bb[4] - bb[2])
+  }
+  # the direction of the line at its middle, and the direction across it
+  along <- at(0.55) - at(0.45)
+  along <- along / pmax(sqrt(rowSums(along^2)), 1e-9)
+  across <- cbind(along[, 2], -along[, 1])
+  across <- across * ifelse(across[, 1] < 0, -1, 1) # towards the east
+  as_points <- function(xy) st_as_sf(as.data.frame(xy), coords = 1:2, crs = st_crs(x)) |> st_geometry()
+  east <- as_points(at(0.5) + offset * across)
+  west <- as_points(at(0.5) - offset * across)
+
+  # distance from each side to the nearest of the other lines
+  shape <- st_as_text(geom)
+  others <- geom[!duplicated(shape)]
+  room <- function(pts) {
+    d <- matrix(as.numeric(st_distance(pts, others)), nrow = length(pts))
+    d[cbind(seq_along(pts), match(shape, shape[!duplicated(shape)]))] <- Inf
+    apply(d, 1, min)
+  }
+  to_east <- room(east) >= room(west)
+
+  labels <- st_drop_geometry(x)
+  labels$label <- as.character(x[[col]])
+  labels$hjust <- ifelse(to_east, 0, 1)
+  pts <- east
+  pts[!to_east] <- west[!to_east]
+  st_sf(labels, geometry = pts)
 }
 ```
 
@@ -80,7 +114,7 @@ The layers describe the links in different ways:
 | Layer | One row per | Geometry |
 |----|----|----|
 | `stream_lines` | link | the link’s line |
-| `stream_lines_virtual` | link with virtual stream cells | the line along those cells (only in networks trimmed with `stream_keep_thresh`; see [`vignette("stream-keep")`](https://p-schaefer.github.io/ihydro/articles/stream-keep.md)) |
+| `stream_lines_virtual` | link with virtual stream cells | the line along those cells (only in networks with virtual streams: those traced from `stream_heads` with `burn_streams`, or trimmed with the deprecated `stream_keep_thresh`; see [`process_flowdir()`](https://p-schaefer.github.io/ihydro/reference/process_flowdir.md)) |
 | `stream_links` | link | the link’s **pour point**: its downstream-most stream cell |
 | `stream_points` | stream cell | the cell centre |
 | `Subbasins_poly` | link | the **subbasin**: the area draining directly to the link, not through another link |
@@ -165,7 +199,7 @@ ggplot() +
   geom_sf(data = near(lines), colour = "grey75", linewidth = 0.5) +
   geom_sf(data = role_lines, aes(colour = role), linewidth = 1.6) +
   geom_sf(data = links |> filter(link_id %in% roles$link_id), size = 2.4, colour = "black") +
-  geom_sf_label(data = line_labels(role_lines, "link_id"), aes(label = label), size = 3.2, label.size = 0.2) +
+  geom_sf_label(data = line_labels(role_lines, "link_id"), aes(label = label, hjust = hjust), size = 3.2, label.size = 0.2) +
   scale_colour_manual(values = pal[c(1, 2, 3, 6)], name = NULL) +
   zoom_to(focal_catchment) +
   map_theme
@@ -186,7 +220,7 @@ attrs |>
 
 | link_id | trib_id | uslink_id1 | uslink_id2 | dslink_id1 | ustrib_id1 | ustrib_id2 | dstrib_id1 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| 186 | 38 | 38 | 173 | 147 | 38 | 43 | 38 |
+| 187 | 37 | 37 | 175 | 149 | 37 | 41 | 37 |
 
 `dslink_id1` of the upstream links is the focal link, and `uslink_id*`
 of the downstream link includes it.
@@ -219,7 +253,7 @@ trib_labels <- trib_lines |>
 
 ggplot() +
   geom_sf(data = trib_lines, aes(colour = trib_id), linewidth = 1.3, show.legend = FALSE) +
-  geom_sf_label(data = line_labels(trib_labels, "trib_id"), aes(label = label), size = 3, label.size = 0.2) +
+  geom_sf_label(data = line_labels(trib_labels, "trib_id"), aes(label = label, hjust = hjust), size = 3, label.size = 0.2) +
   scale_colour_manual(values = rep(pal, length.out = nlevels(trib_lines$trib_id))) +
   zoom_to(focal_catchment) +
   map_theme
@@ -228,11 +262,11 @@ ggplot() +
 ![](network-terms_files/figure-html/unnamed-chunk-8-1.png)
 
 Each colour is one tributary, labelled with its `trib_id`. The focal
-link is on tributary 38. Of its two upstream links, link 38 continues
-tributary 38, and link 173 starts tributary 43. At a confluence, the
+link is on tributary 37. Of its two upstream links, link 37 continues
+tributary 37, and link 175 starts tributary 41. At a confluence, the
 branch with the longer channel upstream carries the `trib_id` of the
-stem below: here `USChnLn_Fr` is 3.1 km for link 38 and 2.3 km for link
-173. The downstream link is on tributary 38.
+stem below: here `USChnLn_Fr` is 3.1 km for link 37 and 2.2 km for link
+175. The downstream link is on tributary 37.
 
 ## `link_class` and `link_type`
 
@@ -284,19 +318,19 @@ cells |>
 
 | link_class | link_type | stream cells | links (class at the pour point) |
 |---:|:---|---:|---:|
-| 1 | Exterior Link | 3042 | 102 |
-| 2 | Interior Link | 2225 | 88 |
-| 3 | Source Node (head water) | 117 | 2 |
-| 4 | Link Node | 95 | NA |
+| 1 | Exterior Link | 3121 | 104 |
+| 2 | Interior Link | 2124 | 86 |
+| 3 | Source Node (head water) | 117 | 1 |
+| 4 | Link Node | 96 | 1 |
 | 5 | Sink Node | 22 | 22 |
-| 6 | Sample Point | 59 | 59 |
+| 6 | Sample Point | 58 | 58 |
 
 ## Lengths and stream orders
 
 | Column | Meaning |
 |----|----|
 | `link_lngth` | length of the link (m) |
-| `virt_lngth` | length of the part of the link that is a virtual stream (m); 0 unless the network was trimmed with `stream_keep_thresh` (see [`vignette("stream-keep")`](https://p-schaefer.github.io/ihydro/articles/stream-keep.md)). In `stream_points_attr`, `virtual` is 1 for a virtual stream cell |
+| `virt_lngth` | length of the part of the link that is a virtual stream (m); 0 unless the network has virtual streams (see [`process_flowdir()`](https://p-schaefer.github.io/ihydro/reference/process_flowdir.md)). In `stream_points_attr`, `virtual` is 1 for a virtual stream cell |
 | `USChnLn_Fr` | length of the longest channel upstream: the distance along the streams to the farthest channel head (m) |
 | `USChnLn_To` | total length of all channels upstream (m) |
 | `sbbsn_area` | area of the link’s subbasin (m²) |
@@ -322,9 +356,8 @@ order_lines <- near(lines) |>
 ggplot() +
   geom_sf(data = order_lines, aes(colour = value, linewidth = value)) +
   geom_sf_text(
-    data = order_lines |> group_by(order, link_id) |> slice(1) |> ungroup() |>
-      mutate(geom = suppressWarnings(st_line_sample(geom, sample = 0.5))) |> st_cast("POINT"),
-    aes(label = value), size = 2.6, colour = "black"
+    data = line_labels(order_lines, "value"),
+    aes(label = label, hjust = hjust), size = 2.6, colour = "black"
   ) +
   scale_colour_gradient(low = "#9ecae1", high = "#08306b", guide = "none") +
   scale_linewidth(range = c(0.6, 2.2), guide = "none") +
@@ -381,7 +414,7 @@ ggplot() +
   geom_sf(data = family, aes(colour = link_id), linewidth = 1.8) +
   geom_sf(data = links |> filter(link_id %in% family$link_id), size = 2.6) +
   geom_sf(data = sites |> filter(link_id %in% family$link_id), shape = 21, fill = "#f2a600", size = 4) +
-  geom_sf_label(data = line_labels(family, "link_id"), aes(label = label), size = 3.2, label.size = 0.2) +
+  geom_sf_label(data = line_labels(family, "link_id"), aes(label = label, hjust = hjust), size = 3.2, label.size = 0.2) +
   scale_colour_manual(values = pal, name = "link_id") +
   zoom_to(family, 300) +
   map_theme
@@ -401,10 +434,10 @@ attrs |>
 
 | link_id | site_id | link_type     | link_lngth | dslink_id1 | uslink_id1 | uslink_id2 |
 |:--------|:--------|:--------------|-----------:|-----------:|-----------:|-----------:|
-| 12.3    | 41      | Sample Point  |   1093.675 |       12.2 |         NA |         NA |
-| 12.2    | 43      | Sample Point  |   2234.924 |       12.1 |       12.3 |         NA |
-| 12.1    | 44      | Sample Point  |   1376.102 |       12.0 |       12.2 |         NA |
-| 12      | NA      | Exterior Link |    482.132 |      197.1 |       12.1 |         NA |
+| 12.3    | 41      | Sample Point  |  1003.6753 |       12.2 |         NA |         NA |
+| 12.2    | 43      | Sample Point  |  2162.4978 |       12.1 |       12.3 |         NA |
+| 12.1    | 44      | Sample Point  |  1483.6753 |       12.0 |       12.2 |         NA |
+| 12      | NA      | Exterior Link |   506.9848 |      197.1 |       12.1 |         NA |
 
 ## Flow path tables
 
@@ -446,7 +479,7 @@ ggplot() +
 ![](network-terms_files/figure-html/unnamed-chunk-16-1.png)
 
 In blue, the 7 links upstream of the focal link (black dot), itself
-included, with their subbasins: its catchment. In orange, the 16 links
+included, with their subbasins: its catchment. In orange, the 15 links
 below it down to the outlet.
 
 ## Other identifiers

@@ -164,29 +164,27 @@ hydro <- process_hydrology(
   output_filename = tempfile(fileext = ".gpkg"),
   threshold = 500L,
   burn_streams = ex_data("streams.shp"),
-  burn_depth = 5,
-  depression_corr = "breach",
   points = ex_data("sites_nc.shp"),
   site_id_col = "site_id",
   snap_distance = 250, # one site is further than this from a stream,
   break_on_noSnap = FALSE, # and is dropped with a warning
   pwise_dist = TRUE
 )
-#> Warning: Could not snap: 30
+#> Warning: Could not snap: 23, 30
 
 # Distances along the streams between the sampled reaches: one matrix for
 # each network, named after the outlet of the network
 distances <- pairwise_matrix(hydro)
 sapply(distances, dim)
-#>      200 123
-#> [1,]  44  15
-#> [2,]  44  15
+#>      200 120
+#> [1,]  43  15
+#> [2,]  43  15
 round(distances[[1]][1:4, 1:4])
-#>        12.3  20.2 207.1  24.2
-#> 12.3      0 23131 15062 19693
-#> 20.2  23131     0 12694  6306
-#> 207.1 15062 12694     0  9256
-#> 24.2  19693  6306  9256     0
+#>        12.3  19.2 207.1  23.2
+#> 12.3      0 22902 14875 19536
+#> 19.2  22902     0 12492  6269
+#> 207.1 14875 12492     0  9127
+#> 23.2  19536  6269  9127     0
 
 # Between flow-connected sites only: NA for sites on different branches.
 # Shown for one site and some of the sites up- or downstream of it
@@ -194,22 +192,22 @@ flow_connected <- pairwise_matrix(hydro, measure = "flow_connected")[[1]]
 along_the_flow <- head(which(!is.na(flow_connected[1, ])), 5)
 round(flow_connected[along_the_flow, along_the_flow])
 #>       12.3 12.2 12.1 197.1 200.1
-#> 12.3     0 2235 3611  4927  9625
-#> 12.2  2235    0 1376  2692  7391
-#> 12.1  3611 1376    0  1316  6014
-#> 197.1 4927 2692 1316     0  4698
-#> 200.1 9625 7391 6014  4698     0
+#> 12.3     0 2162 3646  4945  9778
+#> 12.2  2162    0 1484  2782  7615
+#> 12.1  3646 1484    0  1299  6131
+#> 197.1 4945 2782 1299     0  4833
+#> 200.1 9778 7615 6131  4833     0
 
 # The share of catchment that two sites do not have in common: 1 on
 # different branches
 shared <- pairwise_matrix(hydro, measure = "shared_catchment")[[1]]
 round(shared[along_the_flow, along_the_flow], 2)
 #>       12.3 12.2 12.1 197.1 200.1
-#> 12.3  0.00 0.69 0.77  0.83  0.98
-#> 12.2  0.69 0.00 0.26  0.47  0.94
-#> 12.1  0.77 0.26 0.00  0.28  0.92
-#> 197.1 0.83 0.47 0.28  0.00  0.90
-#> 200.1 0.98 0.94 0.92  0.90  0.00
+#> 12.3  0.00 0.67 0.78  0.84  0.98
+#> 12.2  0.67 0.00 0.32  0.51  0.95
+#> 12.1  0.78 0.32 0.00  0.28  0.92
+#> 197.1 0.84 0.51 0.28  0.00  0.90
+#> 200.1 0.98 0.95 0.92  0.90  0.00
 
 # Groups of neighbouring sites, for spatial cross-validation. Sites of
 # different networks have no distance along the streams: here they are
@@ -221,7 +219,7 @@ groups <- cutree(hclust(as.dist(all_sites)), k = 5)
 table(groups)
 #> groups
 #>  1  2  3  4  5 
-#> 19  9 16  5 10 
+#> 20  9 14  5 10 
 
 # Each group is then kept together in one fold, e.g. with
 # rsample::group_vfold_cv(data, group = group), after

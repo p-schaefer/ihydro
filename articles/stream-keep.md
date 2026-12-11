@@ -1,5 +1,18 @@
 # Trimming the stream network to mapped streams
 
+> **Deprecated.** Trimming with `stream_keep_thresh` is deprecated, and
+> will be removed. To build a network with the extent of the mapped
+> streams, start the streams at their upstream ends instead, with
+> `stream_heads = "burn_streams"` in
+> [`process_flowdir()`](https://p-schaefer.github.io/ihydro/reference/process_flowdir.md)
+> and
+> [`process_hydrology()`](https://p-schaefer.github.io/ihydro/reference/process_hydrology.md):
+> there is no threshold or overlap to choose, and the network is
+> connected from the start. The trimming arguments described here still
+> work (they are now passed in `...`), with a warning. Virtual streams
+> remain: in a traced network they are the stream cells farther than
+> `virtual_dist` from every mapped stream.
+
 A stream network extracted from a DEM starts wherever flow accumulation
 passes `threshold`. That puts a stream in every valley, whether or not
 water runs there, and the mapped network you trust may differ: headwater
@@ -486,7 +499,7 @@ them in their own colour):
 ``` r
 
 summary(nets$trimmed)
-#> <ihydro> /tmp/RtmpmohZpk/ihydro_stream_keep/trimmed.gpkg (8.2 MB)
+#> <ihydro> /tmp/RtmpZh0yfb/ihydro_stream_keep/trimmed.gpkg (8.2 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30

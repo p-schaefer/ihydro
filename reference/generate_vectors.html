@@ -13,7 +13,7 @@ subbasin. This is the second step of the hydrology workflow."><meta property="og
 
     <a class="navbar-brand me-2" href="../index.html">ihydro</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -195,21 +195,25 @@ are replaced by their centroid.</p>
     <h2 id="virtual-streams">Virtual streams<a class="anchor" aria-label="anchor" href="#virtual-streams"></a></h2>
 
 
-<p>If the network was trimmed to mapped streams (<code>stream_keep_thresh</code> in
-<code><a href="process_flowdir.html">process_flowdir()</a></code>), it can contain <em>virtual</em> streams: D8 flow paths that
-connect a kept stream to the next kept stream below it (or to the edge of
-the DEM) where no stream was mapped. They are part of the network like any
-other stream cell, so links, stream orders, lengths, subbasins and
-distances include them, and they are flagged in the outputs:</p><ul><li><p><code>stream_points_attr$virtual</code> is 1 for a virtual stream cell and 0
+<p>If the streams were traced from the heads of mapped streams
+(<code>stream_heads</code> with <code>burn_streams</code> in <code><a href="process_flowdir.html">process_flowdir()</a></code>), the network
+can contain <em>virtual</em> streams: stretches of the D8 flow paths that are away
+from every mapped stream, where a flow path leaves the mapped stream,
+crosses a gap in the mapping, or runs on below its end. (In networks
+trimmed with the deprecated <code>stream_keep_thresh</code>, they are the flow paths
+that connect a kept stream to the next kept stream below it.) They are part
+of the network like any other stream cell, so links, stream orders,
+lengths, subbasins and distances include them, and they are flagged in the
+outputs:</p><ul><li><p><code>stream_points_attr$virtual</code> is 1 for a virtual stream cell and 0
 otherwise;</p></li>
 <li><p><code>stream_links_attr$virt_lngth</code> is the length of the virtual part of each
 link, in the units of <code>link_lngth</code> (0 for a link without virtual cells,
 <code>link_lngth</code> for a link that is virtual throughout);</p></li>
 <li><p><code>stream_lines_virtual</code> has the lines along the virtual cells, for
 mapping.</p></li>
-</ul><p>Sampling points are not snapped to virtual stream cells. Networks that were
-not trimmed have no virtual streams (<code>virtual</code> and <code>virt_lngth</code> are 0, and
-there is no <code>stream_lines_virtual</code> layer). See <code><a href="../articles/stream-keep.html">vignette("stream-keep")</a></code>.</p>
+</ul><p>Sampling points are not snapped to virtual stream cells. Other networks
+have no virtual streams (<code>virtual</code> and <code>virt_lngth</code> are 0, and there is no
+<code>stream_lines_virtual</code> layer). See <code><a href="../articles/stream-keep.html">vignette("stream-keep")</a></code>.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -224,8 +228,6 @@ the next one, and <code><a href="process_hydrology.html">process_hydrology()</a>
 <span class="r-in"><span>  dem <span class="op">=</span> <span class="fu"><a href="ex_data.html">ex_data</a></span><span class="op">(</span><span class="st">"elev_ned_30m.tif"</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  threshold <span class="op">=</span> <span class="fl">1000L</span>,</span></span>
 <span class="r-in"><span>  burn_streams <span class="op">=</span> <span class="fu"><a href="ex_data.html">ex_data</a></span><span class="op">(</span><span class="st">"streams.shp"</span><span class="op">)</span>,</span></span>
-<span class="r-in"><span>  burn_depth <span class="op">=</span> <span class="fl">5</span>,</span></span>
-<span class="r-in"><span>  depression_corr <span class="op">=</span> <span class="st">"breach"</span>,</span></span>
 <span class="r-in"><span>  output_filename <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">"network.gpkg"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
 <span class="r-in"><span></span></span>

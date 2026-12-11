@@ -37,11 +37,7 @@ hydro_out <- process_hydrology(
   dem = ex_data("elev_ned_30m.tif"),
   output_filename = file.path(ex_loc, "Processed_Hydrology.gpkg"),
   burn_streams = ex_data("streams.shp"),
-  burn_depth = 5,
-  burn_slope_dist = 500,
-  burn_slope_depth = 5,
   min_length = 10,
-  depression_corr = "breach",
   threshold = 100L,
   points = sites,
   site_id_col = "site_id",
@@ -168,12 +164,12 @@ head(pwise_dist)
 #> # A tibble: 6 × 7
 #>   origin destination directed_path_length prop_shared_catchment
 #>   <chr>  <chr>                      <dbl>                 <dbl>
-#> 1 1      1                             0                 1     
-#> 2 10     10                            0                 1     
-#> 3 10     1180                        190.                0.0886
-#> 4 10     1197                        341.                0.0831
-#> 5 10     1196                        413.                0.0764
-#> 6 100    100                           0                 1     
+#> 1 1      1                             0                  1    
+#> 2 10     10                            0                  1    
+#> 3 10     1241                        516.                 0.127
+#> 4 100    100                           0                  1    
+#> 5 100    1172                        172.                 0.296
+#> 6 100    1162                        564.                 0.124
 #> # ℹ 3 more variables: prop_shared_logcatchment <dbl>,
 #> #   undirected_path_length <dbl>, dist_type <chr>
 ```
@@ -301,8 +297,8 @@ position_pairs |>
 
 ![](pairwise-distances_files/figure-html/unnamed-chunk-8-1.png)
 
-Here the two agree closely: the median difference is 287 m and the
-largest 1095 m, against a median distance between sites of 7.4 km. The
+Here the two agree closely: the median difference is 250 m and the
+largest 1184 m, against a median distance between sites of 7.4 km. The
 choice matters most for nearby sites on long links, where half a link
 length is a large share of the distance between them.
 
@@ -323,16 +319,16 @@ site_dist <- pairwise_matrix(hydro_out)
 
 # the number of sites in each network
 sapply(site_dist, nrow)
-#> 971 644 
-#>  45  15
+#> 1118  687 
+#>   45   15
 
 round(site_dist[[1]][1:5, 1:5])
-#>        1103.1 1088.1 103.1 140.1 1072.1
-#> 1103.1      0  22962 14992 19646  16842
-#> 1088.1  22962      0 12655  6194  12258
-#> 103.1   14992  12655     0  9339   6535
-#> 140.1   19646   6194  9339     0   8941
-#> 1072.1  16842  12258  6535  8941      0
+#>        1159.1 1137.1 104.1 1124.1 148.1
+#> 1159.1      0  22902 14990  16778 19524
+#> 1137.1  22902      0 12607  12247  6257
+#> 104.1   14990  12607     0   6483  9229
+#> 1124.1  16778  12247  6483      0  8869
+#> 148.1   19524   6257  9229   8869     0
 ```
 
 The distance is along the streams, whether one site is upstream of the
@@ -352,19 +348,19 @@ less alike.
 flow_connected <- pairwise_matrix(hydro_out, measure = "flow_connected")[[1]]
 along_the_flow <- head(which(!is.na(flow_connected[1, ])), 5)
 round(flow_connected[along_the_flow, along_the_flow])
-#>        1103.1 1078.1 1062.1 1039.1
-#> 1103.1      0   2277   3611   9486
-#> 1078.1   2277      0   1334   7208
-#> 1062.1   3611   1334      0   5875
-#> 1039.1   9486   7208   5875      0
+#>        1159.1 1101.1 1115.1 1118.1
+#> 1159.1      0   2162   3646   9778
+#> 1101.1   2162      0   1484   7615
+#> 1115.1   3646   1484      0   6131
+#> 1118.1   9778   7615   6131      0
 
 shared <- pairwise_matrix(hydro_out, measure = "shared_catchment")[[1]]
 round(shared[along_the_flow, along_the_flow], 2)
-#>        1103.1 1078.1 1062.1 1039.1
-#> 1103.1   0.00   0.69   0.78   0.98
-#> 1078.1   0.69   0.00   0.27   0.94
-#> 1062.1   0.78   0.27   0.00   0.92
-#> 1039.1   0.98   0.94   0.92   0.00
+#>        1159.1 1101.1 1115.1 1118.1
+#> 1159.1   0.00   0.67   0.78   0.98
+#> 1101.1   0.67   0.00   0.32   0.95
+#> 1115.1   0.78   0.32   0.00   0.92
+#> 1118.1   0.98   0.95   0.92   0.00
 ```
 
 To work with all sites at once, the matrices have to be put in one, and
@@ -537,16 +533,16 @@ nearby
 #> # A tibble: 300 × 6
 #>    neighbours        link_id site_id autocovariate n_neighbours neighbour_weight
 #>    <fct>             <chr>   <chr>           <dbl>        <int>            <dbl>
-#>  1 All in-stream ne… 1103.1  41               5.56           44            0.815
-#>  2 All in-stream ne… 1088.1  1                2.67           44            1.98 
-#>  3 All in-stream ne… 103.1   62               4.60           44            2.79 
-#>  4 All in-stream ne… 140.1   26               4.19           44            2.18 
-#>  5 All in-stream ne… 1072.1  32               4.34           44            2.05 
-#>  6 All in-stream ne… 1073.1  4                2.44           44            3.40 
-#>  7 All in-stream ne… 1078.1  43               6.06           44            1.87 
-#>  8 All in-stream ne… 176.1   63               4.55           44            4.17 
-#>  9 All in-stream ne… 1036.1  7                2.43           44            3.42 
-#> 10 All in-stream ne… 1037.1  5                2.53           44            2.57 
+#>  1 All in-stream ne… 1159.1  41               5.52           44            0.861
+#>  2 All in-stream ne… 1137.1  1                2.72           44            1.88 
+#>  3 All in-stream ne… 104.1   62               4.59           44            2.80 
+#>  4 All in-stream ne… 1124.1  32               4.35           44            2.12 
+#>  5 All in-stream ne… 148.1   26               4.20           44            2.21 
+#>  6 All in-stream ne… 1122.1  4                2.48           44            3.29 
+#>  7 All in-stream ne… 1101.1  43               5.94           44            1.88 
+#>  8 All in-stream ne… 177.1   63               4.54           44            4.19 
+#>  9 All in-stream ne… 1086.1  7                2.47           44            3.37 
+#> 10 All in-stream ne… 1082.1  5                2.57           44            2.51 
 #> # ℹ 290 more rows
 ```
 
@@ -590,10 +586,10 @@ nearby |>
 
 | neighbours | sites with neighbours | correlation with the site’s value |
 |:---|---:|---:|
-| All in-stream neighbours | 60 | 0.22 |
-| Flow-connected | 58 | 0.39 |
-| Upstream | 26 | 0.29 |
-| Downstream | 56 | 0.30 |
+| All in-stream neighbours | 60 | 0.20 |
+| Flow-connected | 58 | 0.48 |
+| Upstream | 27 | 0.37 |
+| Downstream | 56 | 0.34 |
 | Straight line | 60 | 0.12 |
 
 In this example the flow-connected neighbours say the most about a site,
@@ -661,26 +657,26 @@ autocovariate(
 #> # A tibble: 20 × 5
 #>    link_id site_id autocovariate n_neighbours neighbour_weight
 #>    <chr>   <chr>           <dbl>        <int>            <dbl>
-#>  1 140.1   26               4.36           31            1.83 
-#>  2 1073.1  4                2.53           31            2.52 
-#>  3 176.1   63               4.51           31            2.93 
-#>  4 1059.1  8                2.75           31            2.49 
-#>  5 1042.1  34               3.89           31            2.72 
-#>  6 1062.1  44               5.87           31            2.21 
-#>  7 1023.1  40               4.16           31            3.47 
-#>  8 1024.1  18               4.30           31            4.11 
-#>  9 1012.1  37               4.18           31            4.30 
-#> 10 988.1   20               5.16           31            4.05 
-#> 11 236.1   23               5.29           31            3.47 
-#> 12 965.1   24               4.72           31            3.13 
-#> 13 268.1   31               5.45           31            3.74 
-#> 14 314.1   59               4.74           31            2.19 
-#> 15 860.1   74               3.81            9            0.916
-#> 16 820.1   78               4.56            9            0.569
-#> 17 431.1   84               3.68            9            1.40 
-#> 18 780.1   77               4.60            9            0.800
-#> 19 500.1   76               4.47            9            1.29 
-#> 20 748.1   85               4.02            9            0.635
+#>  1 148.1   26               4.36           31            1.86 
+#>  2 1122.1  4                2.58           31            2.40 
+#>  3 177.1   63               4.50           31            2.93 
+#>  4 1111.1  8                2.71           31            2.53 
+#>  5 1092.1  34               3.91           31            2.80 
+#>  6 1115.1  44               5.68           31            2.39 
+#>  7 1074.1  40               4.15           31            3.46 
+#>  8 1077.1  18               4.31           31            4.18 
+#>  9 1061.1  37               4.20           31            4.45 
+#> 10 1033.1  20               5.13           31            4.01 
+#> 11 259.1   24               4.51           31            3.44 
+#> 12 1026.1  23               4.97           31            3.95 
+#> 13 275.1   31               5.47           31            3.69 
+#> 14 320.1   59               4.86           31            2.25 
+#> 15 907.1   74               3.74            9            1.09 
+#> 16 866.1   78               4.58            9            0.564
+#> 17 441.1   84               3.61            9            1.62 
+#> 18 458.1   77               4.62            9            0.770
+#> 19 515.1   76               4.48            9            1.27 
+#> 20 790.1   85               4.03            9            0.623
 ```
 
 In cross-validation this has to be repeated in every fold.

@@ -27,7 +27,7 @@
 
     <a class="navbar-brand me-2" href="index.html">ihydro</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -97,8 +97,6 @@
 <span>  dem <span class="op">=</span> <span class="fu"><a href="reference/ex_data.html">ex_data</a></span><span class="op">(</span><span class="st">"elev_ned_30m.tif"</span><span class="op">)</span>,</span>
 <span>  output_filename <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">"hydrology.gpkg"</span><span class="op">)</span>,</span>
 <span>  burn_streams <span class="op">=</span> <span class="fu"><a href="reference/ex_data.html">ex_data</a></span><span class="op">(</span><span class="st">"streams.shp"</span><span class="op">)</span>,</span>
-<span>  burn_depth <span class="op">=</span> <span class="fl">5</span>,</span>
-<span>  depression_corr <span class="op">=</span> <span class="st">"breach"</span>,</span>
 <span>  threshold <span class="op">=</span> <span class="fl">500L</span>, <span class="co"># streams start where 500 cells drain to a cell</span></span>
 <span>  points <span class="op">=</span> <span class="fu"><a href="reference/ex_data.html">ex_data</a></span><span class="op">(</span><span class="st">"sites_nc.shp"</span><span class="op">)</span>,</span>
 <span>  site_id_col <span class="op">=</span> <span class="st">"site_id"</span>,</span>
@@ -109,16 +107,16 @@
 <p>The object returned stands for the GeoPackage. Printing it lists the layers it holds:</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">hydro</span></span>
-<span><span class="co">#&gt; &lt;ihydro&gt; &lt;tempdir&gt;\hydrology.gpkg</span></span>
+<span><span class="co">#&gt; &lt;ihydro&gt; C:\Users\PATRIC~1.SCH\AppData\Local\Temp\RtmpstkC4N\hydrology.gpkg</span></span>
 <span><span class="co">#&gt;   hydro (13):        dem_raw, dem_final, dem_d8, dem_accum_d8, dem_accum_d8_sca, dem_streams_d8, ... (7 more)</span></span>
 <span><span class="co">#&gt;   sample_points (2): original_points, snapped_points</span></span>
 <span><span class="co">#&gt;   flow_path (2):     ds_flowpaths, us_flowpaths</span></span>
-<span><span class="co">#&gt;   meta (3):          site_id_col, unnest_catchment, DEM_Extent</span></span>
+<span><span class="co">#&gt;   meta (4):          flowdir_settings, site_id_col, unnest_catchment, DEM_Extent</span></span>
 <span><span class="co">#&gt; See summary() for an overview, and read_ihydro() to read a layer.</span></span></code></pre></div>
 <p><code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> gives the size of the network and the steps of the workflow that have been run:</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">hydro</span><span class="op">)</span></span>
-<span><span class="co">#&gt; &lt;ihydro&gt; &lt;tempdir&gt;\hydrology.gpkg (5.0 MB)</span></span>
+<span><span class="co">#&gt; &lt;ihydro&gt; C:\Users\PATRIC~1.SCH\AppData\Local\Temp\RtmpstkC4N\hydrology.gpkg (4.9 MB)</span></span>
 <span><span class="co">#&gt; Grid</span></span>
 <span><span class="co">#&gt;   Cells              500 x 450</span></span>
 <span><span class="co">#&gt;   Resolution         30 x 30</span></span>
@@ -126,12 +124,12 @@
 <span><span class="co">#&gt; Steps run</span></span>
 <span><span class="co">#&gt;                      flow direction, stream network, subbasins, flow paths</span></span>
 <span><span class="co">#&gt; Stream network</span></span>
-<span><span class="co">#&gt;   Links              273</span></span>
+<span><span class="co">#&gt;   Links              272</span></span>
 <span><span class="co">#&gt;   Outlets            22</span></span>
-<span><span class="co">#&gt;   Stream cells       5,560</span></span>
-<span><span class="co">#&gt;   Stream length      197.5 km</span></span>
-<span><span class="co">#&gt;   Subbasin area      193.79 km2</span></span>
-<span><span class="co">#&gt;   Sampling points    59 (site_id)</span></span></code></pre></div>
+<span><span class="co">#&gt;   Stream cells       5,538</span></span>
+<span><span class="co">#&gt;   Stream length      195.1 km</span></span>
+<span><span class="co">#&gt;   Subbasin area      193.37 km2</span></span>
+<span><span class="co">#&gt;   Sampling points    58 (site_id)</span></span></code></pre></div>
 <p><code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> maps it:</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">hydro</span><span class="op">)</span></span></code></pre></div>
@@ -139,8 +137,8 @@
 <p>From here:</p>
 <table class="table">
 <colgroup>
-<col width="58%">
-<col width="41%">
+<col width="50%">
+<col width="50%">
 </colgroup>
 <thead><tr>
 <th>To</th>

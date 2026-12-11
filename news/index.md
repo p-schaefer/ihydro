@@ -1,5 +1,82 @@
 # Changelog
 
+## ihydro 0.2.2
+
+### New features
+
+- [`check_streams()`](https://p-schaefer.github.io/ihydro/reference/check_streams.md)
+  reports the problems of a mapped stream layer before it is used: ends
+  that nearly touch another line (gaps), ends that lie on a line that is
+  not split there, crossings, duplicates, loops (braided channels),
+  separate parts, and lines digitized against the direction of the
+  others.
+- [`assess_streams()`](https://p-schaefer.github.io/ihydro/reference/assess_streams.md)
+  compares the derived stream network with the mapped streams: the share
+  of each that lies within a tolerance of the other, the offset between
+  them, the stretches that do not match, and how much the DEM was
+  changed by the burn and the depression correction.
+- [`process_flowdir()`](https://p-schaefer.github.io/ihydro/reference/process_flowdir.md)
+  and
+  [`process_hydrology()`](https://p-schaefer.github.io/ihydro/reference/process_hydrology.md)
+  have a choice of stream burns, `burn_method`:
+  - `"carve"`, the new default, lowers only the cells on the mapped
+    streams, each as far as it needs to be: to just below the ground
+    next to it and the stream cells upstream of it. The DEM then falls
+    all the way along the mapped streams, through road embankments and
+    where a stream was mapped beside its channel. There is no depth or
+    distance to set, and the direction the lines were digitized in is
+    not used;
+  - `"slope"` first lowers the ground within `burn_slope_dist` of a
+    mapped stream, by `burn_slope_depth` at the stream and less with
+    distance from it (`burn_slope_shape`), and then carves. Its width
+    and depth are estimated from the DEM and the mapped streams when
+    they are not given;
+  - `"trench"` is the burn of earlier versions, with `burn_depth`;
+  - `"none"` does not burn, and uses `burn_streams` only for the stream
+    heads.
+- Streams can start at given stream heads instead of at a flow
+  accumulation `threshold`: `stream_heads = "burn_streams"` traces the
+  flow paths from the upstream ends of the mapped streams, and a layer
+  of points gives the heads directly. `threshold` is then not needed.
+  With `burn_streams`, the traced stream cells farther than
+  `virtual_dist` from every mapped stream are flagged as virtual
+  streams.
+- `depression_corr = "breach_least_cost"` breaches depressions along the
+  path that changes the DEM least
+  ([`whitebox::wbt_breach_depressions_least_cost()`](https://whiteboxr.gishub.org/reference/wbt_breach_depressions_least_cost.html),
+  with `breach_dist`), and fills those it cannot breach.
+- The settings of
+  [`process_flowdir()`](https://p-schaefer.github.io/ihydro/reference/process_flowdir.md),
+  including the estimated ones, are stored in the new table
+  `flowdir_settings`.
+
+### Changes in behaviour
+
+- **`burn_streams` without `burn_depth` is now carved or given the
+  sloped burn.** `burn_streams` alone used to be an error, and is now
+  carved. A call with `burn_slope_depth` and `burn_slope_dist` only used
+  to apply a linear slope and smooth the DEM; it now applies the sloped
+  burn with `burn_slope_shape = 2`, carves, and does not smooth. Calls
+  with `burn_depth` are not affected; add `burn_method = "trench"` to
+  the others to burn as before.
+- After carving or a sloped burn, the default of `depression_corr` is
+  `"breach"`. It remains `"fill"` otherwise, and a `depression_corr`
+  that is given is used as it is.
+- A depression correction that WhiteboxTools cannot write is now an
+  error. It used to go unnoticed, and the flow directions were then
+  derived from the uncorrected DEM.
+
+### Deprecated
+
+- Trimming the streams to mapped streams (`stream_keep_thresh`,
+  `chunk_size`, `stream_keep_burnbuff` and `stream_keep_dembuff`) is
+  deprecated in favour of `stream_heads = "burn_streams"`. The four
+  arguments are no longer named arguments of
+  [`process_flowdir()`](https://p-schaefer.github.io/ihydro/reference/process_flowdir.md)
+  and
+  [`process_hydrology()`](https://p-schaefer.github.io/ihydro/reference/process_hydrology.md);
+  they are accepted in `...`, with a warning, and work as before.
+
 ## ihydro 0.2.1
 
 ### Bug fixes
