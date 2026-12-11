@@ -456,8 +456,9 @@
 #'
 #' `dem_final.tif` must have a finite value in every cell of `dem_raw.tif`
 #' that has one, and `NA` in every other cell. It does not when WhiteboxTools
-#' did not recognise the NoData cells (see `.write_wbt_raster()`), and every
-#' layer derived from it would then be wrong.
+#' did not recognise the NoData cells (see `.write_wbt_raster()`) or gave a
+#' cell an elevation that is not finite, and every layer derived from it
+#' would then be wrong.
 #' @param temp_dir Folder of `dem_raw.tif` and `dem_final.tif`.
 #' @noRd
 .check_dem_nodata <- function(temp_dir) {
@@ -468,7 +469,7 @@
     cli::cli_abort(c(
       "The conditioned DEM does not have the NA cells of {.arg dem}.",
       "x" = "{n_wrong} cell{?s} {?is/are} NA in one and not in the other, or not finite.",
-      "i" = "WhiteboxTools did not recognise the NoData cells of the DEM. Please report this."
+      "i" = "WhiteboxTools did not recognise the NoData cells of the DEM, or gave cells an elevation that is not finite. Please report this."
     ))
   }
   invisible(NULL)

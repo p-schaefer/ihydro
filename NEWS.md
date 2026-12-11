@@ -23,6 +23,11 @@
   must be of length >= 1"); `NULL` now means the same, not `"link_slope"`.
   `fasttrib_points()` no longer needs `USChnLn_To`: without it, it orders the
   targets by the length of the farthest channel upstream.
+* `process_flowdir()` and `process_hydrology()` with `depression_corr =
+  "breach"` no longer stop with "The conditioned DEM does not have the NA
+  cells of `dem`" when the DEM has a cell with NoData all around it (a sliver
+  at the edge of a masked DEM). `whitebox::wbt_breach_depressions()` gave
+  such a cell the elevation `Inf`; it now keeps its elevation.
 
 # ihydro 0.2.2
 

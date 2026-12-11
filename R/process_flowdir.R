@@ -349,7 +349,7 @@ process_flowdir <- function(
   }
   if (depression_corr != "none") {
     .say(verbose, "Hydrologically conditioning DEM")
-    settings$breach_dist <- .correct_depressions(depression_corr, breach_dist, temp_dir)
+    settings$breach_dist <- .correct_depressions(depression_corr, breach_dist, temp_dir, gdal_arg)
   }
   # every later layer is derived from dem_final.tif
   .check_dem_nodata(temp_dir)
@@ -1073,9 +1073,16 @@ process_flowdir <- function(
 #' Remove the depressions of `dem_final.tif`
 #'
 #' @param breach_dist Search distance of the least-cost breaching, in cells.
+#' @param gdal_arg Passed to [terra::writeRaster()] when the corrected DEM is
+#'   rewritten (see `.restore_lone_cells()`).
 #' @return The `breach_dist` that was used (`NULL` for the other methods).
 #' @noRd
-.correct_depressions <- function(depression_corr, breach_dist = NULL, temp_dir = whitebox::wbt_wd()) {
+.correct_depressions <- function(
+  depression_corr,
+  breach_dist = NULL,
+  temp_dir = whitebox::wbt_wd(),
+  gdal_arg = NULL
+) {
   if (depression_corr != "breach_least_cost") {
     breach_dist <- NULL
   } else if (is.null(breach_dist)) {
@@ -1101,7 +1108,8 @@ process_flowdir <- function(
     },
     breach = {
       whitebox::wbt_breach_depressions(dem = "dem_final.tif", output = "dem_breached.tif", fill_pits = TRUE)
-      corrected("dem_breached.tif")
+      # the pit filling gives `Inf` to a cell that has no neighbour
+      .restore_lone_cells(corrected("dem_breached.tif"), temp_dir, gdal_arg)
     },
     breach_least_cost = {
       whitebox::wbt_breach_depressions_least_cost(
@@ -1123,8 +1131,45 @@ process_flowdir <- function(
   if (!file.rename(file.path(temp_dir, result), final)) {
     cli::cli_abort("The corrected DEM could not replace {.file {final}}.")
   }
-  unlink(file.path(temp_dir, c("dem_breached.tif", "dem_filled.tif")))
+  unlink(file.path(temp_dir, c("dem_breached.tif", "dem_filled.tif", "dem_restored.tif")))
   invisible(breach_dist)
+}
+
+#' Give the cells without a neighbour the elevation they had
+#'
+#' A cell with elevation whose eight neighbours are all NoData (a sliver at
+#' the edge of a masked DEM) is a pit with no neighbour to be raised to: the
+#' pit filling of `whitebox::wbt_breach_depressions()` sets it to `Inf`. Such
+#' a cell drains nowhere, so it keeps the elevation it had in
+#' `dem_final.tif`. Any other cell that is not finite is left as it is, for
+#' `.check_dem_nodata()` to report.
+#' @param corrected File name of the corrected DEM, in `temp_dir`.
+#' @param temp_dir Folder of `corrected` and of `dem_final.tif`, the DEM
+#'   before the correction.
+#' @param gdal_arg Passed to [terra::writeRaster()].
+#' @return The file name of the DEM to use: `corrected`, or
+#'   `"dem_restored.tif"` when cells were restored.
+#' @noRd
+.restore_lone_cells <- function(corrected, temp_dir, gdal_arg = NULL) {
+  after <- terra::rast(file.path(temp_dir, corrected))
+  highest <- terra::global(after, "max", na.rm = TRUE)[[1]]
+  if (!isTRUE(is.infinite(highest))) {
+    return(corrected)
+  }
+  before <- terra::rast(file.path(temp_dir, "dem_final.tif"))
+  # the cells with elevation in the 3 x 3 cells around each cell: itself only
+  beside <- terra::focal(!is.na(before), w = 3, fun = "sum", na.rm = TRUE)
+  lone <- !is.na(before) & beside == 1 & is.infinite(after)
+  if (!isTRUE(terra::global(lone, "max", na.rm = TRUE)[[1]] > 0)) {
+    return(corrected)
+  }
+  .write_wbt_raster(
+    terra::ifel(lone, before, after),
+    file.path(temp_dir, "dem_restored.tif"),
+    datatype = terra::datatype(after),
+    gdal = gdal_arg
+  )
+  "dem_restored.tif"
 }
 
 #' Extract the streams from the flow accumulation, as `dem_streams_d8.tif`

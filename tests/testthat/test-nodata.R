@@ -156,6 +156,76 @@ test_that(".write_wbt_raster() writes NA as a NoData value WhiteboxTools reads",
   )
 })
 
+# ── Cells with NoData all around them ────────────────────────────────────────
+# A cell with elevation and no neighbour (a sliver at the edge of a masked
+# DEM) is a pit that cannot be raised to a neighbour: the pit filling of
+# wbt_breach_depressions() gave it `Inf`, and process_flowdir() stopped.
+
+test_that(".restore_lone_cells() restores the cells without a neighbour, and no other", {
+  temp_dir <- tempfile()
+  dir.create(temp_dir)
+  before <- terra::rast(nrows = 8, ncols = 8, xmin = 0, xmax = 80, ymin = 0, ymax = 80, crs = "EPSG:32617")
+  terra::values(before) <- NA_real_
+  before[1:3, ] <- rep(c(30, 20, 10), each = 8)
+  before[6, 6] <- 5
+  before[8, 1] <- 4
+  ihydro:::.write_wbt_raster(before, file.path(temp_dir, "dem_final.tif"))
+
+  # nothing to restore: the corrected DEM is used as it is
+  ihydro:::.write_wbt_raster(before - 1, file.path(temp_dir, "corrected.tif"))
+  expect_identical(ihydro:::.restore_lone_cells("corrected.tif", temp_dir), "corrected.tif")
+  expect_false(file.exists(file.path(temp_dir, "dem_restored.tif")))
+
+  # the two lone cells (one in a corner of the raster) get their elevation
+  # back; an infinite cell that has neighbours is not touched
+  after <- before - 1
+  after[6, 6] <- Inf
+  after[8, 1] <- Inf
+  after[2, 4] <- Inf
+  ihydro:::.write_wbt_raster(after, file.path(temp_dir, "corrected.tif"), datatype = "FLT8S")
+  expect_identical(ihydro:::.restore_lone_cells("corrected.tif", temp_dir), "dem_restored.tif")
+  restored <- terra::rast(file.path(temp_dir, "dem_restored.tif"))
+  expect_identical(terra::datatype(restored), "FLT8S")
+  expect_equal(restored[6, 6][1, 1], 5)
+  expect_equal(restored[8, 1][1, 1], 4)
+  expect_identical(restored[2, 4][1, 1], Inf)
+  expected <- terra::values(after, mat = FALSE)
+  changed <- terra::cellFromRowCol(after, c(6, 8), c(6, 1))
+  expect_equal(terra::values(restored, mat = FALSE)[-changed], expected[-changed])
+
+  # only an infinite cell with neighbours: nothing is restored
+  after[6, 6] <- 4
+  after[8, 1] <- 3
+  ihydro:::.write_wbt_raster(after, file.path(temp_dir, "corrected.tif"))
+  unlink(file.path(temp_dir, "dem_restored.tif"))
+  expect_identical(ihydro:::.restore_lone_cells("corrected.tif", temp_dir), "corrected.tif")
+})
+
+test_that("process_flowdir() keeps a cell with NoData all around it when breaching", {
+  skip_on_cran()
+  skip_if_not_installed("whitebox")
+  dem <- .masked_dem()
+  # two cells in the masked corners of the raster, away from the study area
+  lone <- dem
+  cells <- terra::cellFromRowCol(lone, c(3, terra::nrow(lone) - 2), c(3, terra::ncol(lone) - 2))
+  stopifnot(all(is.na(lone[cells][, 1])))
+  elevation <- terra::global(dem, "min", na.rm = TRUE)[[1]] + c(1, 2)
+  lone[cells] <- elevation
+
+  for (depression_corr in c("breach", "fill", "breach_least_cost")) {
+    x <- ihydro::process_flowdir(
+      dem = lone,
+      threshold = 200L,
+      depression_corr = depression_corr,
+      output_filename = tempfile(fileext = ".gpkg"),
+      verbose = FALSE
+    )
+    v <- .expect_mask_kept(x, lone)
+    expect_equal(v$final[cells], elevation, tolerance = 1e-6, label = depression_corr)
+    expect_equal(v$raw[cells], elevation, tolerance = 1e-6, label = depression_corr)
+  }
+})
+
 # ── The same results whether terra works in memory or on disk ────────────────
 # terra keeps a small raster in memory and a large one in temporary files, and
 # writes the two differently: an NA cell of a file-backed raster is written
