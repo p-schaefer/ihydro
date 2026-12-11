@@ -44,8 +44,6 @@ hydro_out <- process_hydrology(
   dem = ex_data("elev_ned_30m.tif"),
   output_filename = file.path(tempdir(), "network_terms.gpkg"),
   burn_streams = ex_data("streams.shp"),
-  burn_depth = 5,
-  depression_corr = "breach",
   threshold = 500L,
   points = ex_data("sites_nc.shp"),
   site_id_col = "site_id",
@@ -80,10 +78,46 @@ zoom_to <- function(x, buffer = 150) {
   coord_sf(xlim = bb[c(1, 3)], ylim = bb[c(2, 4)], datum = NA, expand = FALSE)
 }
 
-# Label each line half way along it
-line_labels <- function(x, col) {
-  pts <- suppressWarnings(st_line_sample(st_geometry(x), sample = 0.5)) |> st_cast("POINT")
-  st_sf(label = as.character(x[[col]]), geometry = pts)
+# Label each line half way along it, and a little to one side of it, so that
+# the label does not cover the line. Of the two sides, the label goes to the
+# one with more room: the one farther from the other lines. `offset` is the
+# distance from the line (default: 4% of the extent of `x`). The labels are
+# aligned (`hjust`) so that they extend away from their line.
+line_labels <- function(x, col, offset = NULL) {
+  geom <- st_geometry(x)
+  at <- function(share) {
+    pts <- suppressWarnings(st_line_sample(geom, sample = share)) |> st_cast("POINT")
+    st_coordinates(pts)[, 1:2, drop = FALSE]
+  }
+  if (is.null(offset)) {
+    bb <- st_bbox(geom)
+    offset <- 0.04 * max(bb[3] - bb[1], bb[4] - bb[2])
+  }
+  # the direction of the line at its middle, and the direction across it
+  along <- at(0.55) - at(0.45)
+  along <- along / pmax(sqrt(rowSums(along^2)), 1e-9)
+  across <- cbind(along[, 2], -along[, 1])
+  across <- across * ifelse(across[, 1] < 0, -1, 1) # towards the east
+  as_points <- function(xy) st_as_sf(as.data.frame(xy), coords = 1:2, crs = st_crs(x)) |> st_geometry()
+  east <- as_points(at(0.5) + offset * across)
+  west <- as_points(at(0.5) - offset * across)
+
+  # distance from each side to the nearest of the other lines
+  shape <- st_as_text(geom)
+  others <- geom[!duplicated(shape)]
+  room <- function(pts) {
+    d <- matrix(as.numeric(st_distance(pts, others)), nrow = length(pts))
+    d[cbind(seq_along(pts), match(shape, shape[!duplicated(shape)]))] <- Inf
+    apply(d, 1, min)
+  }
+  to_east <- room(east) >= room(west)
+
+  labels <- st_drop_geometry(x)
+  labels$label <- as.character(x[[col]])
+  labels$hjust <- ifelse(to_east, 0, 1)
+  pts <- east
+  pts[!to_east] <- west[!to_east]
+  st_sf(labels, geometry = pts)
 }
 ```
 
@@ -98,7 +132,7 @@ The layers describe the links in different ways:
 | Layer | One row per | Geometry |
 |---|---|---|
 | `stream_lines` | link | the link's line |
-| `stream_lines_virtual` | link with virtual stream cells | the line along those cells (only in networks trimmed with `stream_keep_thresh`; see `vignette("stream-keep")`) |
+| `stream_lines_virtual` | link with virtual stream cells | the line along those cells (only in networks with virtual streams: those traced from `stream_heads` with `burn_streams`, or trimmed with the deprecated `stream_keep_thresh`; see `process_flowdir()`) |
 | `stream_links` | link | the link's **pour point**: its downstream-most stream cell |
 | `stream_points` | stream cell | the cell centre |
 | `Subbasins_poly` | link | the **subbasin**: the area draining directly to the link, not through another link |
@@ -178,7 +212,7 @@ ggplot() +
   geom_sf(data = near(lines), colour = "grey75", linewidth = 0.5) +
   geom_sf(data = role_lines, aes(colour = role), linewidth = 1.6) +
   geom_sf(data = links |> filter(link_id %in% roles$link_id), size = 2.4, colour = "black") +
-  geom_sf_label(data = line_labels(role_lines, "link_id"), aes(label = label), size = 3.2, label.size = 0.2) +
+  geom_sf_label(data = line_labels(role_lines, "link_id"), aes(label = label, hjust = hjust), size = 3.2, label.size = 0.2) +
   scale_colour_manual(values = pal[c(1, 2, 3, 6)], name = NULL) +
   zoom_to(focal_catchment) +
   map_theme
@@ -223,7 +257,7 @@ trib_labels <- trib_lines |>
 
 ggplot() +
   geom_sf(data = trib_lines, aes(colour = trib_id), linewidth = 1.3, show.legend = FALSE) +
-  geom_sf_label(data = line_labels(trib_labels, "trib_id"), aes(label = label), size = 3, label.size = 0.2) +
+  geom_sf_label(data = line_labels(trib_labels, "trib_id"), aes(label = label, hjust = hjust), size = 3, label.size = 0.2) +
   scale_colour_manual(values = rep(pal, length.out = nlevels(trib_lines$trib_id))) +
   zoom_to(focal_catchment) +
   map_theme
@@ -297,7 +331,7 @@ cells |>
 | Column | Meaning |
 |---|---|
 | `link_lngth` | length of the link (m) |
-| `virt_lngth` | length of the part of the link that is a virtual stream (m); 0 unless the network was trimmed with `stream_keep_thresh` (see `vignette("stream-keep")`). In `stream_points_attr`, `virtual` is 1 for a virtual stream cell |
+| `virt_lngth` | length of the part of the link that is a virtual stream (m); 0 unless the network has virtual streams (see `process_flowdir()`). In `stream_points_attr`, `virtual` is 1 for a virtual stream cell |
 | `USChnLn_Fr` | length of the longest channel upstream: the distance along the streams to the farthest channel head (m) |
 | `USChnLn_To` | total length of all channels upstream (m) |
 | `sbbsn_area` | area of the link's subbasin (m²) |
@@ -322,9 +356,8 @@ order_lines <- near(lines) |>
 ggplot() +
   geom_sf(data = order_lines, aes(colour = value, linewidth = value)) +
   geom_sf_text(
-    data = order_lines |> group_by(order, link_id) |> slice(1) |> ungroup() |>
-      mutate(geom = suppressWarnings(st_line_sample(geom, sample = 0.5))) |> st_cast("POINT"),
-    aes(label = value), size = 2.6, colour = "black"
+    data = line_labels(order_lines, "value"),
+    aes(label = label, hjust = hjust), size = 2.6, colour = "black"
   ) +
   scale_colour_gradient(low = "#9ecae1", high = "#08306b", guide = "none") +
   scale_linewidth(range = c(0.6, 2.2), guide = "none") +
@@ -373,7 +406,7 @@ ggplot() +
   geom_sf(data = family, aes(colour = link_id), linewidth = 1.8) +
   geom_sf(data = links |> filter(link_id %in% family$link_id), size = 2.6) +
   geom_sf(data = sites |> filter(link_id %in% family$link_id), shape = 21, fill = "#f2a600", size = 4) +
-  geom_sf_label(data = line_labels(family, "link_id"), aes(label = label), size = 3.2, label.size = 0.2) +
+  geom_sf_label(data = line_labels(family, "link_id"), aes(label = label, hjust = hjust), size = 3.2, label.size = 0.2) +
   scale_colour_manual(values = pal, name = "link_id") +
   zoom_to(family, 300) +
   map_theme

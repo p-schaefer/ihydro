@@ -10,12 +10,11 @@
 #' The arguments are those of the three functions; their help pages describe
 #' each step and the layers it writes.
 #'
-#' With `stream_keep_thresh`, the DEM-derived streams are trimmed to those
-#' that follow `burn_streams`. Flow direction, flow accumulation and
-#' catchments remain those of the DEM. Where a stretch is trimmed away below a
-#' kept stream, the D8 flow path across it is kept as a *virtual* stream, so
-#' the network stays connected; see [process_flowdir()], [generate_vectors()]
-#' and `vignette("stream-keep")`.
+#' With `stream_heads`, the streams are the D8 flow paths from given stream
+#' heads (`"burn_streams"`: the upstream ends of the mapped streams) down to
+#' the edge of the DEM, and `threshold` is not needed. Where such a flow path
+#' is away from every mapped stream, it is a *virtual* stream; see
+#' [process_flowdir()] and [generate_vectors()].
 #'
 #' @inheritParams process_flowdir
 #' @inheritParams generate_vectors
@@ -40,8 +39,6 @@
 #'   output_filename = file.path(tempdir(), "hydro.gpkg"),
 #'   threshold = 1000L,
 #'   burn_streams = ex_data("streams.shp"),
-#'   burn_depth = 5,
-#'   depression_corr = "breach",
 #'   points = ex_data("sites_nc.shp"),
 #'   site_id_col = "site_id",
 #'   snap_distance = 250,
@@ -61,17 +58,18 @@
 process_hydrology <- function(
   dem,
   output_filename,
-  threshold,
+  threshold = NULL,
   burn_streams = NULL,
+  burn_method = NULL,
   burn_depth = NULL,
   burn_slope_dist = NULL,
   burn_slope_depth = NULL,
-  stream_keep_thresh = NULL,
-  chunk_size = 250,
-  stream_keep_burnbuff = 25,
-  stream_keep_dembuff = 1,
+  burn_slope_shape = 2,
+  stream_heads = NULL,
+  virtual_dist = NULL,
   min_length = NULL,
-  depression_corr = c("fill", "breach", "none"),
+  depression_corr = c("fill", "breach", "breach_least_cost", "none"),
+  breach_dist = NULL,
   extra_attr = c(
     "link_slope",
     "cont_slope",
@@ -92,16 +90,24 @@ process_hydrology <- function(
   return_products = FALSE,
   temp_dir = NULL,
   compress = FALSE,
-  verbose = FALSE
+  verbose = FALSE,
+  ...
 ) {
   # ── Check every step's arguments before the first step starts ──────────
+  # the deprecated trimming arguments are checked (and warned about) by
+  # process_flowdir()
   threshold <- .check_flowdir_args(
     threshold = threshold,
     burn_streams = burn_streams,
+    burn_method = burn_method,
     burn_depth = burn_depth,
     burn_slope_dist = burn_slope_dist,
     burn_slope_depth = burn_slope_depth,
-    min_length = min_length
+    burn_slope_shape = burn_slope_shape,
+    stream_heads = stream_heads,
+    virtual_dist = virtual_dist,
+    min_length = min_length,
+    breach_dist = breach_dist
   )
   .check_flag(return_products)
   .check_flag(compress)
@@ -124,7 +130,11 @@ process_hydrology <- function(
   output_filename <- normalizePath(output_filename, mustWork = FALSE)
   .check_gpkg_path(output_filename)
   extra_attr <- match.arg(extra_attr, several.ok = TRUE)
-  depression_corr <- .match_depression_corr(depression_corr)
+  depression_corr <- .match_depression_corr(
+    depression_corr,
+    burned = !is.null(burn_streams) &&
+      .match_burn_method(burn_method, burn_depth, burn_slope_dist, burn_slope_depth) %in% c("carve", "slope")
+  )
 
   # ── Pipeline ────────────────────────────────────────────────────────────
   .say(verbose, "Processing flow direction")
@@ -132,20 +142,22 @@ process_hydrology <- function(
     dem = dem,
     threshold = threshold,
     burn_streams = burn_streams,
+    burn_method = burn_method,
     burn_depth = burn_depth,
     burn_slope_dist = burn_slope_dist,
     burn_slope_depth = burn_slope_depth,
-    stream_keep_thresh = stream_keep_thresh,
-    chunk_size = chunk_size,
-    stream_keep_burnbuff = stream_keep_burnbuff,
-    stream_keep_dembuff = stream_keep_dembuff,
+    burn_slope_shape = burn_slope_shape,
+    stream_heads = stream_heads,
+    virtual_dist = virtual_dist,
     min_length = min_length,
     depression_corr = depression_corr,
+    breach_dist = breach_dist,
     return_products = return_products,
     output_filename = output_filename,
     temp_dir = temp_dir,
     compress = compress,
-    verbose = verbose
+    verbose = verbose,
+    ...
   )
 
   .say(verbose, "Generating vectors")

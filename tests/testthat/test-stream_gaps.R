@@ -188,7 +188,8 @@ test_that("fasttrib_points() accepts mem_fraction at its bounds (issue 16)", {
   dir.create(wd, recursive = TRUE)
 
   build <- function(name, ...) {
-    x <- ihydro::process_flowdir(
+    # stream_keep_thresh is deprecated, and warns
+    x <- suppressWarnings(ihydro::process_flowdir(
       dem = ihydro::ex_data("elev_ned_30m.tif"),
       burn_streams = ihydro::ex_data("streams.shp"),
       burn_depth = 5,
@@ -197,7 +198,7 @@ test_that("fasttrib_points() accepts mem_fraction at its bounds (issue 16)", {
       output_filename = file.path(wd, name),
       temp_dir = file.path(wd, paste0("tmp_", name)),
       ...
-    )
+    ))
     w <- character()
     x <- withCallingHandlers(
       ihydro::generate_vectors(

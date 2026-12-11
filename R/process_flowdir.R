@@ -9,93 +9,144 @@
 #' @details
 #' The steps, in order: stream burning (with `burn_streams`), depression
 #' correction (`depression_corr`), D8 flow direction and flow accumulation,
-#' stream extraction (`threshold`, `min_length`), and trimming of the streams
-#' to the mapped ones (with `stream_keep_thresh`).
+#' and the streams, which start either where the flow accumulation reaches
+#' `threshold` or at given stream heads (`stream_heads`). The settings that
+#' were used, including those that were estimated, are stored in the table
+#' `flowdir_settings`.
+#'
+#' [check_streams()] reports the problems of a mapped stream layer before it
+#' is used here, and [assess_streams()] measures how well the derived streams
+#' follow it.
 #'
 #' @section Stream burning:
 #' With `burn_streams`, the DEM is lowered along the mapped streams before the
-#' flow directions are derived, in one or both of two ways. At least one of
-#' `burn_depth` and `burn_slope_depth` is needed.
-#' - **Sloped burn** (`burn_slope_depth`, `burn_slope_dist`): cells within
-#'   `burn_slope_dist` of a mapped stream are lowered by `burn_slope_depth` at
-#'   the stream, decreasing linearly to 0 at `burn_slope_dist`. This directs
-#'   surface flow to the nearest mapped stream.
-#' - **Burn along the lines** (`burn_depth`): the cells along the mapped
+#' flow directions are derived. The three methods only use where the lines
+#' are, so they do not depend on the direction the lines were digitized in,
+#' and tolerate small gaps and braided channels.
+#' - **Carving** (`burn_method = "carve"`): only the cells on the mapped
+#'   streams are lowered, each as far as it needs to be and no further: to
+#'   just below the ground next to it and the stream cells upstream of it.
+#'   The DEM then falls all the way along the mapped streams, and no cell on
+#'   them has lower ground beside it for the flow to leave to. A cell that
+#'   already is the lowest ground, below the stream above it, is not changed;
+#'   the embankment of a road the stream passes under is cut by its height;
+#'   a stream mapped up the bank is cut down to the channel beside it. There
+#'   is no depth or distance to set. Which way is downstream is found from
+#'   the DEM: for every cell on the mapped streams, it is the way along them,
+#'   to the edge of the DEM or to the lowest cell of its connected part of
+#'   them, that climbs least. `flowdir_settings` records the share of the
+#'   stream cells that were cut (`burn_carved_share`) and their mean and
+#'   largest lowering (`burn_carved_mean`, `burn_carved_max`).
+#' - **Sloped burn** (`burn_method = "slope"`): the ground within
+#'   `burn_slope_dist` of a mapped stream is first lowered by
+#'   `burn_slope_depth` on the stream, less with distance from it, and not at
+#'   all at `burn_slope_dist`: by
+#'   `burn_slope_depth * (1 - distance / burn_slope_dist)^burn_slope_shape`.
+#'   The mapped streams are then carved as above. The slope leads the surface
+#'   flow beside a mapped stream to it; it changes more of the DEM than
+#'   carving alone. Left out, the width and the depth are set from the DEM:
+#'   - `burn_slope_dist` is three cells: the narrowest slope that reaches
+#'     beyond the cells beside the stream;
+#'   - `burn_slope_depth` is estimated from the terrain across the mapped
+#'     streams. For every cell on a mapped stream, the rise is how far it
+#'     lies above the lowest ground beside it, within `burn_slope_dist`; it
+#'     is 0 where the mapped stream already runs along the lowest ground. The
+#'     depth is the one that leaves the stream lower than the cells next to
+#'     it by the 90th percentile of the rises.
+#' - **Trench burn** (`burn_method = "trench"`): the cells along the mapped
 #'   streams are lowered by `burn_depth`, and the cells just beside them by
-#'   one or two thirds of it, so the burned channel has sloping sides.
+#'   one or two thirds of it. With `burn_slope_depth`, the ground within
+#'   `burn_slope_dist` is first lowered by `burn_slope_depth` at the stream,
+#'   decreasing linearly to 0 at `burn_slope_dist`. At least one of
+#'   `burn_depth` and `burn_slope_depth` is needed. The burned DEM is then
+#'   smoothed with [whitebox::wbt_feature_preserving_smoothing()]. The trench
+#'   holds the flow where it is deeper than the relief around the mapped
+#'   streams.
 #'
-#' The burned DEM is then smoothed with
-#' [whitebox::wbt_feature_preserving_smoothing()].
+#' Without `burn_method`, the method is the one whose settings are given: the
+#' trench burn with `burn_depth`, the sloped burn with `burn_slope_dist` or
+#' `burn_slope_depth` (and no `burn_depth`), and carving otherwise.
+#' `burn_method = "none"` leaves the DEM as it is, and uses `burn_streams`
+#' only for the stream heads and the virtual streams (see below).
 #'
-#' @section Trimming to mapped streams:
-#' With `stream_keep_thresh`, `dem_streams_d8_sub` keeps only the DEM-derived
-#' streams that follow `burn_streams`. Each stream link of `dem_streams_d8` is
-#' cut into pieces of equal length, as close to `chunk_size` meters as the
-#' length of the link allows (a link shorter than 1.5 times `chunk_size` is
-#' one piece). A piece's overlap is the share of its `stream_keep_dembuff`
-#' buffer that lies inside the `stream_keep_burnbuff` buffer of
-#' `burn_streams`. Each link is trimmed from
-#' its upstream end up to the first piece whose overlap exceeds
-#' `stream_keep_thresh`; that piece and everything downstream of it on the
-#' link are kept. Links without such a piece are dropped. Only use this when
-#' `burn_streams` is accurate, and burned deeply enough that the extracted
-#' streams line up with it.
+#' @section Where the streams start:
+#' By default a stream starts where the flow accumulation reaches `threshold`,
+#' wherever that is.
 #'
-#' Trimming changes only which cells count as streams. Flow direction, flow
-#' accumulation and the catchments derived from them are those of the DEM, as
-#' without trimming:
-#' - Where a whole tributary is trimmed away, the stream it joined has no
-#'   confluence there any more. The links above and below the former
-#'   confluence become one link, and its subbasin includes the area of the
-#'   trimmed tributary.
-#' - Where a stretch is trimmed away *below* a kept one (mapped streams
-#'   interrupted by infiltration or buried in urban areas, or mapped a little
-#'   off the DEM valley), the water of the kept stretch still follows its D8
-#'   flow path. That path, down to the next kept stream or to the edge of the
-#'   DEM, is put back into `dem_streams_d8_sub` as a *virtual* stream, so the
-#'   network is never cut into separate parts. The virtual cells are recorded
-#'   in `dem_streams_d8_virtual`, and [generate_vectors()] flags them in its
-#'   outputs.
+#' With `stream_heads`, the streams are instead the D8 flow paths from given
+#' stream heads down to the edge of the DEM. `stream_heads = "burn_streams"`
+#' uses the upstream ends of the mapped streams, so that the network has the
+#' extent of the mapped one; a layer of points gives the heads directly.
+#' `threshold` is not used. The ends of `burn_streams` are found without
+#' regard to the direction the lines were digitized in: every end that
+#' neither meets another line nor lies within one cell of one is a stream
+#' head (see [check_streams()], which lists them as free ends). An end that
+#' nearly touches another line, as at a gap in the mapping, is not.
 #'
-#' See `vignette("stream-keep")` for a worked example.
+#' The traced streams follow the flow directions of the DEM, which need not
+#' follow the mapped streams everywhere. With `burn_streams`, the stream
+#' cells farther than `virtual_dist` from every mapped stream are *virtual*
+#' streams: where the flow path leaves the mapped stream, crosses a gap in the
+#' mapping, or runs on below its end. They are part of the network like any
+#' other stream, are recorded in `dem_streams_d8_virtual`, and are flagged by
+#' [generate_vectors()] in its outputs.
+#'
+#' @section Trimming to mapped streams (deprecated):
+#' `stream_keep_thresh`, `chunk_size`, `stream_keep_burnbuff` and
+#' `stream_keep_dembuff`, which trimmed the streams extracted with `threshold`
+#' to those that follow `burn_streams`, are deprecated in favour of
+#' `stream_heads = "burn_streams"`. They are still accepted in `...`, with a
+#' warning, and work as before; see `vignette("stream-keep")`.
 #'
 #' @param dem The DEM: a file path, or a `SpatRaster` or `PackedSpatRaster`.
 #'   It must have a projected CRS.
 #' @param threshold Integer. Flow accumulation (number of upstream cells) at
-#'   which a stream starts.
+#'   which a stream starts. Not needed with `stream_heads`.
 #' @param burn_streams Mapped streams to burn into the DEM: a file path, or an
 #'   `sf`, `SpatVector` or `PackedSpatVector` of lines. `NULL` (default) for no
 #'   burning. See the section on stream burning.
-#' @param stream_keep_thresh Numeric in (0, 1\], or `NULL` (default) to keep
-#'   all DEM-derived streams. The overlap with `burn_streams` that a piece of a
-#'   DEM-derived stream must exceed to be kept. Needs `burn_streams`. See the
-#'   section on trimming.
-#' @param chunk_size Numeric. Only used with `stream_keep_thresh`: length, in
-#'   meters, of the pieces each DEM-derived stream link is cut into before its
-#'   overlap with `burn_streams` is measured. Smaller pieces trim links more
-#'   precisely; a piece is never shorter than one cell. Default 250.
-#' @param stream_keep_burnbuff Numeric. Only used with `stream_keep_thresh`:
-#'   half-width, in meters, of the buffer around `burn_streams` that a
-#'   DEM-derived stream must fall into to count as overlapping. Larger values
-#'   tolerate more positional error in `burn_streams`. Default 25.
-#' @param stream_keep_dembuff Numeric. Only used with `stream_keep_thresh`:
-#'   half-width, in meters, of the buffer around each DEM-derived stream
-#'   piece; its share inside the `burn_streams` buffer is the piece's overlap.
-#'   Default 1.
-#' @param burn_depth Numeric, or `NULL` (default). Depth of the burn along
-#'   `burn_streams`, in the elevation units of the DEM.
-#' @param burn_slope_dist Numeric, or `NULL` (default). Distance from
-#'   `burn_streams`, in meters, over which the sloped burn is applied.
-#' @param burn_slope_depth Numeric, or `NULL` (default). Depth of the sloped
-#'   burn at `burn_streams`, in the elevation units of the DEM.
+#' @param burn_method Character, or `NULL` (default). How `burn_streams` is
+#'   burned: `"carve"`, `"slope"`, `"trench"`, or `"none"`. `NULL` is
+#'   `"trench"` when `burn_depth` is given, `"slope"` when `burn_slope_dist`
+#'   or `burn_slope_depth` is, and `"carve"` otherwise.
+#' @param burn_depth Numeric, or `NULL` (default). Only for the trench burn:
+#'   depth of the burn along `burn_streams`, in the elevation units of the
+#'   DEM.
+#' @param burn_slope_dist Numeric, or `NULL` (default). For the sloped and the
+#'   trench burn: distance from `burn_streams`, in meters, over which the
+#'   slope is applied. `NULL` is three cells for the sloped burn.
+#' @param burn_slope_depth Numeric, or `NULL` (default). For the sloped and
+#'   the trench burn: depth of the slope at `burn_streams`, in the elevation
+#'   units of the DEM. `NULL` estimates it for the sloped burn.
+#' @param burn_slope_shape Numeric > 0. Only for the sloped burn: how the burn
+#'   falls off with distance. 1 is a straight slope; above 1, the slope is
+#'   steeper at the stream and levels off towards `burn_slope_dist`. Default
+#'   2.
+#' @param stream_heads Where the streams start. `NULL` (default): where the
+#'   flow accumulation reaches `threshold`. `"burn_streams"`: at the upstream
+#'   ends of `burn_streams`. Or the stream heads themselves: a file path, or an
+#'   `sf`, `SpatVector` or `PackedSpatVector` of points. See the section on
+#'   where the streams start.
+#' @param virtual_dist Numeric, or `NULL` (default) for two cells. Only with
+#'   `stream_heads` and `burn_streams`: distance from the mapped streams, in
+#'   meters, beyond which a traced stream cell is a virtual stream.
 #' @param min_length Numeric, or `NULL` (default) to keep all streams. First
 #'   order tributaries shorter than this, in meters, are removed
 #'   ([whitebox::wbt_remove_short_streams()]).
 #' @param depression_corr Character. How depressions in the DEM are removed
-#'   before the flow directions are derived: `"fill"` (default;
-#'   [whitebox::wbt_fill_depressions()]), `"breach"`
-#'   ([whitebox::wbt_breach_depressions()]), or `"none"` for a DEM that is
-#'   already hydrologically conditioned. `NULL` is read as `"none"`.
+#'   before the flow directions are derived: `"fill"`
+#'   ([whitebox::wbt_fill_depressions()]), `"breach"`
+#'   ([whitebox::wbt_breach_depressions()]), `"breach_least_cost"`
+#'   ([whitebox::wbt_breach_depressions_least_cost()], which breaches along
+#'   the path that lowers the DEM least, and fills the depressions it cannot
+#'   breach within `breach_dist`), or `"none"` for a DEM that is already
+#'   hydrologically conditioned. Left out, it is `"breach"` after carving or
+#'   a sloped burn, which change the DEM least that way, and `"fill"`
+#'   otherwise. `NULL` is read as
+#'   `"none"`.
+#' @param breach_dist Numeric, or `NULL` (default) for 100. Only for
+#'   `depression_corr = "breach_least_cost"`: the distance, in cells, within
+#'   which a breach path is searched for.
 #' @param output_filename Character. Path of the GeoPackage to write. It must
 #'   end in `.gpkg` and not exist yet.
 #' @param return_products Logical. If `TRUE`, the rasters are also returned in
@@ -108,6 +159,9 @@
 #'   WhiteboxTools are compressed. Default `FALSE`.
 #' @param verbose Logical. If `TRUE`, progress messages are printed. Default
 #'   `FALSE`.
+#' @param ... Deprecated arguments: `stream_keep_thresh`, `chunk_size`,
+#'   `stream_keep_burnbuff` and `stream_keep_dembuff`. See the section on
+#'   trimming.
 #'
 #' @return An `ihydro` object: a list whose element `outfile` is the path of
 #'   the GeoPackage (see [as.ihydro()]). The GeoPackage holds the rasters
@@ -117,18 +171,20 @@
 #' - `dem_accum_d8`: the D8 flow accumulation, in upstream cells;
 #' - `dem_accum_d8_sca`: the D8 flow accumulation, as specific contributing
 #'   area;
-#' - `dem_streams_d8`: the streams extracted with `threshold` (and
-#'   `min_length`);
-#' - `dem_streams_d8_sub`: the streams the network is built from. Without
-#'   `stream_keep_thresh`, the same as `dem_streams_d8`; with it, the streams
-#'   kept by the trimming and the virtual streams that connect them;
-#' - `dem_streams_d8_virtual`: only with `stream_keep_thresh`: the virtual
-#'   stream cells of `dem_streams_d8_sub` (1; `NA` elsewhere);
+#' - `dem_streams_d8`: the streams extracted with `threshold`, or traced from
+#'   `stream_heads` (less those shorter than `min_length`);
+#' - `dem_streams_d8_sub`: the streams the network is built from: the same as
+#'   `dem_streams_d8` (unless the deprecated trimming was used);
+#' - `dem_streams_d8_virtual`: only for streams traced from `stream_heads`
+#'   with `burn_streams`: the virtual stream cells of `dem_streams_d8_sub`
+#'   (1; `NA` elsewhere);
 #'
-#'   and the polygon `DEM_Extent`.
+#'   the polygon `DEM_Extent`, and the table `flowdir_settings` (`setting`,
+#'   `value`).
 #'
 #' @seealso [process_hydrology()] for the whole workflow in one call,
-#'   [generate_vectors()] for the next step, [read_ihydro()] and
+#'   [generate_vectors()] for the next step, [check_streams()] and
+#'   [assess_streams()] for the mapped streams, [read_ihydro()] and
 #'   [ihydro_layers()] to access the results, and
 #'   [plot()][plot.ihydro] to map them.
 #'
@@ -138,63 +194,70 @@
 #'   dem = ex_data("elev_ned_30m.tif"),
 #'   threshold = 1000L,
 #'   burn_streams = ex_data("streams.shp"),
-#'   burn_depth = 5,
-#'   depression_corr = "breach",
 #'   output_filename = file.path(tempdir(), "flowdir.gpkg")
 #' )
 #'
 #' ihydro_layers(flowdir)
+#' read_ihydro(flowdir, "flowdir_settings") # with what the burn carved
 #'
 #' # The stream cells over the flow accumulation (log10 of the upstream cells)
 #' plot(flowdir, background = "dem_accum_d8")
 #'
-#' # Keep only the DEM streams that follow the mapped streams
-#' trimmed <- process_flowdir(
+#' # Streams that start where the mapped streams do
+#' traced <- process_flowdir(
 #'   dem = ex_data("elev_ned_30m.tif"),
-#'   threshold = 100L,
 #'   burn_streams = ex_data("streams.shp"),
-#'   burn_depth = 5,
-#'   depression_corr = "breach",
-#'   stream_keep_thresh = 0.5,
-#'   output_filename = file.path(tempdir(), "flowdir_trimmed.gpkg")
+#'   stream_heads = "burn_streams",
+#'   output_filename = file.path(tempdir(), "flowdir_traced.gpkg")
 #' )
-#' summary(trimmed) # with the length of the virtual streams
+#' assess_streams(traced, ex_data("streams.shp"))
 #' }
 #'
 #' @export
 process_flowdir <- function(
   dem,
-  threshold,
+  threshold = NULL,
   burn_streams = NULL,
-  stream_keep_thresh = NULL,
-  chunk_size = 250,
-  stream_keep_burnbuff = 25,
-  stream_keep_dembuff = 1,
+  burn_method = NULL,
   burn_depth = NULL,
   burn_slope_dist = NULL,
   burn_slope_depth = NULL,
+  burn_slope_shape = 2,
+  stream_heads = NULL,
+  virtual_dist = NULL,
   min_length = NULL,
-  depression_corr = c("fill", "breach", "none"),
+  depression_corr = c("fill", "breach", "breach_least_cost", "none"),
+  breach_dist = NULL,
   output_filename,
   return_products = FALSE,
   temp_dir = NULL,
   compress = FALSE,
-  verbose = FALSE
+  verbose = FALSE,
+  ...
 ) {
+  keep <- .deprecated_stream_keep(...)
   threshold <- .check_flowdir_args(
     threshold = threshold,
     burn_streams = burn_streams,
+    burn_method = burn_method,
     burn_depth = burn_depth,
     burn_slope_dist = burn_slope_dist,
     burn_slope_depth = burn_slope_depth,
-    min_length = min_length
+    burn_slope_shape = burn_slope_shape,
+    stream_heads = stream_heads,
+    virtual_dist = virtual_dist,
+    min_length = min_length,
+    breach_dist = breach_dist
   )
+  burn_method <- .match_burn_method(burn_method, burn_depth, burn_slope_dist, burn_slope_depth)
   .check_stream_keep_args(
-    stream_keep_thresh,
+    keep$stream_keep_thresh,
     burn_streams,
-    stream_keep_burnbuff,
-    stream_keep_dembuff
+    keep$stream_keep_burnbuff,
+    keep$stream_keep_dembuff,
+    stream_heads = stream_heads
   )
+  .warn_stream_keep(keep)
   .check_flag(return_products)
   .check_flag(compress)
   .check_flag(verbose)
@@ -205,7 +268,10 @@ process_flowdir <- function(
   temp_dir <- .ensure_temp_dir(temp_dir)
   # returned products can still reference files in temp_dir
   on.exit(if (!isTRUE(return_products)) .cleanup_temp_dir(temp_dir), add = TRUE)
-  depression_corr <- .match_depression_corr(depression_corr)
+  depression_corr <- .match_depression_corr(
+    depression_corr,
+    burned = !is.null(burn_streams) && burn_method %in% c("carve", "slope")
+  )
 
   out_dir <- dirname(output_filename)
   if (!dir.exists(out_dir)) {
@@ -234,21 +300,35 @@ process_flowdir <- function(
   }
 
   # ── Condition the DEM: burn the mapped streams, remove depressions ──────
-  if (!is.null(burn_streams)) {
+  settings <- list(
+    burn_method = if (is.null(burn_streams)) "none" else burn_method,
+    depression_corr = depression_corr
+  )
+  mapped <- NULL
+  # the trench burn reads the mapped streams itself
+  if (!is.null(burn_streams) && (burn_method != "trench" || !is.null(stream_heads))) {
+    mapped <- .read_stream_lines(burn_streams, grid = dem, temp_dir = temp_dir, arg = "burn_streams")
+  }
+  if (!is.null(burn_streams) && burn_method != "none") {
     .say(verbose, "Burning Streams into DEM")
-    .burn_dem(
-      dem,
-      burn_streams,
-      burn_depth,
-      burn_slope_dist,
-      burn_slope_depth,
-      temp_dir,
-      gdal_arg
+    burned <- .burn_dem(
+      dem = dem,
+      burn_streams = burn_streams,
+      mapped = mapped,
+      burn_method = burn_method,
+      burn_depth = burn_depth,
+      burn_slope_dist = burn_slope_dist,
+      burn_slope_depth = burn_slope_depth,
+      burn_slope_shape = burn_slope_shape,
+      temp_dir = temp_dir,
+      gdal_arg = gdal_arg,
+      verbose = verbose
     )
+    settings <- c(settings, burned)
   }
   if (depression_corr != "none") {
     .say(verbose, "Hydrologically conditioning DEM")
-    .correct_depressions(depression_corr)
+    settings$breach_dist <- .correct_depressions(depression_corr, breach_dist, temp_dir)
   }
   # every later layer is derived from dem_final.tif
   .check_dem_nodata(temp_dir)
@@ -271,8 +351,20 @@ process_flowdir <- function(
     pntr = TRUE
   )
 
-  .say(verbose, "Extracting streams")
-  .extract_streams(threshold, min_length, temp_dir, verbose)
+  if (is.null(stream_heads)) {
+    .say(verbose, "Extracting streams")
+    .extract_streams(threshold, temp_dir)
+    settings$threshold <- threshold
+  } else {
+    .say(verbose, "Tracing streams from their heads")
+    settings$stream_heads <- .trace_streams(
+      heads = .stream_head_points(stream_heads, mapped, dem, temp_dir, verbose),
+      dem = dem,
+      temp_dir = temp_dir,
+      verbose = verbose
+    )
+  }
+  .remove_short_streams(min_length, temp_dir, verbose)
 
   # ── The streams the network is built from ───────────────────────────────
   raster_files <- c(
@@ -284,26 +376,31 @@ process_flowdir <- function(
     "dem_streams_d8.tif",
     "dem_streams_d8_sub.tif"
   )
-  if (is.null(stream_keep_thresh)) {
+  if (!is.null(keep$stream_keep_thresh)) {
+    .say(verbose, "Trimming DEM streams to match burn_streams")
+    .trim_streams_to_burn(
+      dem = dem,
+      burn_streams = burn_streams,
+      stream_keep_thresh = keep$stream_keep_thresh,
+      chunk_size = keep$chunk_size,
+      stream_keep_burnbuff = keep$stream_keep_burnbuff,
+      stream_keep_dembuff = keep$stream_keep_dembuff,
+      temp_dir = temp_dir,
+      verbose = verbose
+    )
+    raster_files <- c(raster_files, "dem_streams_d8_virtual.tif")
+  } else {
     all_streams <- terra::rast(file.path(temp_dir, "dem_streams_d8.tif"))
     names(all_streams) <- "dem_streams_d8_sub"
     .write_wbt_raster(
       all_streams,
       file.path(temp_dir, "dem_streams_d8_sub.tif")
     )
-  } else {
-    .say(verbose, "Trimming DEM streams to match burn_streams")
-    .trim_streams_to_burn(
-      dem = dem,
-      burn_streams = burn_streams,
-      stream_keep_thresh = stream_keep_thresh,
-      chunk_size = chunk_size,
-      stream_keep_burnbuff = stream_keep_burnbuff,
-      stream_keep_dembuff = stream_keep_dembuff,
-      temp_dir = temp_dir,
-      verbose = verbose
-    )
-    raster_files <- c(raster_files, "dem_streams_d8_virtual.tif")
+    if (!is.null(stream_heads) && !is.null(mapped)) {
+      # traced streams away from every mapped stream are virtual streams
+      settings$virtual_dist <- .flag_unmapped_streams(mapped, virtual_dist, temp_dir, verbose)
+      raster_files <- c(raster_files, "dem_streams_d8_virtual.tif")
+    }
   }
 
   # ── Write the GeoPackage ────────────────────────────────────────────────
@@ -331,6 +428,8 @@ process_flowdir <- function(
     )
   }
 
+  .write_table(output_filename, .settings_table(settings), "flowdir_settings")
+
   output <- list(outfile = output_filename)
   if (return_products) {
     products <- lapply(
@@ -352,36 +451,163 @@ process_flowdir <- function(
 #'
 #' Shared by [process_flowdir()] and [process_hydrology()], which checks them
 #' before it starts so that a mistake is reported at once.
-#' @return `threshold`, as an integer.
+#' @return `threshold`, as an integer (`NULL` when the streams are traced from
+#'   their heads).
 #' @noRd
 .check_flowdir_args <- function(
   threshold,
   burn_streams,
+  burn_method,
   burn_depth,
   burn_slope_dist,
   burn_slope_depth,
+  burn_slope_shape,
+  stream_heads,
+  virtual_dist,
   min_length,
+  breach_dist,
   call = rlang::caller_env()
 ) {
-  if (!is.integer(threshold)) {
-    if (as.integer(threshold) != threshold) {
-      cli::cli_alert_info("{.arg threshold} was converted to an integer.")
+  if (is.null(stream_heads)) {
+    if (is.null(threshold)) {
+      cli::cli_abort(
+        "{.arg threshold} is needed unless {.arg stream_heads} is given.",
+        call = call
+      )
     }
-    threshold <- as.integer(threshold)
+    if (!is.integer(threshold)) {
+      if (as.integer(threshold) != threshold) {
+        cli::cli_alert_info("{.arg threshold} was converted to an integer.")
+      }
+      threshold <- as.integer(threshold)
+    }
+  } else {
+    if (identical(stream_heads, "burn_streams") && is.null(burn_streams)) {
+      cli::cli_abort(
+        "{.code stream_heads = \"burn_streams\"} needs {.arg burn_streams}: the streams whose heads are traced.",
+        call = call
+      )
+    }
+    threshold <- NULL
   }
   if (!is.null(burn_streams)) {
-    if (is.null(burn_depth) && is.null(burn_slope_depth)) {
+    burn_method <- .match_burn_method(burn_method, burn_depth, burn_slope_dist, burn_slope_depth, call = call)
+    if (burn_method == "carve" && !(is.null(burn_depth) && is.null(burn_slope_dist) && is.null(burn_slope_depth))) {
       cli::cli_abort(
-        "{.arg burn_depth} and/or {.arg burn_slope_depth} must be provided when {.arg burn_streams} is present",
+        c(
+          "{.code burn_method = \"carve\"} has no depth or distance to set.",
+          "i" = "{.arg burn_slope_dist} and {.arg burn_slope_depth} belong to {.code burn_method = \"slope\"}, and {.arg burn_depth} to {.code \"trench\"}."
+        ),
+        call = call
+      )
+    }
+    if (burn_method == "trench" && is.null(burn_depth) && is.null(burn_slope_depth)) {
+      cli::cli_abort(
+        "{.arg burn_depth} and/or {.arg burn_slope_depth} must be provided with {.code burn_method = \"trench\"}.",
+        call = call
+      )
+    }
+    if (burn_method == "slope" && !is.null(burn_depth)) {
+      cli::cli_abort(
+        c(
+          "{.arg burn_depth} is the depth of the trench burn, and is not used with {.code burn_method = \"slope\"}.",
+          "i" = "Give the depth of the sloped burn as {.arg burn_slope_depth}, or leave it out to have it estimated."
+        ),
         call = call
       )
     }
     .check_numeric_or_null(burn_depth, call = call)
     .check_numeric_or_null(burn_slope_dist, call = call)
     .check_numeric_or_null(burn_slope_depth, call = call)
+    if (!is.numeric(burn_slope_shape) || length(burn_slope_shape) != 1L || is.na(burn_slope_shape) || burn_slope_shape <= 0) {
+      cli::cli_abort("{.arg burn_slope_shape} must be a single number > 0.", call = call)
+    }
   }
+  .check_numeric_or_null(virtual_dist, call = call)
   .check_numeric_or_null(min_length, call = call)
+  .check_numeric_or_null(breach_dist, call = call)
   threshold
+}
+
+#' Resolve `burn_method`
+#'
+#' `NULL` is the method whose settings are given: the trench burn with
+#' `burn_depth` (its depth), so that calls written before `burn_method`
+#' existed burn as they did; the sloped burn with `burn_slope_dist` or
+#' `burn_slope_depth`; and carving, which has no settings, otherwise.
+#' `"none"` leaves the DEM as it is: the mapped streams are then only used
+#' for the stream heads and the virtual streams.
+#' @noRd
+.match_burn_method <- function(
+  burn_method,
+  burn_depth,
+  burn_slope_dist = NULL,
+  burn_slope_depth = NULL,
+  call = rlang::caller_env()
+) {
+  if (is.null(burn_method)) {
+    if (!is.null(burn_depth)) {
+      return("trench")
+    }
+    if (!is.null(burn_slope_dist) || !is.null(burn_slope_depth)) {
+      return("slope")
+    }
+    return("carve")
+  }
+  rlang::arg_match0(
+    burn_method,
+    c("carve", "slope", "trench", "none"),
+    arg_nm = "burn_method",
+    error_call = call
+  )
+}
+
+#' The arguments of the trimming to mapped streams, now passed in `...`
+#'
+#' `stream_keep_thresh`, `chunk_size`, `stream_keep_burnbuff` and
+#' `stream_keep_dembuff` were arguments of [process_flowdir()] and
+#' [process_hydrology()]. They still work, with a warning
+#' (`.warn_stream_keep()`).
+#' @return A list of the four arguments, with their defaults where not given.
+#' @noRd
+.deprecated_stream_keep <- function(..., call = rlang::caller_env()) {
+  given <- list(...)
+  keep <- list(
+    stream_keep_thresh = NULL,
+    chunk_size = 250,
+    stream_keep_burnbuff = 25,
+    stream_keep_dembuff = 1
+  )
+  if (length(given) == 0L) {
+    return(keep)
+  }
+  unknown <- setdiff(names(given), names(keep))
+  if (is.null(names(given)) || any(names(given) == "") || length(unknown) > 0L) {
+    cli::cli_abort(
+      c(
+        "Unused argument{?s} in {.arg ...}: {.arg {if (length(unknown) > 0L) unknown else 'unnamed'}}.",
+        "i" = "{.arg ...} only takes the deprecated {.arg {names(keep)}}."
+      ),
+      call = call
+    )
+  }
+  keep[names(given)] <- given
+  keep
+}
+
+#' Warn that trimming to mapped streams is deprecated
+#' @noRd
+.warn_stream_keep <- function(keep, call = rlang::caller_env()) {
+  if (!is.null(keep$stream_keep_thresh)) {
+    cli::cli_warn(
+      c(
+        "Trimming streams with {.arg stream_keep_thresh} is deprecated, and will be removed.",
+        "i" = "Use {.code stream_heads = \"burn_streams\"} to start the streams at the heads of the mapped streams."
+      ),
+      call = call
+    )
+  }
+  invisible(NULL)
 }
 
 #' Check the arguments of the trimming to mapped streams
@@ -391,10 +617,17 @@ process_flowdir <- function(
   burn_streams,
   stream_keep_burnbuff,
   stream_keep_dembuff,
+  stream_heads = NULL,
   call = rlang::caller_env()
 ) {
   if (is.null(stream_keep_thresh)) {
     return(invisible(NULL))
+  }
+  if (!is.null(stream_heads)) {
+    cli::cli_abort(
+      "{.arg stream_keep_thresh} cannot be used with {.arg stream_heads}: traced streams are not trimmed.",
+      call = call
+    )
   }
   if (is.null(burn_streams)) {
     cli::cli_abort(
@@ -425,15 +658,17 @@ process_flowdir <- function(
 #' Resolve `depression_corr`
 #'
 #' `NULL` is accepted as `"none"`: it was documented as "no correction"
-#' before `"none"` existed (when it silently meant `"fill"`).
+#' before `"none"` existed (when it silently meant `"fill"`). Left at its
+#' default, it is `"breach"` after carving or a sloped burn (`burned`), which
+#' change the DEM least that way, and `"fill"` otherwise.
 #' @noRd
-.match_depression_corr <- function(depression_corr) {
-  choices <- c("fill", "breach", "none")
+.match_depression_corr <- function(depression_corr, burned = FALSE) {
+  choices <- c("fill", "breach", "breach_least_cost", "none")
   if (is.null(depression_corr)) {
     return("none")
   }
   if (identical(depression_corr, choices)) {
-    return(choices[1])
+    return(if (burned) "breach" else "fill")
   }
   rlang::arg_match0(depression_corr, choices, arg_nm = "depression_corr")
 }
@@ -445,11 +680,267 @@ process_flowdir <- function(
 
 #' Burn the mapped streams into `dem_final.tif`
 #'
-#' Applies whichever of the two burns was asked for: the sloped burn
+#' @param burn_streams The mapped streams as given (the trench burn reads them
+#'   itself); `mapped`: the same as single `sf` lines.
+#' @return A list of the burn settings that were used, including those that
+#'   were estimated.
+#' @noRd
+.burn_dem <- function(
+  dem,
+  burn_streams,
+  mapped,
+  burn_method,
+  burn_depth,
+  burn_slope_dist,
+  burn_slope_depth,
+  burn_slope_shape,
+  temp_dir,
+  gdal_arg,
+  verbose
+) {
+  if (burn_method == "trench") {
+    .burn_trench(
+      dem,
+      burn_streams,
+      burn_depth,
+      burn_slope_dist,
+      burn_slope_depth,
+      temp_dir,
+      gdal_arg
+    )
+    return(list(
+      burn_depth = burn_depth,
+      burn_slope_dist = burn_slope_dist,
+      burn_slope_depth = burn_slope_depth
+    ))
+  }
+
+  burned <- dem
+  slope <- NULL
+  if (burn_method == "slope") {
+    distance <- .distance_to_streams(dem, mapped, temp_dir)
+    if (is.null(burn_slope_dist)) {
+      # three cells: the narrowest slope that spans more than the cells beside
+      # the stream
+      burn_slope_dist <- 3 * max(terra::res(dem))
+    }
+    if (is.null(burn_slope_depth)) {
+      burn_slope_depth <- as.numeric(
+        .estimate_burn_depth(dem, distance, burn_slope_dist, burn_slope_shape, temp_dir)
+      )
+      if (!is.finite(burn_slope_depth)) {
+        cli::cli_abort(c(
+          "The depth of the sloped burn could not be estimated.",
+          "i" = "Give it as {.arg burn_slope_depth}."
+        ))
+      }
+    }
+    .say(
+      verbose,
+      "Sloped burn: {signif(burn_slope_depth, 3)} deep at the streams, to 0 at {signif(burn_slope_dist, 3)} from them"
+    )
+    burned <- dem - .slope_burn(distance, burn_slope_dist, abs(burn_slope_depth), burn_slope_shape)
+    slope <- list(
+      burn_slope_dist = burn_slope_dist,
+      burn_slope_depth = burn_slope_depth,
+      burn_slope_shape = burn_slope_shape
+    )
+  }
+  carved <- .carve_streams(burned, mapped)
+  .say(
+    verbose,
+    "Carved {signif(100 * carved$share, 2)}% of the cells on the mapped streams, by {signif(carved$mean, 3)} on average and {signif(carved$max, 3)} at most"
+  )
+  .write_wbt_raster(burned - carved$lowering, file.path(temp_dir, "dem_final.tif"), gdal = gdal_arg)
+  c(
+    slope,
+    list(
+      burn_carved_share = carved$share,
+      burn_carved_mean = carved$mean,
+      burn_carved_max = carved$max
+    )
+  )
+}
+
+#' Carve the uphill steps along the mapped streams
+#'
+#' A stream runs downhill along the lowest ground, but the DEM along a mapped
+#' stream need not: it rises over the embankment of a road the stream passes
+#' under, and the line may be drawn up the bank or beside the channel of the
+#' DEM. The flow leaves the mapped stream there unless a burn is deeper than
+#' the step is high. Here every cell on a mapped stream is instead lowered,
+#' only where needed and only as far as needed, to just below the ground next
+#' to it and the stream cells upstream of it. The DEM then falls all the way
+#' along the mapped streams, and no cell on them has lower ground beside it
+#' for the flow to leave to.
+#'
+#' Up and down the streams is found from the DEM, not from the lines. The
+#' cells on the mapped streams are joined to their neighbours on them. The
+#' way down from a cell is the path over these cells to the edge of the DEM
+#' whose highest cell is lowest, which is its path in the minimum spanning
+#' tree of the cells (an edge weighs the higher of its two cells) rooted at
+#' the edge of the DEM or at the lowest cell of its connected part of the
+#' streams (the way out of a part that ends at a gap in the mapping).
+#'
+#' @param mapped `sf` lines in the CRS of `dem`.
+#' @return `list(lowering, share, mean, max)`: a `SpatRaster` of how far each
+#'   cell is lowered (0 off the streams), the share of the stream cells
+#'   lowered by more than a hundred times the fall that is added from cell to
+#'   cell (the cells at a step), and the mean and the largest lowering of
+#'   those cells.
+#' @noRd
+.carve_streams <- function(dem, mapped) {
+  cell <- unique(terra::cells(dem, terra::vect(sf::st_geometry(mapped)), touches = TRUE)[, "cell"])
+  z <- terra::extract(dem, cell)[, 1]
+  cell <- cell[!is.na(z)]
+  z <- z[!is.na(z)]
+  n <- length(cell)
+
+  # neighbouring stream cells, and the stream cells at the edge of the DEM
+  pairs <- terra::adjacent(dem, cell, directions = 8, pairs = TRUE)
+  from <- match(pairs[, 1], cell)
+  to <- match(pairs[, 2], cell)
+  off_stream <- unique(pairs[is.na(to), 2])
+  z_off <- terra::extract(dem, off_stream)[, 1]
+  beside_nodata <- off_stream[is.na(z_off)]
+  at_edge <- tabulate(from, n) < 8L | seq_len(n) %in% from[pairs[, 2] %in% beside_nodata]
+  # the lowest ground next to every stream cell
+  z_beside <- z_off[match(pairs[is.na(to), 2], off_stream)]
+  beside <- from[is.na(to)][!is.na(z_beside)]
+  lowest_beside <- rep(Inf, n)
+  lowest_beside[sort(unique(beside))] <- tapply(z_beside[!is.na(z_beside)], beside, min)
+  joined <- !is.na(to) & from < to
+  from <- from[joined]
+  to <- to[joined]
+
+  # The streams can leave over the edge of the DEM, and every connected part
+  # of them at its lowest cell: a part that does not reach the edge, as above
+  # a gap in the mapping, has no other way out, and one that reaches it only
+  # with its headwaters must not be led out there.
+  part <- igraph::components(igraph::make_graph(rbind(from, to), n = n, directed = FALSE))$membership
+  lowest <- vapply(split(seq_len(n), part), function(i) i[which.min(z[i])], integer(1))
+  outlet <- union(which(at_edge), unname(lowest))
+
+  root <- n + 1L
+  graph <- igraph::make_graph(
+    rbind(c(from, outlet), c(to, rep(root, length(outlet)))),
+    n = root,
+    directed = FALSE
+  )
+  weight <- c(pmax(z[from], z[to]), rep(min(z) - 1, length(outlet)))
+  tree <- igraph::as_edgelist(igraph::mst(graph, weights = weight), names = FALSE)
+  down <- .bfs(root, tree[, 1], tree[, 2], roots = root)
+
+  # Every cell is put below the ground next to it and then, from the heads
+  # down, below the cells that drain to it: by the smallest fall that the DEM
+  # (stored as 32-bit numbers) can hold.
+  fall <- max(1e-4, max(abs(z)) * 2^-20)
+  carved <- c(pmin(z, lowest_beside - fall), -Inf)
+  parent <- down$parent
+  for (i in order(down$level[seq_len(n)], decreasing = TRUE)) {
+    below <- parent[i]
+    if (carved[i] - fall < carved[below]) {
+      carved[below] <- carved[i] - fall
+    }
+  }
+  lowered <- z - carved[seq_len(n)]
+
+  lowering <- terra::rasterize(terra::xyFromCell(dem, cell), dem, values = lowered, background = 0)
+  is_step <- lowered > fall * 100
+  list(
+    lowering = lowering,
+    share = mean(is_step),
+    mean = if (any(is_step)) mean(lowered[is_step]) else 0,
+    max = max(lowered)
+  )
+}
+
+#' Distance of every DEM cell from the nearest mapped stream
+#'
+#' @param mapped `sf` lines in the CRS of `dem`.
+#' @return `SpatRaster`, in map units: 0 on the cells that a mapped stream
+#'   touches, `NA` where `dem` is.
+#' @noRd
+.distance_to_streams <- function(dem, mapped, temp_dir) {
+  on_stream <- terra::rasterize(
+    terra::vect(sf::st_geometry(mapped)),
+    dem,
+    field = 1,
+    background = 0,
+    touches = TRUE
+  )
+  .write_wbt_raster(on_stream, file.path(temp_dir, "stream_temp.tif"))
+  whitebox::wbt_euclidean_distance(
+    input = file.path(temp_dir, "stream_temp.tif"),
+    output = file.path(temp_dir, "stream_dist.tif"),
+    verbose_mode = FALSE
+  )
+  terra::mask(terra::rast(file.path(temp_dir, "stream_dist.tif")), dem)
+}
+
+#' How much the sloped burn lowers each cell
+#'
+#' `depth * (1 - distance / dist)^shape` within `dist` of a mapped stream, and
+#' 0 beyond it: `depth` on the streams, falling to 0 at `dist`. With
+#' `shape = 1` the fall is linear; above 1 it is steeper at the streams and
+#' levels off towards `dist`.
+#' @param distance `SpatRaster` from `.distance_to_streams()`.
+#' @return `SpatRaster`.
+#' @noRd
+.slope_burn <- function(distance, dist, depth, shape) {
+  depth * terra::clamp(1 - distance / dist, lower = 0, values = TRUE)^shape
+}
+
+#' Depth of the sloped burn, from the terrain across the mapped streams
+#'
+#' For every cell on a mapped stream, how far it lies above the lowest ground
+#' beside it: the lowest of the cells within `dist` that are nearer to it than
+#' to any other stream cell, which lie across the stream from it and not down
+#' the stream. A burn that leaves the stream cell lower than the cell next to
+#' it by that much makes the mapped stream the lowest ground there, wherever
+#' beside it the lowest ground is. The cell next to the stream is itself
+#' lowered, by `depth * (1 - cell / dist)^shape`, so the depth is
+#' `rise / (1 - (1 - cell / dist)^shape)`, where `rise` is the `prob` quantile
+#' of the rises of the stream cells above the ground beside them.
+#' @param distance `SpatRaster` from `.distance_to_streams()`.
+#' @return The depth, with the quantiles of the rise in `attr(, "rise")`.
+#' @noRd
+.estimate_burn_depth <- function(dem, distance, dist, shape, temp_dir, prob = 0.9) {
+  # every cell gets the number of its nearest stream cell
+  stream_id <- terra::ifel(distance == 0, terra::init(dem, "cell"), 0)
+  .write_wbt_raster(stream_id, file.path(temp_dir, "stream_id.tif"))
+  whitebox::wbt_euclidean_allocation(
+    input = file.path(temp_dir, "stream_id.tif"),
+    output = file.path(temp_dir, "stream_alloc.tif"),
+    verbose_mode = FALSE
+  )
+  # (the tool leaves the stream cells themselves without a value)
+  nearest_stream <- terra::ifel(
+    distance == 0,
+    stream_id,
+    terra::rast(file.path(temp_dir, "stream_alloc.tif"))
+  )
+  lowest_of <- function(cells) {
+    terra::zonal(terra::mask(dem, cells, maskvalues = 0), nearest_stream, fun = "min", na.rm = TRUE)
+  }
+  beside <- lowest_of(distance <= dist)
+  on_stream <- lowest_of(distance == 0)
+  rise <- on_stream[match(beside[, 1], on_stream[, 1]), 2] - beside[, 2]
+
+  cell <- max(terra::res(dem))
+  left_beside <- max(0, 1 - cell / dist)^shape
+  depth <- unname(stats::quantile(rise, prob, na.rm = TRUE)) / (1 - left_beside)
+  attr(depth, "rise") <- stats::quantile(rise, c(0.5, 0.75, 0.9, 0.95), na.rm = TRUE)
+  depth
+}
+
+#' The trench burn: lower the DEM along the mapped streams
+#'
+#' Applies whichever of its two burns was asked for: the linear slope
 #' (`burn_slope_depth`), the burn along the lines (`burn_depth`), or both, and
 #' then smooths the burned DEM.
 #' @noRd
-.burn_dem <- function(
+.burn_trench <- function(
   dem,
   burn_streams,
   burn_depth,
@@ -559,31 +1050,76 @@ process_flowdir <- function(
 }
 
 #' Remove the depressions of `dem_final.tif`
+#'
+#' @param breach_dist Search distance of the least-cost breaching, in cells.
+#' @return The `breach_dist` that was used (`NULL` for the other methods).
 #' @noRd
-.correct_depressions <- function(depression_corr) {
-  switch(
+.correct_depressions <- function(depression_corr, breach_dist = NULL, temp_dir = whitebox::wbt_wd()) {
+  if (depression_corr != "breach_least_cost") {
+    breach_dist <- NULL
+  } else if (is.null(breach_dist)) {
+    breach_dist <- 100
+  }
+  # Each tool writes a new file, which then replaces dem_final.tif: a tool
+  # that cannot write its output (it fails at times when it is to overwrite
+  # its input) would otherwise leave the DEM uncorrected without an error.
+  corrected <- function(file) {
+    if (!file.exists(file.path(temp_dir, file))) {
+      cli::cli_abort(c(
+        "The depressions of the DEM could not be removed ({.val {depression_corr}}).",
+        "i" = "WhiteboxTools did not write its result; see its messages above."
+      ))
+    }
+    file
+  }
+  result <- switch(
     depression_corr,
-    fill = whitebox::wbt_fill_depressions(
-      dem = "dem_final.tif",
-      output = "dem_final.tif"
-    ),
-    breach = whitebox::wbt_breach_depressions(
-      dem = "dem_final.tif",
-      output = "dem_final.tif",
-      fill_pits = TRUE
-    )
+    fill = {
+      whitebox::wbt_fill_depressions(dem = "dem_final.tif", output = "dem_filled.tif")
+      corrected("dem_filled.tif")
+    },
+    breach = {
+      whitebox::wbt_breach_depressions(dem = "dem_final.tif", output = "dem_breached.tif", fill_pits = TRUE)
+      corrected("dem_breached.tif")
+    },
+    breach_least_cost = {
+      whitebox::wbt_breach_depressions_least_cost(
+        dem = "dem_final.tif",
+        output = "dem_breached.tif",
+        dist = breach_dist,
+        fill = FALSE
+      )
+      # Depressions with no breach path within `breach_dist` are filled, so
+      # that none is left. The tool's own `fill` leaves single-cell pits near
+      # the edge of the DEM.
+      whitebox::wbt_fill_depressions(dem = corrected("dem_breached.tif"), output = "dem_filled.tif")
+      corrected("dem_filled.tif")
+    }
   )
-  invisible(NULL)
+  final <- file.path(temp_dir, "dem_final.tif")
+  gc(verbose = FALSE) # closes the files of rasters that are no longer used
+  unlink(final)
+  if (!file.rename(file.path(temp_dir, result), final)) {
+    cli::cli_abort("The corrected DEM could not replace {.file {final}}.")
+  }
+  unlink(file.path(temp_dir, c("dem_breached.tif", "dem_filled.tif")))
+  invisible(breach_dist)
 }
 
 #' Extract the streams from the flow accumulation, as `dem_streams_d8.tif`
 #' @noRd
-.extract_streams <- function(threshold, min_length, temp_dir, verbose) {
+.extract_streams <- function(threshold, temp_dir) {
   whitebox::wbt_extract_streams(
     flow_accum = "dem_accum_d8.tif",
     output = "dem_streams_d8.tif",
     threshold = threshold
   )
+  invisible(NULL)
+}
+
+#' Remove the first order streams of `dem_streams_d8.tif` shorter than `min_length`
+#' @noRd
+.remove_short_streams <- function(min_length, temp_dir, verbose) {
   if (is.null(min_length)) {
     return(invisible(NULL))
   }
@@ -599,6 +1135,118 @@ process_flowdir <- function(
     min_length = min_length
   )
   invisible(NULL)
+}
+
+#' Where the traced streams start
+#'
+#' @param stream_heads `"burn_streams"` for the free ends of the mapped
+#'   streams (the ends that neither meet nor nearly touch another line), or
+#'   points.
+#' @param mapped The mapped streams (`sf` lines), or `NULL`.
+#' @return Matrix of coordinates: the centres of the DEM cells of the heads.
+#' @noRd
+.stream_head_points <- function(
+  stream_heads,
+  mapped,
+  dem,
+  temp_dir,
+  verbose = FALSE,
+  call = rlang::caller_env()
+) {
+  if (identical(stream_heads, "burn_streams")) {
+    ends <- .stream_topology(mapped, tolerance = max(terra::res(dem)), dem = dem)$ends
+    is_free <- ends$type == "free"
+    .say(
+      verbose,
+      "{sum(is_free)} free end{?s} of the mapped streams {?is a stream head/are stream heads}; {sum(!is_free)} end{?s} at gaps and unsplit junctions {?is/are} not (see {.fn check_streams})"
+    )
+    xy <- as.matrix(ends[is_free, c("x", "y")])
+  } else {
+    points <- .process_input(
+      stream_heads,
+      align_to = .crs_template(terra::crs(dem)),
+      working_dir = temp_dir
+    )
+    if (!inherits(points, "SpatVector") || !terra::is.points(points)) {
+      cli::cli_abort(
+        "{.arg stream_heads} must be {.val burn_streams} or a layer of points.",
+        call = call
+      )
+    }
+    xy <- terra::crds(points)
+  }
+  cell <- unique(terra::cellFromXY(dem, xy))
+  cell <- cell[!is.na(cell)]
+  cell <- cell[!is.na(terra::extract(dem, cell)[, 1])]
+  if (length(cell) == 0L) {
+    cli::cli_abort("No stream head lies on the DEM.", call = call)
+  }
+  terra::xyFromCell(dem, cell)
+}
+
+#' Trace the streams down from their heads, as `dem_streams_d8.tif`
+#'
+#' The streams are the D8 flow paths from the heads to the edge of the DEM.
+#' @param heads Matrix of coordinates from `.stream_head_points()`.
+#' @return The number of heads.
+#' @noRd
+.trace_streams <- function(heads, dem, temp_dir, verbose) {
+  seeds <- sf::st_sf(
+    head = seq_len(nrow(heads)),
+    geometry = .xy_sfc(heads, sf::st_crs(terra::crs(dem)))
+  )
+  sf::write_sf(seeds, file.path(temp_dir, "stream_heads.shp"), quiet = TRUE)
+  whitebox::wbt_trace_downslope_flowpaths(
+    seed_pts = "stream_heads.shp",
+    d8_pntr = "dem_d8.tif",
+    output = "dem_streams_traced.tif"
+  )
+  traced <- terra::rast(file.path(temp_dir, "dem_streams_traced.tif"))
+  streams <- terra::ifel(traced > 0, 1, NA)
+  names(streams) <- "dem_streams_d8"
+  .write_wbt_raster(streams, file.path(temp_dir, "dem_streams_d8.tif"))
+  .say(verbose, "Traced the streams below {nrow(heads)} stream head{?s}")
+  nrow(heads)
+}
+
+#' Flag the traced streams that are away from every mapped stream
+#'
+#' Writes `dem_streams_d8_virtual.tif`: the cells of `dem_streams_d8_sub.tif`
+#' farther than `virtual_dist` from the mapped streams, where the traced flow
+#' path leaves them, crosses a gap in them, or runs on below their end.
+#' @return The `virtual_dist` that was used (two cells by default).
+#' @noRd
+.flag_unmapped_streams <- function(mapped, virtual_dist, temp_dir, verbose) {
+  streams <- terra::rast(file.path(temp_dir, "dem_streams_d8_sub.tif"))
+  if (is.null(virtual_dist)) {
+    virtual_dist <- 2 * max(terra::res(streams))
+  }
+  cell <- .stream_cells(streams)
+  virtual <- terra::rast(streams, vals = NA_real_)
+  far <- cell[.distance_to_lines(terra::xyFromCell(streams, cell), mapped) > virtual_dist]
+  if (length(far) > 0L) {
+    virtual[far] <- 1
+  }
+  names(virtual) <- "dem_streams_d8_virtual"
+  .write_wbt_raster(virtual, file.path(temp_dir, "dem_streams_d8_virtual.tif"))
+  .say(
+    verbose,
+    "{length(far)} of {length(cell)} stream cell{?s} {?is/are} away from the mapped streams (virtual)"
+  )
+  virtual_dist
+}
+
+#' The settings of a run, as a table for the GeoPackage
+#' @param settings Named list; `NULL` elements are left out.
+#' @return `data.frame(setting, value)`, the values as text.
+#' @noRd
+.settings_table <- function(settings) {
+  settings <- settings[!vapply(settings, is.null, logical(1))]
+  data.frame(
+    setting = names(settings),
+    value = vapply(settings, function(x) paste(format(x, digits = 15), collapse = " "), character(1)),
+    row.names = NULL
+  )
 }
 
 #' Keep the DEM streams that follow the mapped streams

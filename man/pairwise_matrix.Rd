@@ -117,8 +117,6 @@ hydro <- process_hydrology(
   output_filename = tempfile(fileext = ".gpkg"),
   threshold = 500L,
   burn_streams = ex_data("streams.shp"),
-  burn_depth = 5,
-  depression_corr = "breach",
   points = ex_data("sites_nc.shp"),
   site_id_col = "site_id",
   snap_distance = 250, # one site is further than this from a stream,

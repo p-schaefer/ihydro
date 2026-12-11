@@ -46,9 +46,8 @@
 #' links are left out: if A and B are sampled and X is not, A and B are
 #' `len(X)` apart, and A is `len(J)/2` from an unsampled J.
 #'
-#' Distances are rounded to 6 decimal places. In networks trimmed with
-#' `stream_keep_thresh` (see [process_flowdir()]), they include the virtual
-#' streams. `vignette("pairwise-distances")` has worked examples.
+#' Distances are rounded to 6 decimal places. In networks with virtual
+#' streams (see [process_flowdir()]), they include them. `vignette("pairwise-distances")` has worked examples.
 #'
 #' @param input An `ihydro` object from [trace_flowpaths()].
 #' @param verbose Logical. If `TRUE`, progress messages are printed. Default
@@ -81,8 +80,6 @@
 #'   output_filename = file.path(tempdir(), "hydro.gpkg"),
 #'   threshold = 1000L,
 #'   burn_streams = ex_data("streams.shp"),
-#'   burn_depth = 5,
-#'   depression_corr = "breach",
 #'   points = ex_data("sites_nc.shp"),
 #'   site_id_col = "site_id",
 #'   snap_distance = 250,

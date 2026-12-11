@@ -89,9 +89,8 @@ through X to a confluence with B, A and B are \code{len(A)/2 + len(X) + len(B)/2
 links are left out: if A and B are sampled and X is not, A and B are
 \code{len(X)} apart, and A is \code{len(J)/2} from an unsampled J.
 
-Distances are rounded to 6 decimal places. In networks trimmed with
-\code{stream_keep_thresh} (see \code{\link[=process_flowdir]{process_flowdir()}}), they include the virtual
-streams. \code{vignette("pairwise-distances")} has worked examples.
+Distances are rounded to 6 decimal places. In networks with virtual
+streams (see \code{\link[=process_flowdir]{process_flowdir()}}), they include them. \code{vignette("pairwise-distances")} has worked examples.
 }
 \examples{
 \dontrun{
@@ -101,8 +100,6 @@ hydro <- process_hydrology(
   output_filename = file.path(tempdir(), "hydro.gpkg"),
   threshold = 1000L,
   burn_streams = ex_data("streams.shp"),
-  burn_depth = 5,
-  depression_corr = "breach",
   points = ex_data("sites_nc.shp"),
   site_id_col = "site_id",
   snap_distance = 250,

@@ -89,6 +89,7 @@ ihydro_layers <- function(input) {
           c(
             "site_id_col",
             "DEM_Extent",
+            "flowdir_settings",
             "loi_meta",
             "unnest_catchment",
             "weight_meta",

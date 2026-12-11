@@ -45,6 +45,13 @@ reference:
   - trace_flowpaths
   - generate_pdist
   - get_catchment
+- title: Mapped streams
+  desc: >
+    Check a mapped stream layer before it is burned into the DEM, and compare
+    the derived stream network with it.
+  contents:
+  - check_streams
+  - assess_streams
 - title: Landscape attributes
   desc: Prepare layers of interest and summarise them over catchments.
   contents:

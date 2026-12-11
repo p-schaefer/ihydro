@@ -112,8 +112,6 @@ hy <- process_hydrology(
   dem = ex_data("elev_ned_30m.tif"),
   threshold = 1000L,
   burn_streams = ex_data("streams.shp"),
-  burn_depth = 5,
-  depression_corr = "breach",
   points = sites_fp,
   site_id_col = "site_id",
   snap_distance = 250L,

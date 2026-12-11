@@ -6,22 +6,24 @@
 \usage{
 process_flowdir(
   dem,
-  threshold,
+  threshold = NULL,
   burn_streams = NULL,
-  stream_keep_thresh = NULL,
-  chunk_size = 250,
-  stream_keep_burnbuff = 25,
-  stream_keep_dembuff = 1,
+  burn_method = NULL,
   burn_depth = NULL,
   burn_slope_dist = NULL,
   burn_slope_depth = NULL,
+  burn_slope_shape = 2,
+  stream_heads = NULL,
+  virtual_dist = NULL,
   min_length = NULL,
-  depression_corr = c("fill", "breach", "none"),
+  depression_corr = c("fill", "breach", "breach_least_cost", "none"),
+  breach_dist = NULL,
   output_filename,
   return_products = FALSE,
   temp_dir = NULL,
   compress = FALSE,
-  verbose = FALSE
+  verbose = FALSE,
+  ...
 )
 }
 \arguments{
@@ -29,50 +31,63 @@ process_flowdir(
 It must have a projected CRS.}
 
 \item{threshold}{Integer. Flow accumulation (number of upstream cells) at
-which a stream starts.}
+which a stream starts. Not needed with \code{stream_heads}.}
 
 \item{burn_streams}{Mapped streams to burn into the DEM: a file path, or an
 \code{sf}, \code{SpatVector} or \code{PackedSpatVector} of lines. \code{NULL} (default) for no
 burning. See the section on stream burning.}
 
-\item{stream_keep_thresh}{Numeric in (0, 1], or \code{NULL} (default) to keep
-all DEM-derived streams. The overlap with \code{burn_streams} that a piece of a
-DEM-derived stream must exceed to be kept. Needs \code{burn_streams}. See the
-section on trimming.}
+\item{burn_method}{Character, or \code{NULL} (default). How \code{burn_streams} is
+burned: \code{"carve"}, \code{"slope"}, \code{"trench"}, or \code{"none"}. \code{NULL} is
+\code{"trench"} when \code{burn_depth} is given, \code{"slope"} when \code{burn_slope_dist}
+or \code{burn_slope_depth} is, and \code{"carve"} otherwise.}
 
-\item{chunk_size}{Numeric. Only used with \code{stream_keep_thresh}: length, in
-meters, of the pieces each DEM-derived stream link is cut into before its
-overlap with \code{burn_streams} is measured. Smaller pieces trim links more
-precisely; a piece is never shorter than one cell. Default 250.}
+\item{burn_depth}{Numeric, or \code{NULL} (default). Only for the trench burn:
+depth of the burn along \code{burn_streams}, in the elevation units of the
+DEM.}
 
-\item{stream_keep_burnbuff}{Numeric. Only used with \code{stream_keep_thresh}:
-half-width, in meters, of the buffer around \code{burn_streams} that a
-DEM-derived stream must fall into to count as overlapping. Larger values
-tolerate more positional error in \code{burn_streams}. Default 25.}
+\item{burn_slope_dist}{Numeric, or \code{NULL} (default). For the sloped and the
+trench burn: distance from \code{burn_streams}, in meters, over which the
+slope is applied. \code{NULL} is three cells for the sloped burn.}
 
-\item{stream_keep_dembuff}{Numeric. Only used with \code{stream_keep_thresh}:
-half-width, in meters, of the buffer around each DEM-derived stream
-piece; its share inside the \code{burn_streams} buffer is the piece's overlap.
-Default 1.}
+\item{burn_slope_depth}{Numeric, or \code{NULL} (default). For the sloped and
+the trench burn: depth of the slope at \code{burn_streams}, in the elevation
+units of the DEM. \code{NULL} estimates it for the sloped burn.}
 
-\item{burn_depth}{Numeric, or \code{NULL} (default). Depth of the burn along
-\code{burn_streams}, in the elevation units of the DEM.}
+\item{burn_slope_shape}{Numeric > 0. Only for the sloped burn: how the burn
+falls off with distance. 1 is a straight slope; above 1, the slope is
+steeper at the stream and levels off towards \code{burn_slope_dist}. Default
+2.}
 
-\item{burn_slope_dist}{Numeric, or \code{NULL} (default). Distance from
-\code{burn_streams}, in meters, over which the sloped burn is applied.}
+\item{stream_heads}{Where the streams start. \code{NULL} (default): where the
+flow accumulation reaches \code{threshold}. \code{"burn_streams"}: at the upstream
+ends of \code{burn_streams}. Or the stream heads themselves: a file path, or an
+\code{sf}, \code{SpatVector} or \code{PackedSpatVector} of points. See the section on
+where the streams start.}
 
-\item{burn_slope_depth}{Numeric, or \code{NULL} (default). Depth of the sloped
-burn at \code{burn_streams}, in the elevation units of the DEM.}
+\item{virtual_dist}{Numeric, or \code{NULL} (default) for two cells. Only with
+\code{stream_heads} and \code{burn_streams}: distance from the mapped streams, in
+meters, beyond which a traced stream cell is a virtual stream.}
 
 \item{min_length}{Numeric, or \code{NULL} (default) to keep all streams. First
 order tributaries shorter than this, in meters, are removed
 (\code{\link[whitebox:wbt_remove_short_streams]{whitebox::wbt_remove_short_streams()}}).}
 
 \item{depression_corr}{Character. How depressions in the DEM are removed
-before the flow directions are derived: \code{"fill"} (default;
-\code{\link[whitebox:wbt_fill_depressions]{whitebox::wbt_fill_depressions()}}), \code{"breach"}
-(\code{\link[whitebox:wbt_breach_depressions]{whitebox::wbt_breach_depressions()}}), or \code{"none"} for a DEM that is
-already hydrologically conditioned. \code{NULL} is read as \code{"none"}.}
+before the flow directions are derived: \code{"fill"}
+(\code{\link[whitebox:wbt_fill_depressions]{whitebox::wbt_fill_depressions()}}), \code{"breach"}
+(\code{\link[whitebox:wbt_breach_depressions]{whitebox::wbt_breach_depressions()}}), \code{"breach_least_cost"}
+(\code{\link[whitebox:wbt_breach_depressions_least_cost]{whitebox::wbt_breach_depressions_least_cost()}}, which breaches along
+the path that lowers the DEM least, and fills the depressions it cannot
+breach within \code{breach_dist}), or \code{"none"} for a DEM that is already
+hydrologically conditioned. Left out, it is \code{"breach"} after carving or
+a sloped burn, which change the DEM least that way, and \code{"fill"}
+otherwise. \code{NULL} is read as
+\code{"none"}.}
+
+\item{breach_dist}{Numeric, or \code{NULL} (default) for 100. Only for
+\code{depression_corr = "breach_least_cost"}: the distance, in cells, within
+which a breach path is searched for.}
 
 \item{output_filename}{Character. Path of the GeoPackage to write. It must
 end in \code{.gpkg} and not exist yet.}
@@ -90,6 +105,10 @@ WhiteboxTools are compressed. Default \code{FALSE}.}
 
 \item{verbose}{Logical. If \code{TRUE}, progress messages are printed. Default
 \code{FALSE}.}
+
+\item{...}{Deprecated arguments: \code{stream_keep_thresh}, \code{chunk_size},
+\code{stream_keep_burnbuff} and \code{stream_keep_dembuff}. See the section on
+trimming.}
 }
 \value{
 An \code{ihydro} object: a list whose element \code{outfile} is the path of
@@ -101,15 +120,16 @@ the GeoPackage (see \code{\link[=as.ihydro]{as.ihydro()}}). The GeoPackage holds
 \item \code{dem_accum_d8}: the D8 flow accumulation, in upstream cells;
 \item \code{dem_accum_d8_sca}: the D8 flow accumulation, as specific contributing
 area;
-\item \code{dem_streams_d8}: the streams extracted with \code{threshold} (and
-\code{min_length});
-\item \code{dem_streams_d8_sub}: the streams the network is built from. Without
-\code{stream_keep_thresh}, the same as \code{dem_streams_d8}; with it, the streams
-kept by the trimming and the virtual streams that connect them;
-\item \code{dem_streams_d8_virtual}: only with \code{stream_keep_thresh}: the virtual
-stream cells of \code{dem_streams_d8_sub} (1; \code{NA} elsewhere);
+\item \code{dem_streams_d8}: the streams extracted with \code{threshold}, or traced from
+\code{stream_heads} (less those shorter than \code{min_length});
+\item \code{dem_streams_d8_sub}: the streams the network is built from: the same as
+\code{dem_streams_d8} (unless the deprecated trimming was used);
+\item \code{dem_streams_d8_virtual}: only for streams traced from \code{stream_heads}
+with \code{burn_streams}: the virtual stream cells of \code{dem_streams_d8_sub}
+(1; \code{NA} elsewhere);
 
-and the polygon \code{DEM_Extent}.
+the polygon \code{DEM_Extent}, and the table \code{flowdir_settings} (\code{setting},
+\code{value}).
 }
 }
 \description{
@@ -122,62 +142,103 @@ of the hydrology workflow; \code{\link[=process_hydrology]{process_hydrology()}}
 \details{
 The steps, in order: stream burning (with \code{burn_streams}), depression
 correction (\code{depression_corr}), D8 flow direction and flow accumulation,
-stream extraction (\code{threshold}, \code{min_length}), and trimming of the streams
-to the mapped ones (with \code{stream_keep_thresh}).
+and the streams, which start either where the flow accumulation reaches
+\code{threshold} or at given stream heads (\code{stream_heads}). The settings that
+were used, including those that were estimated, are stored in the table
+\code{flowdir_settings}.
+
+\code{\link[=check_streams]{check_streams()}} reports the problems of a mapped stream layer before it
+is used here, and \code{\link[=assess_streams]{assess_streams()}} measures how well the derived streams
+follow it.
 }
 \section{Stream burning}{
 
 With \code{burn_streams}, the DEM is lowered along the mapped streams before the
-flow directions are derived, in one or both of two ways. At least one of
-\code{burn_depth} and \code{burn_slope_depth} is needed.
+flow directions are derived. The three methods only use where the lines
+are, so they do not depend on the direction the lines were digitized in,
+and tolerate small gaps and braided channels.
 \itemize{
-\item \strong{Sloped burn} (\code{burn_slope_depth}, \code{burn_slope_dist}): cells within
-\code{burn_slope_dist} of a mapped stream are lowered by \code{burn_slope_depth} at
-the stream, decreasing linearly to 0 at \code{burn_slope_dist}. This directs
-surface flow to the nearest mapped stream.
-\item \strong{Burn along the lines} (\code{burn_depth}): the cells along the mapped
+\item \strong{Carving} (\code{burn_method = "carve"}): only the cells on the mapped
+streams are lowered, each as far as it needs to be and no further: to
+just below the ground next to it and the stream cells upstream of it.
+The DEM then falls all the way along the mapped streams, and no cell on
+them has lower ground beside it for the flow to leave to. A cell that
+already is the lowest ground, below the stream above it, is not changed;
+the embankment of a road the stream passes under is cut by its height;
+a stream mapped up the bank is cut down to the channel beside it. There
+is no depth or distance to set. Which way is downstream is found from
+the DEM: for every cell on the mapped streams, it is the way along them,
+to the edge of the DEM or to the lowest cell of its connected part of
+them, that climbs least. \code{flowdir_settings} records the share of the
+stream cells that were cut (\code{burn_carved_share}) and their mean and
+largest lowering (\code{burn_carved_mean}, \code{burn_carved_max}).
+\item \strong{Sloped burn} (\code{burn_method = "slope"}): the ground within
+\code{burn_slope_dist} of a mapped stream is first lowered by
+\code{burn_slope_depth} on the stream, less with distance from it, and not at
+all at \code{burn_slope_dist}: by
+\code{burn_slope_depth * (1 - distance / burn_slope_dist)^burn_slope_shape}.
+The mapped streams are then carved as above. The slope leads the surface
+flow beside a mapped stream to it; it changes more of the DEM than
+carving alone. Left out, the width and the depth are set from the DEM:
+\itemize{
+\item \code{burn_slope_dist} is three cells: the narrowest slope that reaches
+beyond the cells beside the stream;
+\item \code{burn_slope_depth} is estimated from the terrain across the mapped
+streams. For every cell on a mapped stream, the rise is how far it
+lies above the lowest ground beside it, within \code{burn_slope_dist}; it
+is 0 where the mapped stream already runs along the lowest ground. The
+depth is the one that leaves the stream lower than the cells next to
+it by the 90th percentile of the rises.
+}
+\item \strong{Trench burn} (\code{burn_method = "trench"}): the cells along the mapped
 streams are lowered by \code{burn_depth}, and the cells just beside them by
-one or two thirds of it, so the burned channel has sloping sides.
+one or two thirds of it. With \code{burn_slope_depth}, the ground within
+\code{burn_slope_dist} is first lowered by \code{burn_slope_depth} at the stream,
+decreasing linearly to 0 at \code{burn_slope_dist}. At least one of
+\code{burn_depth} and \code{burn_slope_depth} is needed. The burned DEM is then
+smoothed with \code{\link[whitebox:wbt_feature_preserving_smoothing]{whitebox::wbt_feature_preserving_smoothing()}}. The trench
+holds the flow where it is deeper than the relief around the mapped
+streams.
 }
 
-The burned DEM is then smoothed with
-\code{\link[whitebox:wbt_feature_preserving_smoothing]{whitebox::wbt_feature_preserving_smoothing()}}.
+Without \code{burn_method}, the method is the one whose settings are given: the
+trench burn with \code{burn_depth}, the sloped burn with \code{burn_slope_dist} or
+\code{burn_slope_depth} (and no \code{burn_depth}), and carving otherwise.
+\code{burn_method = "none"} leaves the DEM as it is, and uses \code{burn_streams}
+only for the stream heads and the virtual streams (see below).
 }
 
-\section{Trimming to mapped streams}{
+\section{Where the streams start}{
 
-With \code{stream_keep_thresh}, \code{dem_streams_d8_sub} keeps only the DEM-derived
-streams that follow \code{burn_streams}. Each stream link of \code{dem_streams_d8} is
-cut into pieces of equal length, as close to \code{chunk_size} meters as the
-length of the link allows (a link shorter than 1.5 times \code{chunk_size} is
-one piece). A piece's overlap is the share of its \code{stream_keep_dembuff}
-buffer that lies inside the \code{stream_keep_burnbuff} buffer of
-\code{burn_streams}. Each link is trimmed from
-its upstream end up to the first piece whose overlap exceeds
-\code{stream_keep_thresh}; that piece and everything downstream of it on the
-link are kept. Links without such a piece are dropped. Only use this when
-\code{burn_streams} is accurate, and burned deeply enough that the extracted
-streams line up with it.
+By default a stream starts where the flow accumulation reaches \code{threshold},
+wherever that is.
 
-Trimming changes only which cells count as streams. Flow direction, flow
-accumulation and the catchments derived from them are those of the DEM, as
-without trimming:
-\itemize{
-\item Where a whole tributary is trimmed away, the stream it joined has no
-confluence there any more. The links above and below the former
-confluence become one link, and its subbasin includes the area of the
-trimmed tributary.
-\item Where a stretch is trimmed away \emph{below} a kept one (mapped streams
-interrupted by infiltration or buried in urban areas, or mapped a little
-off the DEM valley), the water of the kept stretch still follows its D8
-flow path. That path, down to the next kept stream or to the edge of the
-DEM, is put back into \code{dem_streams_d8_sub} as a \emph{virtual} stream, so the
-network is never cut into separate parts. The virtual cells are recorded
-in \code{dem_streams_d8_virtual}, and \code{\link[=generate_vectors]{generate_vectors()}} flags them in its
-outputs.
+With \code{stream_heads}, the streams are instead the D8 flow paths from given
+stream heads down to the edge of the DEM. \code{stream_heads = "burn_streams"}
+uses the upstream ends of the mapped streams, so that the network has the
+extent of the mapped one; a layer of points gives the heads directly.
+\code{threshold} is not used. The ends of \code{burn_streams} are found without
+regard to the direction the lines were digitized in: every end that
+neither meets another line nor lies within one cell of one is a stream
+head (see \code{\link[=check_streams]{check_streams()}}, which lists them as free ends). An end that
+nearly touches another line, as at a gap in the mapping, is not.
+
+The traced streams follow the flow directions of the DEM, which need not
+follow the mapped streams everywhere. With \code{burn_streams}, the stream
+cells farther than \code{virtual_dist} from every mapped stream are \emph{virtual}
+streams: where the flow path leaves the mapped stream, crosses a gap in the
+mapping, or runs on below its end. They are part of the network like any
+other stream, are recorded in \code{dem_streams_d8_virtual}, and are flagged by
+\code{\link[=generate_vectors]{generate_vectors()}} in its outputs.
 }
 
-See \code{vignette("stream-keep")} for a worked example.
+\section{Trimming to mapped streams (deprecated)}{
+
+\code{stream_keep_thresh}, \code{chunk_size}, \code{stream_keep_burnbuff} and
+\code{stream_keep_dembuff}, which trimmed the streams extracted with \code{threshold}
+to those that follow \code{burn_streams}, are deprecated in favour of
+\code{stream_heads = "burn_streams"}. They are still accepted in \code{...}, with a
+warning, and work as before; see \code{vignette("stream-keep")}.
 }
 
 \examples{
@@ -186,33 +247,30 @@ flowdir <- process_flowdir(
   dem = ex_data("elev_ned_30m.tif"),
   threshold = 1000L,
   burn_streams = ex_data("streams.shp"),
-  burn_depth = 5,
-  depression_corr = "breach",
   output_filename = file.path(tempdir(), "flowdir.gpkg")
 )
 
 ihydro_layers(flowdir)
+read_ihydro(flowdir, "flowdir_settings") # with what the burn carved
 
 # The stream cells over the flow accumulation (log10 of the upstream cells)
 plot(flowdir, background = "dem_accum_d8")
 
-# Keep only the DEM streams that follow the mapped streams
-trimmed <- process_flowdir(
+# Streams that start where the mapped streams do
+traced <- process_flowdir(
   dem = ex_data("elev_ned_30m.tif"),
-  threshold = 100L,
   burn_streams = ex_data("streams.shp"),
-  burn_depth = 5,
-  depression_corr = "breach",
-  stream_keep_thresh = 0.5,
-  output_filename = file.path(tempdir(), "flowdir_trimmed.gpkg")
+  stream_heads = "burn_streams",
+  output_filename = file.path(tempdir(), "flowdir_traced.gpkg")
 )
-summary(trimmed) # with the length of the virtual streams
+assess_streams(traced, ex_data("streams.shp"))
 }
 
 }
 \seealso{
 \code{\link[=process_hydrology]{process_hydrology()}} for the whole workflow in one call,
-\code{\link[=generate_vectors]{generate_vectors()}} for the next step, \code{\link[=read_ihydro]{read_ihydro()}} and
+\code{\link[=generate_vectors]{generate_vectors()}} for the next step, \code{\link[=check_streams]{check_streams()}} and
+\code{\link[=assess_streams]{assess_streams()}} for the mapped streams, \code{\link[=read_ihydro]{read_ihydro()}} and
 \code{\link[=ihydro_layers]{ihydro_layers()}} to access the results, and
 \link[=plot.ihydro]{plot()} to map them.
 }

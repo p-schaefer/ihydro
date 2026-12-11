@@ -62,8 +62,6 @@ hydro <- process_hydrology(
   dem = ex_data("elev_ned_30m.tif"),
   output_filename = file.path(tempdir(), "hydrology.gpkg"),
   burn_streams = ex_data("streams.shp"),
-  burn_depth = 5,
-  depression_corr = "breach",
   threshold = 500L, # streams start where 500 cells drain to a cell
   points = ex_data("sites_nc.shp"),
   site_id_col = "site_id",

@@ -83,13 +83,34 @@ are removed by breaching or filling (`depression_corr`), either beforehand or
 by `process_flowdir()`.
 
 A mapped stream network can also be burned into the DEM, so that the
-DEM-derived streams follow it. **ihydro** implements a simplified stream
-burning method: the DEM is lowered by `burn_depth` along the mapped streams,
-and a gentler slope of `burn_slope_depth` over `burn_slope_dist` meters guides
-flow towards them. See
-[here](https://proceedings.esri.com/library/userconf/proc99/proceed/papers/pap802/p802.htm#Trois)
-for more detailed approaches. (To go further and keep *only* the DEM streams
-that follow the mapped ones, see `vignette("stream-keep")`.)
+DEM-derived streams follow it. **ihydro** has three burning methods:
+
+- **carving** (`burn_method = "carve"`, the default with `burn_streams`
+  alone) lowers only the cells on the mapped streams, each as far as it needs
+  to be for the DEM to fall all the way along them. It has no depth or
+  distance to set, and what it cut is stored in the table `flowdir_settings`;
+- the **sloped burn** (`burn_method = "slope"`, used when `burn_slope_dist`
+  or `burn_slope_depth` is given) first lowers the ground towards the mapped
+  streams over `burn_slope_dist` meters, by `burn_slope_depth` at the stream,
+  and then carves. Both are estimated from the DEM and the mapped streams
+  when they are left out;
+- the **trench burn** (`burn_method = "trench"`, used when `burn_depth` is
+  given) lowers the DEM by `burn_depth` along the mapped streams, inside a
+  gentler slope of `burn_slope_depth` over `burn_slope_dist` meters.
+
+This article uses carving, the default.
+
+`check_streams()` reports the problems of a mapped stream layer (gaps, loops,
+lines digitized the wrong way) before it is burned, and `assess_streams()`
+measures how well the derived streams follow it afterwards.
+
+By default the streams start where the flow accumulation reaches `threshold`.
+To have them start where the mapped streams do, use
+`stream_heads = "burn_streams"`: the streams are then the flow paths from the
+upstream ends of the mapped streams, and `threshold` is not needed.
+
+The burning methods are compared at the end of this article, under
+[Stream burning options](#stream-burning-options).
 
 ```{r}
 # Outputs of all functions are always saved to output_filename, but can also
@@ -102,11 +123,7 @@ output_filename_hydro <- file.path(ex_loc, "Processed_Hydrology.gpkg")
 hydro_out <- process_flowdir(
   dem = toy_dem,
   burn_streams = mapped_streams,
-  burn_depth = 5,
-  burn_slope_dist = 500,
-  burn_slope_depth = 5,
   min_length = 10,
-  depression_corr = "breach",
   threshold = 100L,
   return_products = TRUE,
   output_filename = output_filename_hydro,
@@ -132,15 +149,20 @@ Whatever `return_products` is, every layer can be read from the GeoPackage
 with `read_ihydro()`.
 
 The effect of stream burning is the difference between the conditioned and the
-original DEM: the mapped streams are cut in by `burn_depth`, inside a shallow
-valley of width `burn_slope_dist`.
+original DEM: the cells on the mapped streams are lowered where the DEM does
+not already fall along them. The settings that were used, and how much was
+carved, are in the table `flowdir_settings`:
+
+```{r}
+read_ihydro(hydro_out, "flowdir_settings")
+```
 
 ```{r}
 burn_effect <- read_ihydro(hydro_out, "dem_final") - toy_dem
 
 tm_shape(burn_effect) +
   tm_raster(
-    col.scale = tm_scale_continuous(values = "-brewer.blues", limits = c(-10, 0), outliers.trunc = c(TRUE, TRUE)),
+    col.scale = tm_scale_continuous(values = "-brewer.blues", limits = c(-5, 0), outliers.trunc = c(TRUE, TRUE)),
     col.legend = tm_legend(title = "Change in\nelevation (m)")
   ) +
   tm_layout(legend.outside = TRUE, frame = FALSE)
@@ -207,7 +229,7 @@ New layers (in the returned object when `return_products = TRUE`):
 - `subbasins`: subbasin polygons, with `link_id` and the reach contributing
   area (m²).
 - `stream_lines`: stream lines, with `link_id`.
-- `stream_lines_virtual`: only for networks trimmed with `stream_keep_thresh`:
+- `stream_lines_virtual`: only for networks with virtual streams (see `process_flowdir()`):
   the lines along their virtual streams (see `vignette("stream-keep")`).
 - `points`: points along the lines, identifying nodes (confluences) and links,
   with `link_id`, `trib_id`, upstream and downstream IDs and other attributes.
@@ -269,11 +291,12 @@ tm_shape(hydro_out$dem_final.tif) +
 ```
 
 Up close, each site is moved onto the nearest stream line, and the link it
-falls on is split there:
+falls on is split there. Site 34 (white: as given; black: snapped) lies about
+half way along its link, which becomes two links of nearly the same length:
 
 ```{r, fig.height = 5}
-site_zoom <- hydro_out$snapped_points |> filter(site_id == "62")
-zoom_box <- st_bbox(st_buffer(site_zoom, 600))
+site_zoom <- hydro_out$snapped_points |> filter(site_id == "34")
+zoom_box <- st_bbox(st_buffer(site_zoom, 700))
 orig <- read_sf(file.path(ex_loc, "sites.shp"))
 snap_lines <- st_sfc(
   mapply(
@@ -301,7 +324,7 @@ tm_shape(hydro_out$stream_lines, bbox = zoom_box) +
   tm_shape(st_sf(geometry = snap_lines)) +
   tm_lines(col = "black", lty = "dashed") +
   tm_shape(orig) +
-  tm_dots(fill = "white", col = "black", size = 0.6) +
+  tm_symbols(shape = 21, fill = "white", col = "black", lwd = 1.5, size = 0.6) +
   tm_shape(hydro_out$snapped_points) +
   tm_dots(fill = "black", size = 0.6) +
   tm_layout(legend.outside = TRUE, frame = FALSE)
@@ -396,7 +419,6 @@ output_filename_hydro_sparse <- file.path(ex_loc, "Processed_Hydrology_sparse.gp
 hydro_out_sparse <- process_hydrology(
   dem = toy_dem,
   output_filename = output_filename_hydro_sparse,
-  burn_depth = 5,
   depression_corr = "breach",
   threshold = 500L,
   points = hydro_out$snapped_points,
@@ -431,3 +453,205 @@ net_sparse <- tm_shape(sparse_lines) +
 
 tmap_arrange(net_dense, net_sparse, ncol = 2)
 ```
+
+## Stream burning options
+
+A DEM does not always put the streams where they are mapped, least of all in
+flat ground or at a coarse resolution. Burning the mapped streams into the DEM
+makes the derived network follow them. This section compares the options on
+the example data: no burn, carving, the sloped burn and the trench burn.
+
+### Check the mapped streams first
+
+The burns only use *where* the mapped streams are, so they do not need clean
+lines. It is still worth knowing what a layer contains, and
+`stream_heads = "burn_streams"` uses the ends of the lines. `check_streams()`
+reports the usual problems of a mapped stream layer:
+
+```{r}
+checked <- check_streams(mapped_streams, dem = toy_dem)
+
+checked$summary |> knitr::kable()
+```
+
+- An end that nearly touches another line is a **gap**, and an end that lies
+  on a line that is not split there is a **missing node**. Neither is a
+  stream head.
+- The lines of a **loop** (a braided channel, or two channels around an
+  island) cannot both be followed: a D8 flow direction leaves each cell in
+  one direction only.
+- Lines **digitized against the others** do not matter to the burns, which
+  never read the direction of a line.
+
+`checked$issues` has the places of the gaps, missing nodes and crossings, and
+`checked$ends` the ends that touch no other line, where streams are traced
+from.
+
+### Four ways to condition the DEM
+
+To compare the burns and nothing else, the streams of all four networks are
+traced from the same stream heads: the free ends of the mapped streams
+(`stream_heads = "burn_streams"`).
+
+```{r}
+burn_flowdir <- function(name, ...) {
+  process_flowdir(
+    dem = toy_dem,
+    burn_streams = mapped_streams,
+    stream_heads = "burn_streams",
+    depression_corr = "breach",
+    output_filename = file.path(ex_loc, paste0("burn_", name, ".gpkg")),
+    ...
+  )
+}
+
+burns <- list(
+  # the DEM as it is: only its depressions are removed
+  "No burn" = burn_flowdir("none", burn_method = "none"),
+  # the default: nothing to set
+  "Carving" = burn_flowdir("carve"),
+  # width and depth are estimated
+  "Sloped burn" = burn_flowdir("slope", burn_method = "slope"),
+  # a trench of a chosen depth
+  "Trench burn" = burn_flowdir("trench", burn_depth = 5)
+)
+```
+
+Carving was given no settings. The table `flowdir_settings` records what it
+did:
+
+```{r}
+read_ihydro(burns[["Carving"]], "flowdir_settings")
+```
+
+- `burn_carved_share` is the share of the cells on the mapped streams that
+  were lowered, and `burn_carved_mean` and `burn_carved_max` their mean and
+  largest lowering. A cell is lowered to just below the ground next to it
+  and the stream cells upstream of it, and left alone where it already is.
+- A large `burn_carved_max` is a place where a mapped stream crosses high
+  ground in the DEM: a road embankment over a culvert, or a line that is
+  wrong.
+- `depression_corr` is `"breach"` after carving or a sloped burn unless you
+  choose otherwise.
+
+The sloped burn was given no width or depth, and estimated them:
+
+```{r}
+read_ihydro(burns[["Sloped burn"]], "flowdir_settings")
+```
+
+- `burn_slope_dist` is three cells, the narrowest slope that reaches beyond
+  the cells beside a stream.
+- `burn_slope_depth` comes from the terrain across the mapped streams: for
+  each cell on a mapped stream, how far it lies above the lowest ground
+  beside it. The depth is the one that leaves nine tenths of those cells
+  lower than the ground beside them.
+
+### What each burn does to the DEM
+
+The change of the DEM (conditioned less original), in a small part of the
+area. Carving changes only the cells on the mapped streams. The sloped burn
+also lowers a band of ground towards each of them. The trench burn cuts a
+channel of one depth, and smooths the whole DEM:
+
+```{r, fig.height = 4}
+zoom <- ext(toy_dem) * 0.2
+burn_change <- rast(lapply(
+  c("Carving", "Sloped burn", "Trench burn"),
+  function(name) crop(read_ihydro(burns[[name]], "dem_final") - toy_dem, zoom)
+))
+names(burn_change) <- c("Carving", "Sloped burn", "Trench burn")
+
+tm_shape(burn_change) +
+  tm_raster(
+    col.scale = tm_scale_continuous(values = "-brewer.blues", limits = c(-6, 0), outliers.trunc = c(TRUE, TRUE)),
+    col.legend = tm_legend(
+      title = "Change in elevation (m)",
+      orientation = "landscape",
+      position = tm_pos_out("center", "bottom")
+    ),
+    col.free = FALSE
+  ) +
+  tm_facets(ncol = 3) +
+  tm_layout(frame = FALSE)
+```
+
+### How well the streams follow the mapped ones
+
+`assess_streams()` compares a derived network with the mapped streams: the
+share of each that lies within a tolerance of the other, and how much the DEM
+was changed to get there. Here with a tolerance of one cell:
+
+```{r}
+assessed <- lapply(burns, assess_streams, streams = mapped_streams, tolerance = 30)
+
+bind_rows(lapply(assessed, function(a) a$summary), .id = "burn") |>
+  transmute(
+    Burn = burn,
+    `Mapped streams matched (%)` = round(100 * mapped_matched),
+    `Derived streams matched (%)` = round(100 * stream_matched),
+    `Median offset (m)` = round(offset_median),
+    `DEM cells changed (%)` = round(100 * dem_changed),
+    `Mean change (m)` = round(dem_mean_change, 2),
+    `Largest lowering (m)` = round(dem_max_lowered, 1)
+  ) |>
+  knitr::kable()
+```
+
+- **Mapped streams matched** is the share of the mapped stream length with a
+  derived stream within the tolerance; the rest is mapped stream that the
+  network misses.
+- **Derived streams matched** is the share of the derived stream length that
+  runs along a mapped stream; the rest is where a traced flow path leaves the
+  mapped streams.
+- The **change of the DEM** includes the depression correction, which is why
+  it is not zero without a burn.
+
+All three burns bring the network much closer to the mapped streams than the
+DEM alone. They differ less in how well the streams match than in what they
+do to the DEM to get there: carving changes it least, and has nothing to be
+chosen. A closer match is not always a better network: these numbers measure
+agreement with the mapped streams, and a mapped stream can be wrong.
+
+The stretches that do not match are returned as lines. The mapped streams
+that the network misses (red), without a burn and with carving, in
+the middle of the area:
+
+```{r, fig.height = 4.5}
+middle <- ext(toy_dem) * 0.4
+middle <- st_bbox(
+  c(xmin = xmin(middle), xmax = xmax(middle), ymin = ymin(middle), ymax = ymax(middle)),
+  crs = st_crs(crs(toy_dem))
+)
+
+missed <- function(name) {
+  tm_shape(mapped_streams, bbox = middle) +
+    tm_lines(col = "grey70") +
+    tm_shape(assessed[[name]]$mapped_unmatched) +
+    tm_lines(col = "#d7301f", lwd = 2) +
+    tm_title(name) +
+    tm_layout(frame = FALSE)
+}
+
+tmap_arrange(missed("No burn"), missed("Carving"), ncol = 2)
+```
+
+### Choosing
+
+| Situation | Suggested settings |
+|---|---|
+| Mapped streams available, any DEM | `burn_streams` alone: carving |
+| The network should have the extent of the mapped streams | add `stream_heads = "burn_streams"`; `threshold` is not needed |
+| The ground beside the mapped streams should drain to them as well | `burn_method = "slope"`; a wider `burn_slope_dist` reaches farther, and the depth is estimated for it |
+| A trench of a known depth along the mapped streams | `burn_depth` (the trench burn), with `burn_slope_dist` and `burn_slope_depth` for a slope around it |
+| Mapped streams only for the stream heads, on a DEM that is trusted | `burn_method = "none"` |
+
+Carving follows the mapped streams wherever they lead: a stream mapped across
+a rise is cut through it. That is what a culvert under a road needs, and what
+a wrong line gets too. `check_streams()` before, and `burn_carved_max` and
+`assess_streams()` after, show where to look.
+
+In a network traced from stream heads, the stream cells farther than
+`virtual_dist` (two cells by default) from every mapped stream are *virtual*
+streams: `generate_vectors()` flags them, and sampling points are not snapped
+to them.

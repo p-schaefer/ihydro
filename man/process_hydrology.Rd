@@ -7,17 +7,18 @@
 process_hydrology(
   dem,
   output_filename,
-  threshold,
+  threshold = NULL,
   burn_streams = NULL,
+  burn_method = NULL,
   burn_depth = NULL,
   burn_slope_dist = NULL,
   burn_slope_depth = NULL,
-  stream_keep_thresh = NULL,
-  chunk_size = 250,
-  stream_keep_burnbuff = 25,
-  stream_keep_dembuff = 1,
+  burn_slope_shape = 2,
+  stream_heads = NULL,
+  virtual_dist = NULL,
   min_length = NULL,
-  depression_corr = c("fill", "breach", "none"),
+  depression_corr = c("fill", "breach", "breach_least_cost", "none"),
+  breach_dist = NULL,
   extra_attr = c("link_slope", "cont_slope", "USChnLn_To", "Elevation", "StOrd_Hack",
     "StOrd_Str", "StOrd_Hort", "StOrd_Shr"),
   points = NULL,
@@ -30,7 +31,8 @@ process_hydrology(
   return_products = FALSE,
   temp_dir = NULL,
   compress = FALSE,
-  verbose = FALSE
+  verbose = FALSE,
+  ...
 )
 }
 \arguments{
@@ -41,50 +43,63 @@ It must have a projected CRS.}
 end in \code{.gpkg} and not exist yet.}
 
 \item{threshold}{Integer. Flow accumulation (number of upstream cells) at
-which a stream starts.}
+which a stream starts. Not needed with \code{stream_heads}.}
 
 \item{burn_streams}{Mapped streams to burn into the DEM: a file path, or an
 \code{sf}, \code{SpatVector} or \code{PackedSpatVector} of lines. \code{NULL} (default) for no
 burning. See the section on stream burning.}
 
-\item{burn_depth}{Numeric, or \code{NULL} (default). Depth of the burn along
-\code{burn_streams}, in the elevation units of the DEM.}
+\item{burn_method}{Character, or \code{NULL} (default). How \code{burn_streams} is
+burned: \code{"carve"}, \code{"slope"}, \code{"trench"}, or \code{"none"}. \code{NULL} is
+\code{"trench"} when \code{burn_depth} is given, \code{"slope"} when \code{burn_slope_dist}
+or \code{burn_slope_depth} is, and \code{"carve"} otherwise.}
 
-\item{burn_slope_dist}{Numeric, or \code{NULL} (default). Distance from
-\code{burn_streams}, in meters, over which the sloped burn is applied.}
+\item{burn_depth}{Numeric, or \code{NULL} (default). Only for the trench burn:
+depth of the burn along \code{burn_streams}, in the elevation units of the
+DEM.}
 
-\item{burn_slope_depth}{Numeric, or \code{NULL} (default). Depth of the sloped
-burn at \code{burn_streams}, in the elevation units of the DEM.}
+\item{burn_slope_dist}{Numeric, or \code{NULL} (default). For the sloped and the
+trench burn: distance from \code{burn_streams}, in meters, over which the
+slope is applied. \code{NULL} is three cells for the sloped burn.}
 
-\item{stream_keep_thresh}{Numeric in (0, 1], or \code{NULL} (default) to keep
-all DEM-derived streams. The overlap with \code{burn_streams} that a piece of a
-DEM-derived stream must exceed to be kept. Needs \code{burn_streams}. See the
-section on trimming.}
+\item{burn_slope_depth}{Numeric, or \code{NULL} (default). For the sloped and
+the trench burn: depth of the slope at \code{burn_streams}, in the elevation
+units of the DEM. \code{NULL} estimates it for the sloped burn.}
 
-\item{chunk_size}{Numeric. Only used with \code{stream_keep_thresh}: length, in
-meters, of the pieces each DEM-derived stream link is cut into before its
-overlap with \code{burn_streams} is measured. Smaller pieces trim links more
-precisely; a piece is never shorter than one cell. Default 250.}
+\item{burn_slope_shape}{Numeric > 0. Only for the sloped burn: how the burn
+falls off with distance. 1 is a straight slope; above 1, the slope is
+steeper at the stream and levels off towards \code{burn_slope_dist}. Default
+2.}
 
-\item{stream_keep_burnbuff}{Numeric. Only used with \code{stream_keep_thresh}:
-half-width, in meters, of the buffer around \code{burn_streams} that a
-DEM-derived stream must fall into to count as overlapping. Larger values
-tolerate more positional error in \code{burn_streams}. Default 25.}
+\item{stream_heads}{Where the streams start. \code{NULL} (default): where the
+flow accumulation reaches \code{threshold}. \code{"burn_streams"}: at the upstream
+ends of \code{burn_streams}. Or the stream heads themselves: a file path, or an
+\code{sf}, \code{SpatVector} or \code{PackedSpatVector} of points. See the section on
+where the streams start.}
 
-\item{stream_keep_dembuff}{Numeric. Only used with \code{stream_keep_thresh}:
-half-width, in meters, of the buffer around each DEM-derived stream
-piece; its share inside the \code{burn_streams} buffer is the piece's overlap.
-Default 1.}
+\item{virtual_dist}{Numeric, or \code{NULL} (default) for two cells. Only with
+\code{stream_heads} and \code{burn_streams}: distance from the mapped streams, in
+meters, beyond which a traced stream cell is a virtual stream.}
 
 \item{min_length}{Numeric, or \code{NULL} (default) to keep all streams. First
 order tributaries shorter than this, in meters, are removed
 (\code{\link[whitebox:wbt_remove_short_streams]{whitebox::wbt_remove_short_streams()}}).}
 
 \item{depression_corr}{Character. How depressions in the DEM are removed
-before the flow directions are derived: \code{"fill"} (default;
-\code{\link[whitebox:wbt_fill_depressions]{whitebox::wbt_fill_depressions()}}), \code{"breach"}
-(\code{\link[whitebox:wbt_breach_depressions]{whitebox::wbt_breach_depressions()}}), or \code{"none"} for a DEM that is
-already hydrologically conditioned. \code{NULL} is read as \code{"none"}.}
+before the flow directions are derived: \code{"fill"}
+(\code{\link[whitebox:wbt_fill_depressions]{whitebox::wbt_fill_depressions()}}), \code{"breach"}
+(\code{\link[whitebox:wbt_breach_depressions]{whitebox::wbt_breach_depressions()}}), \code{"breach_least_cost"}
+(\code{\link[whitebox:wbt_breach_depressions_least_cost]{whitebox::wbt_breach_depressions_least_cost()}}, which breaches along
+the path that lowers the DEM least, and fills the depressions it cannot
+breach within \code{breach_dist}), or \code{"none"} for a DEM that is already
+hydrologically conditioned. Left out, it is \code{"breach"} after carving or
+a sloped burn, which change the DEM least that way, and \code{"fill"}
+otherwise. \code{NULL} is read as
+\code{"none"}.}
+
+\item{breach_dist}{Numeric, or \code{NULL} (default) for 100. Only for
+\code{depression_corr = "breach_least_cost"}: the distance, in cells, within
+which a breach path is searched for.}
 
 \item{extra_attr}{Character vector. Optional attributes to compute for
 every stream cell and link; any of
@@ -137,6 +152,10 @@ WhiteboxTools are compressed. Default \code{FALSE}.}
 
 \item{verbose}{Logical. If \code{TRUE}, progress messages are printed. Default
 \code{FALSE}.}
+
+\item{...}{Deprecated arguments: \code{stream_keep_thresh}, \code{chunk_size},
+\code{stream_keep_burnbuff} and \code{stream_keep_dembuff}. See the section on
+trimming.}
 }
 \value{
 An \code{ihydro} object: a list whose element \code{outfile} is the path of
@@ -154,12 +173,11 @@ results are written to one GeoPackage.
 The arguments are those of the three functions; their help pages describe
 each step and the layers it writes.
 
-With \code{stream_keep_thresh}, the DEM-derived streams are trimmed to those
-that follow \code{burn_streams}. Flow direction, flow accumulation and
-catchments remain those of the DEM. Where a stretch is trimmed away below a
-kept stream, the D8 flow path across it is kept as a \emph{virtual} stream, so
-the network stays connected; see \code{\link[=process_flowdir]{process_flowdir()}}, \code{\link[=generate_vectors]{generate_vectors()}}
-and \code{vignette("stream-keep")}.
+With \code{stream_heads}, the streams are the D8 flow paths from given stream
+heads (\code{"burn_streams"}: the upstream ends of the mapped streams) down to
+the edge of the DEM, and \code{threshold} is not needed. Where such a flow path
+is away from every mapped stream, it is a \emph{virtual} stream; see
+\code{\link[=process_flowdir]{process_flowdir()}} and \code{\link[=generate_vectors]{generate_vectors()}}.
 }
 \examples{
 \dontrun{
@@ -168,8 +186,6 @@ hydro <- process_hydrology(
   output_filename = file.path(tempdir(), "hydro.gpkg"),
   threshold = 1000L,
   burn_streams = ex_data("streams.shp"),
-  burn_depth = 5,
-  depression_corr = "breach",
   points = ex_data("sites_nc.shp"),
   site_id_col = "site_id",
   snap_distance = 250,
