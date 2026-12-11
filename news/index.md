@@ -35,6 +35,14 @@
   [`fasttrib_points()`](https://p-schaefer.github.io/ihydro/reference/fasttrib_points.md)
   no longer needs `USChnLn_To`: without it, it orders the targets by the
   length of the farthest channel upstream.
+- [`process_flowdir()`](https://p-schaefer.github.io/ihydro/reference/process_flowdir.md)
+  and
+  [`process_hydrology()`](https://p-schaefer.github.io/ihydro/reference/process_hydrology.md)
+  with `depression_corr = "breach"` no longer stop with “The conditioned
+  DEM does not have the NA cells of `dem`” when the DEM has a cell with
+  NoData all around it (a sliver at the edge of a masked DEM).
+  [`whitebox::wbt_breach_depressions()`](https://whiteboxr.gishub.org/reference/wbt_breach_depressions.html)
+  gave such a cell the elevation `Inf`; it now keeps its elevation.
 
 ## ihydro 0.2.2
 
