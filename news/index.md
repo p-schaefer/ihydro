@@ -1,5 +1,41 @@
 # Changelog
 
+## ihydro (development version)
+
+### New features
+
+- [`process_flowdir()`](https://p-schaefer.github.io/ihydro/reference/process_flowdir.md)
+  and
+  [`process_hydrology()`](https://p-schaefer.github.io/ihydro/reference/process_hydrology.md)
+  warn when the DEM has NoData regions enclosed by cells with elevation
+  (a lake without elevation, a gap in the data). Such a region is an
+  edge of the DEM: a channel beside it can drain into it, and the
+  streams above it are not connected to the streams below it. The
+  warning (class `ihydro_enclosed_nodata`) gives the number of regions,
+  their cells and where the largest are, and `flowdir_settings` records
+  them (`nodata_enclosed_regions`, `nodata_enclosed_cells`). The DEM is
+  not changed.
+
+### Bug fixes
+
+- [`generate_vectors()`](https://p-schaefer.github.io/ihydro/reference/generate_vectors.md)
+  with `points` is much faster: the subbasins of the links split at
+  sampling points come from one run of
+  [`whitebox::wbt_watershed()`](https://whiteboxr.gishub.org/reference/wbt_watershed.html)
+  over the whole network, in place of one run of
+  [`whitebox::wbt_unnest_basins()`](https://whiteboxr.gishub.org/reference/wbt_unnest_basins.html)
+  per split link (about 0.65 s per point before). The subbasins are
+  unchanged.
+- [`generate_vectors()`](https://p-schaefer.github.io/ihydro/reference/generate_vectors.md)
+  and
+  [`process_hydrology()`](https://p-schaefer.github.io/ihydro/reference/process_hydrology.md)
+  take `extra_attr = character(0)` for none of the optional attributes
+  (it stopped with “‘arg’ must be of length \>= 1”); `NULL` now means
+  the same, not `"link_slope"`.
+  [`fasttrib_points()`](https://p-schaefer.github.io/ihydro/reference/fasttrib_points.md)
+  no longer needs `USChnLn_To`: without it, it orders the targets by the
+  length of the farthest channel upstream.
+
 ## ihydro 0.2.2
 
 ### New features

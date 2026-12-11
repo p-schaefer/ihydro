@@ -47,6 +47,21 @@
     </div>
 
     <div class="section level2">
+<h2 class="pkg-version" data-toc-text="development version" id="ihydro-development-version">ihydro (development version)<a class="anchor" aria-label="anchor" href="#ihydro-development-version"></a></h2>
+<div class="section level3">
+<h3 id="new-features-development-version">New features<a class="anchor" aria-label="anchor" href="#new-features-development-version"></a></h3>
+<ul><li>
+<code><a href="../reference/process_flowdir.html">process_flowdir()</a></code> and <code><a href="../reference/process_hydrology.html">process_hydrology()</a></code> warn when the DEM has NoData regions enclosed by cells with elevation (a lake without elevation, a gap in the data). Such a region is an edge of the DEM: a channel beside it can drain into it, and the streams above it are not connected to the streams below it. The warning (class <code>ihydro_enclosed_nodata</code>) gives the number of regions, their cells and where the largest are, and <code>flowdir_settings</code> records them (<code>nodata_enclosed_regions</code>, <code>nodata_enclosed_cells</code>). The DEM is not changed.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="bug-fixes-development-version">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version"></a></h3>
+<ul><li>
+<code><a href="../reference/generate_vectors.html">generate_vectors()</a></code> with <code>points</code> is much faster: the subbasins of the links split at sampling points come from one run of <code><a href="https://whiteboxr.gishub.org/reference/wbt_watershed.html" class="external-link">whitebox::wbt_watershed()</a></code> over the whole network, in place of one run of <code><a href="https://whiteboxr.gishub.org/reference/wbt_unnest_basins.html" class="external-link">whitebox::wbt_unnest_basins()</a></code> per split link (about 0.65 s per point before). The subbasins are unchanged.</li>
+<li>
+<code><a href="../reference/generate_vectors.html">generate_vectors()</a></code> and <code><a href="../reference/process_hydrology.html">process_hydrology()</a></code> take <code>extra_attr = character(0)</code> for none of the optional attributes (it stopped with “‘arg’ must be of length &gt;= 1”); <code>NULL</code> now means the same, not <code>"link_slope"</code>. <code><a href="../reference/fasttrib_points.html">fasttrib_points()</a></code> no longer needs <code>USChnLn_To</code>: without it, it orders the targets by the length of the farthest channel upstream.</li>
+</ul></div>
+</div>
+    <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.2" id="ihydro-022">ihydro 0.2.2<a class="anchor" aria-label="anchor" href="#ihydro-022"></a></h2>
 <div class="section level3">
 <h3 id="new-features-0-2-2">New features<a class="anchor" aria-label="anchor" href="#new-features-0-2-2"></a></h3>

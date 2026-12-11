@@ -154,7 +154,10 @@ process_hydrology(
   - `"StOrd_Hack"`, `"StOrd_Str"`, `"StOrd_Hort"`, `"StOrd_Shr"`: Hack,
     Strahler and Horton stream orders, and Shreve magnitude.
 
-  Default: all of them.
+  Default: all of them. `character(0)` for none.
+  [`fasttrib_points()`](https://p-schaefer.github.io/ihydro/reference/fasttrib_points.md)
+  orders its work by `"USChnLn_To"`, or by the length of the farthest
+  channel upstream without it.
 
 - points:
 

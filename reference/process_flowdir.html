@@ -245,6 +245,24 @@ is used here, and <code><a href="assess_streams.html">assess_streams()</a></code
 follow it.</p>
     </div>
     <div class="section level2">
+    <h2 id="cells-without-elevation">Cells without elevation<a class="anchor" aria-label="anchor" href="#cells-without-elevation"></a></h2>
+
+
+<p>The NoData cells of <code>dem</code> stay without a value in every layer, and are an
+edge of the DEM: flow that reaches them ends there. Around a DEM cut to a
+study area that is what is wanted. A NoData region inside the DEM (a lake
+without elevation, a gap in the data) is an edge all the same: a channel
+beside it can drain into it, against the way it was mapped, and the
+streams above it are not connected to the streams below it.
+<code>process_flowdir()</code> warns of such regions (a warning of class
+<code>ihydro_enclosed_nodata</code>, with the largest regions and where they are),
+and records their number and their cells in <code>flowdir_settings</code>
+(<code>nodata_enclosed_regions</code>, <code>nodata_enclosed_cells</code>). It does not change
+them: to let the flow cross a region, give its cells an elevation before
+the DEM is used here. A region is enclosed when none of its cells, joined
+to their neighbours in all eight directions, is on the edge of the raster.</p>
+    </div>
+    <div class="section level2">
     <h2 id="stream-burning">Stream burning<a class="anchor" aria-label="anchor" href="#stream-burning"></a></h2>
 
 

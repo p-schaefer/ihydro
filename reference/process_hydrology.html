@@ -202,7 +202,9 @@ every stream cell and link; any of</p><ul><li><p><code>"link_slope"</code>: aver
 <li><p><code>"Elevation"</code>: elevation (<code>dem_final</code>);</p></li>
 <li><p><code>"StOrd_Hack"</code>, <code>"StOrd_Str"</code>, <code>"StOrd_Hort"</code>, <code>"StOrd_Shr"</code>: Hack,
 Strahler and Horton stream orders, and Shreve magnitude.</p></li>
-</ul><p>Default: all of them.</p></dd>
+</ul><p>Default: all of them. <code>character(0)</code> for none. <code><a href="fasttrib_points.html">fasttrib_points()</a></code>
+orders its work by <code>"USChnLn_To"</code>, or by the length of the farthest
+channel upstream without it.</p></dd>
 
 
 <dt id="arg-points">points<a class="anchor" aria-label="anchor" href="#arg-points"></a></dt>
