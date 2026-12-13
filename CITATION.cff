@@ -1,0 +1,35 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata from this file."
+type: software
+title: "ihydro: Integrated hydrology tools for aquatic environmental science"
+version: 0.2.3
+# doi: 10.5281/zenodo.XXXXXXX   # TODO: add the concept DOI after the first Zenodo release
+abstract: >-
+  Implements workflows associated with geospatial analysis of aquatic systems.
+  Uses user defined Digital Elevation Models (DEM) to produce attributed stream
+  line vectors, catchment and subcatchment polygons, and pairwise distances among
+  stream segments. Sampling points may be inserted to stream network. Landscape
+  attributes of upstream catchments are summarised with lumped and
+  inverse-distance weighting schemes (iFLS, HAiFLS, iFLO, HAiFLO) defined as in
+  'hydroweight' (Kielstra et al. 2021). Spatial autocorrelation along the network
+  can be accounted for with distance matrices between reaches, autocovariates of
+  a response at nearby reaches (also as a 'tidymodels' recipe step), and spatial
+  stream network ('SSN') models.
+authors:
+  - family-names: Schaefer
+    given-names: Patrick
+    orcid: "https://orcid.org/0009-0006-5918-9217"
+    affiliation: "EcoPulse"
+license: MIT
+repository-code: "https://github.com/p-schaefer/ihydro"
+url: "https://p-schaefer.github.io/ihydro/"
+keywords:
+  - R
+  - hydrology
+  - stream networks
+  - catchments
+  - digital elevation model
+  - geospatial analysis
+  - aquatic ecology
+  - landscape attributes
+  - spatial stream network models

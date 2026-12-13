@@ -1,11 +1,12 @@
 Package: ihydro
 Title: Integrated hydrology tools for aquatic environmental science
-Version: 0.2.2
+Version: 0.2.3
 Authors@R: c(
     person(given = "Patrick",
            family = "Schaefer",
            email = c("ecopulseanalytics@gmail.com"),
-           role = c("aut", "cre"))
+           role = c("aut", "cre"),
+           comment = c(ORCID = "0009-0006-5918-9217"))
     )
 Description: Implements workflows associated with geospatial
     analysis of aquatic systems. Uses user defined Digital Elevation

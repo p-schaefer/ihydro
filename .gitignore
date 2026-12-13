@@ -5,3 +5,5 @@ inst/doc
 settings.json
 .positai
 docs
+.vscode
+air.toml

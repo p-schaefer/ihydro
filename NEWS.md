@@ -1,4 +1,4 @@
-# ihydro (development version)
+# ihydro 0.2.3
 
 ## New features
 

@@ -1,0 +1,12 @@
+bibentry(
+  bibtype = "Manual",
+  header = "To cite ihydro in publications use:",
+  title = "{ihydro}: Integrated hydrology tools for aquatic environmental science",
+  author = person("Patrick", "Schaefer",
+                  comment = c(ORCID = "0009-0006-5918-9217")),
+  year = "2026",
+  note = sprintf("R package version %s", meta$Version),
+  url = "https://github.com/p-schaefer/ihydro"
+  # TODO: after the first Zenodo release, add a comma above and uncomment:
+  # doi = "10.5281/zenodo.XXXXXXX"
+)
