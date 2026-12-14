@@ -99,7 +99,7 @@ hydro_out <- process_hydrology(
 )
 
 hydro_out
-#> <ihydro> /tmp/RtmpLncENk/ihydro_get_started/hydrology.gpkg
+#> <ihydro> /tmp/RtmpjEYt4b/ihydro_get_started/hydrology.gpkg
 #>   hydro (13):        dem_raw, dem_final, dem_d8, dem_accum_d8, dem_accum_d8_sca, dem_streams_d8, ... (7 more)
 #>   sample_points (2): original_points, snapped_points
 #>   flow_path (2):     ds_flowpaths, us_flowpaths
@@ -117,7 +117,7 @@ gives the size of the network.
 ``` r
 
 summary(hydro_out)
-#> <ihydro> /tmp/RtmpLncENk/ihydro_get_started/hydrology.gpkg (25.0 MB)
+#> <ihydro> /tmp/RtmpjEYt4b/ihydro_get_started/hydrology.gpkg (25.0 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30
@@ -521,4 +521,4 @@ methods and their relationship to stream condition. Freshwater Biology,
 56(3), 590–610. <https://doi.org/10.1111/j.1365-2427.2010.02507.x>
 
 Wu, Q. (2020). whitebox: ‘WhiteboxTools’ R Frontend. R package version
-1.4.0. <https://github.com/giswqs/whiteboxR>
+1.4.0. <https://github.com/opengeos/whiteboxR>

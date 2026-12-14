@@ -214,7 +214,7 @@ for the catchments, and
 ## Examples
 
 ``` r
-if (FALSE) { # \dontrun{
+# \dontrun{
 # A stream network with sampling points, from the example data
 hydro <- process_hydrology(
   dem = ex_data("elev_ned_30m.tif"),
@@ -226,6 +226,7 @@ hydro <- process_hydrology(
   snap_distance = 250,
   break_on_noSnap = FALSE
 )
+#> Warning: Could not snap: 23, 30, 31, 59, 67
 
 # Layers of interest: slope (numeric) and land cover (categorical)
 dem <- ex_data("elev_ned_30m.tif")
@@ -256,5 +257,18 @@ attributes <- fasttrib_points(
 )
 
 attributes
-} # }
+#> # A tibble: 3 × 29
+#>   link_id site_id slope_lumped_mean slope_lumped_sd LC_1_lumped_prop
+#>   <chr>   <chr>               <dbl>           <dbl>            <dbl>
+#> 1 14.2    1                    2.95            1.47            0.302
+#> 2 89.1    25                   3.51            2.23            0.470
+#> 3 46.1    80                   2.38            1.33            0.281
+#> # ℹ 24 more variables: LC_2_lumped_prop <dbl>, LC_3_lumped_prop <dbl>,
+#> #   LC_4_lumped_prop <dbl>, LC_5_lumped_prop <dbl>, LC_6_lumped_prop <dbl>,
+#> #   LC_7_lumped_prop <dbl>, slope_iFLS_mean <dbl>, slope_iFLS_sd <dbl>,
+#> #   LC_1_iFLS_prop <dbl>, LC_2_iFLS_prop <dbl>, LC_3_iFLS_prop <dbl>,
+#> #   LC_4_iFLS_prop <dbl>, LC_5_iFLS_prop <dbl>, LC_6_iFLS_prop <dbl>,
+#> #   LC_7_iFLS_prop <dbl>, slope_HAiFLO_mean <dbl>, slope_HAiFLO_sd <dbl>,
+#> #   LC_1_HAiFLO_prop <dbl>, LC_2_HAiFLO_prop <dbl>, LC_3_HAiFLO_prop <dbl>, …
+# }
 ```

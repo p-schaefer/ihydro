@@ -1,4 +1,4 @@
-# ihydro: Integrated hydrology tools for aquatic environmental science
+# ihydro: Stream Network Analysis and Upstream Landscape Attributes
 
 Implements workflows associated with geospatial analysis of aquatic
 systems. Uses user defined Digital Elevation Models (DEM) to produce
@@ -70,7 +70,9 @@ Useful links:
 ## Author
 
 **Maintainer**: Patrick Schaefer <ecopulseanalytics@gmail.com>
+([ORCID](https://orcid.org/0009-0006-5918-9217))
 
 Authors:
 
 - Patrick Schaefer <ecopulseanalytics@gmail.com>
+  ([ORCID](https://orcid.org/0009-0006-5918-9217))

@@ -94,18 +94,24 @@ from a DEM.</p></div>
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="cn">FALSE</span><span class="op">)</span> <span class="op">{</span> <span class="co"># \dontrun{</span></span></span>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="co"># \dontrun{</span></span></span>
 <span class="r-in"><span><span class="va">hydro</span> <span class="op">&lt;-</span> <span class="fu">as.ihydro</span><span class="op">(</span><span class="st">"path/to/hydro.gpkg"</span><span class="op">)</span></span></span>
+<span class="r-err co"><span class="r-pr">#&gt;</span> <span class="error">Error in as.ihydro("path/to/hydro.gpkg"):</span> `file` does not exist: <span style="color: #0000BB;">path/to/hydro.gpkg</span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">hydro</span> <span class="co"># the layers, by group</span></span></span>
+<span class="r-err co"><span class="r-pr">#&gt;</span> <span class="error">Error:</span> object 'hydro' not found</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">hydro</span><span class="op">)</span> <span class="co"># the size of the network, and the steps that were run</span></span></span>
+<span class="r-err co"><span class="r-pr">#&gt;</span> <span class="error">Error:</span> object 'hydro' not found</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">hydro</span><span class="op">)</span> <span class="co"># a map of the network</span></span></span>
+<span class="r-err co"><span class="r-pr">#&gt;</span> <span class="error">Error:</span> object 'hydro' not found</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="fu"><a href="ihydro_layers.html">ihydro_layers</a></span><span class="op">(</span><span class="va">hydro</span><span class="op">)</span></span></span>
+<span class="r-err co"><span class="r-pr">#&gt;</span> <span class="error">Error:</span> object 'hydro' not found</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># the same</span></span></span>
 <span class="r-in"><span><span class="va">hydro</span> <span class="op">&lt;-</span> <span class="fu">as_ihydro</span><span class="op">(</span><span class="st">"path/to/hydro.gpkg"</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="op">}</span> <span class="co"># }</span></span></span>
+<span class="r-err co"><span class="r-pr">#&gt;</span> <span class="error">Error in as_ihydro("path/to/hydro.gpkg"):</span> `file` does not exist: <span style="color: #0000BB;">path/to/hydro.gpkg</span></span>
+<span class="r-in"><span><span class="co"># }</span></span></span>
 <span class="r-in"><span></span></span>
 </code></pre></div>
     </div>

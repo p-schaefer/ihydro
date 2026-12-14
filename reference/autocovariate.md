@@ -262,6 +262,7 @@ has a worked example.
 ## Examples
 
 ``` r
+# \dontrun{
 hydro <- process_hydrology(
   dem = ex_data("elev_ned_30m.tif"),
   output_filename = tempfile(fileext = ".gpkg"),
@@ -418,4 +419,5 @@ autocovariate(
 #>  9 28.1    7                2.44           38            3.36 
 #> 10 28.2    5                2.53           38            2.50 
 #> # ℹ 48 more rows
+# }
 ```

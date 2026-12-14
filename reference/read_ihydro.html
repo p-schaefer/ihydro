@@ -98,15 +98,20 @@ so text is the form that can be matched across layers.</p>
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="cn">FALSE</span><span class="op">)</span> <span class="op">{</span> <span class="co"># \dontrun{</span></span></span>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="co"># \dontrun{</span></span></span>
 <span class="r-in"><span><span class="va">hydro</span> <span class="op">&lt;-</span> <span class="fu"><a href="as.ihydro.html">as.ihydro</a></span><span class="op">(</span><span class="st">"path/to/hydro.gpkg"</span><span class="op">)</span></span></span>
+<span class="r-err co"><span class="r-pr">#&gt;</span> <span class="error">Error in as.ihydro("path/to/hydro.gpkg"):</span> `file` does not exist: <span style="color: #0000BB;">path/to/hydro.gpkg</span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="fu"><a href="ihydro_layers.html">ihydro_layers</a></span><span class="op">(</span><span class="va">hydro</span><span class="op">)</span></span></span>
+<span class="r-err co"><span class="r-pr">#&gt;</span> <span class="error">Error:</span> object 'hydro' not found</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">stream_lines</span> <span class="op">&lt;-</span> <span class="fu">read_ihydro</span><span class="op">(</span><span class="va">hydro</span>, <span class="st">"stream_lines"</span><span class="op">)</span></span></span>
+<span class="r-err co"><span class="r-pr">#&gt;</span> <span class="error">Error:</span> object 'hydro' not found</span>
 <span class="r-in"><span><span class="va">flow_accumulation</span> <span class="op">&lt;-</span> <span class="fu">read_ihydro</span><span class="op">(</span><span class="va">hydro</span>, <span class="st">"dem_accum_d8"</span><span class="op">)</span></span></span>
+<span class="r-err co"><span class="r-pr">#&gt;</span> <span class="error">Error:</span> object 'hydro' not found</span>
 <span class="r-in"><span><span class="va">link_attributes</span> <span class="op">&lt;-</span> <span class="fu">read_ihydro</span><span class="op">(</span><span class="va">hydro</span>, <span class="st">"stream_links_attr"</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="op">}</span> <span class="co"># }</span></span></span>
+<span class="r-err co"><span class="r-pr">#&gt;</span> <span class="error">Error:</span> object 'hydro' not found</span>
+<span class="r-in"><span><span class="co"># }</span></span></span>
 <span class="r-in"><span></span></span>
 </code></pre></div>
     </div>

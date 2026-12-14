@@ -101,15 +101,31 @@ to compare a derived stream network with the mapped streams.
 ## Examples
 
 ``` r
-if (FALSE) { # \dontrun{
+# The south-west quarter of the example data
+dem <- ex_data("elev_ned_30m.tif")
+e <- terra::ext(dem)
+quarter <- terra::ext(
+  e$xmin, (e$xmin + e$xmax) / 2,
+  e$ymin, (e$ymin + e$ymax) / 2
+)
 checked <- check_streams(
-  streams = ex_data("streams.shp"),
-  dem = ex_data("elev_ned_30m.tif")
+  streams = terra::crop(ex_data("streams.shp"), quarter),
+  dem = terra::crop(dem, quarter)
 )
 checked
+#> Mapped streams: 2798 lines, 230,823 map units, digitized downstream
+#> Tolerance: 30 map units
+#> ! 159 ends nearly touch another line (gaps)
+#> ! 10 ends lie on another line that is not split there
+#> ✔ No crossings
+#> ✔ No duplicate lines
+#> ! 23 loops (172 lines in loops)
+#> ! 79 lines digitized against the others
+#> ℹ 26 separate parts (54 before gaps and missing nodes are joined)
+#> ℹ 1 multi-part feature split; 0 empty or zero-length lines dropped
 
 # Where the problems are
 plot(sf::st_geometry(checked$lines), col = "grey50")
 plot(checked$issues["issue"], add = TRUE, pch = 19)
-} # }
+
 ```

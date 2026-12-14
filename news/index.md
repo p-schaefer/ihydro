@@ -16,7 +16,28 @@
   them (`nodata_enclosed_regions`, `nodata_enclosed_cells`). The DEM is
   not changed.
 
+### Dependencies
+
+- SSNbler moves from Imports to Suggests: only
+  [`ihydro_to_ssn()`](https://p-schaefer.github.io/ihydro/reference/ihydro_to_ssn.md)
+  needs it, and it asks for it when it is missing.
+- nngeo and magrittr are no longer needed. Sites snap to the nearest
+  stream cell with
+  [`sf::st_nearest_feature()`](https://r-spatial.github.io/sf/reference/st_nearest_feature.html)
+  (same results; much faster with longitude/latitude coordinates).
+
 ### Bug fixes
+
+- The groups of non-overlapping catchments (`unn_group` in the table
+  `unnest_catchment`, and in the names of the iFLO and HAiFLO weight
+  layers, `<scheme>_unn_group<id>`) get IDs made from their links in
+  place of random ones. Rerunning
+  [`process_hydrology()`](https://p-schaefer.github.io/ihydro/reference/process_hydrology.md)
+  or
+  [`trace_flowpaths()`](https://p-schaefer.github.io/ihydro/reference/trace_flowpaths.md)
+  gives the same IDs, with any number of workers, and these functions no
+  longer change the user’s random number stream. Weight files made
+  before stay valid with the network files they were made with.
 
 - [`generate_vectors()`](https://p-schaefer.github.io/ihydro/reference/generate_vectors.md)
   with `points` is much faster: the subbasins of the links split at
@@ -26,6 +47,7 @@
   [`whitebox::wbt_unnest_basins()`](https://whiteboxr.gishub.org/reference/wbt_unnest_basins.html)
   per split link (about 0.65 s per point before). The subbasins are
   unchanged.
+
 - [`generate_vectors()`](https://p-schaefer.github.io/ihydro/reference/generate_vectors.md)
   and
   [`process_hydrology()`](https://p-schaefer.github.io/ihydro/reference/process_hydrology.md)
@@ -35,6 +57,7 @@
   [`fasttrib_points()`](https://p-schaefer.github.io/ihydro/reference/fasttrib_points.md)
   no longer needs `USChnLn_To`: without it, it orders the targets by the
   length of the farthest channel upstream.
+
 - [`process_flowdir()`](https://p-schaefer.github.io/ihydro/reference/process_flowdir.md)
   and
   [`process_hydrology()`](https://p-schaefer.github.io/ihydro/reference/process_hydrology.md)

@@ -225,7 +225,7 @@ the next one, and <code><a href="process_hydrology.html">process_hydrology()</a>
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="cn">FALSE</span><span class="op">)</span> <span class="op">{</span> <span class="co"># \dontrun{</span></span></span>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="co"># \dontrun{</span></span></span>
 <span class="r-in"><span><span class="va">flowdir</span> <span class="op">&lt;-</span> <span class="fu"><a href="process_flowdir.html">process_flowdir</a></span><span class="op">(</span></span></span>
 <span class="r-in"><span>  dem <span class="op">=</span> <span class="fu"><a href="ex_data.html">ex_data</a></span><span class="op">(</span><span class="st">"elev_ned_30m.tif"</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  threshold <span class="op">=</span> <span class="fl">1000L</span>,</span></span>
@@ -240,13 +240,34 @@ the next one, and <code><a href="process_hydrology.html">process_hydrology()</a>
 <span class="r-in"><span>  snap_distance <span class="op">=</span> <span class="fl">250</span>,</span></span>
 <span class="r-in"><span>  break_on_noSnap <span class="op">=</span> <span class="cn">FALSE</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>Could not snap: 23, 30, 31, 59, 67</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="fu"><a href="ihydro_layers.html">ihydro_layers</a></span><span class="op">(</span><span class="va">network</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>            layer_name data_type    data_group</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1             dem_raw    Raster         hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2           dem_final    Raster         hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3              dem_d8    Raster         hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4        dem_accum_d8    Raster         hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5    dem_accum_d8_sca    Raster         hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6      dem_streams_d8    Raster         hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 7  dem_streams_d8_sub    Raster         hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 8   stream_links_attr     Table         hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 9  stream_points_attr     Table         hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 10   flowdir_settings     Table          meta</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 11        site_id_col     Table          meta</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 12     Subbasins_poly    Vector         hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 13       stream_lines    Vector         hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 14       stream_links    Vector         hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 15      stream_points    Vector         hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 16         DEM_Extent    Vector          meta</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 17    original_points    Vector sample_points</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 18     snapped_points    Vector sample_points</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="fu">sf</span><span class="fu">::</span><span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_geometry.html" class="external-link">st_geometry</a></span><span class="op">(</span><span class="fu"><a href="read_ihydro.html">read_ihydro</a></span><span class="op">(</span><span class="va">network</span>, <span class="st">"Subbasins_poly"</span><span class="op">)</span><span class="op">)</span>, border <span class="op">=</span> <span class="st">"grey70"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="fu">sf</span><span class="fu">::</span><span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_geometry.html" class="external-link">st_geometry</a></span><span class="op">(</span><span class="fu"><a href="read_ihydro.html">read_ihydro</a></span><span class="op">(</span><span class="va">network</span>, <span class="st">"stream_lines"</span><span class="op">)</span><span class="op">)</span>, col <span class="op">=</span> <span class="st">"blue"</span>, add <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="fu">sf</span><span class="fu">::</span><span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_geometry.html" class="external-link">st_geometry</a></span><span class="op">(</span><span class="fu"><a href="read_ihydro.html">read_ihydro</a></span><span class="op">(</span><span class="va">network</span>, <span class="st">"snapped_points"</span><span class="op">)</span><span class="op">)</span>, pch <span class="op">=</span> <span class="fl">16</span>, add <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="op">}</span> <span class="co"># }</span></span></span>
+<span class="r-plt img"><img src="generate_vectors-1.png" alt="" width="700" height="433"></span>
+<span class="r-in"><span><span class="co"># }</span></span></span>
 <span class="r-in"><span></span></span>
 </code></pre></div>
     </div>

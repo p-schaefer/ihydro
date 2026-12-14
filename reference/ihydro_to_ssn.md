@@ -92,11 +92,12 @@ The steps follow the SSNbler workflow
     `snap_tolerance` and `topo_tolerance` are both
     `sqrt(cell size) / 8`, well below the length of a stream link.
 
-2.  **Topology.** If `lines_to_lsn()` reports topology errors
-    (`node_errors.gpkg`), the function tries once to repair them: it
-    moves the end of the offending tributary onto the nearest line and
-    splits that line there. It then rebuilds the network, and stops if
-    any errors remain.
+2.  **Topology.** If
+    [`SSNbler::lines_to_lsn()`](https://rdrr.io/pkg/SSNbler/man/lines_to_lsn.html)
+    reports topology errors (`node_errors.gpkg`), the function tries
+    once to repair them: it moves the end of the offending tributary
+    onto the nearest line and splits that line there. It then rebuilds
+    the network, and stops if any errors remain.
 
 3.  **Upstream distance and additive function values of edges** with
     [`SSNbler::updist_edges()`](https://rdrr.io/pkg/SSNbler/man/updist_edges.html)
@@ -152,7 +153,7 @@ for the models, and
 ## Examples
 
 ``` r
-if (FALSE) { # \dontrun{
+# \dontrun{
 library(ihydro)
 library(SSN2)
 
@@ -172,21 +173,28 @@ hy <- process_hydrology(
   output_filename = file.path(tempdir(), "hydro.gpkg"),
   return_products = FALSE
 )
+#> Error in process_flowdir(dem = dem, threshold = threshold, burn_streams = burn_streams,     burn_method = burn_method, burn_depth = burn_depth, burn_slope_dist = burn_slope_dist,     burn_slope_depth = burn_slope_depth, burn_slope_shape = burn_slope_shape,     stream_heads = stream_heads, virtual_dist = virtual_dist,     min_length = min_length, depression_corr = depression_corr,     breach_dist = breach_dist, return_products = return_products,     output_filename = output_filename, temp_dir = temp_dir, compress = compress,     verbose = verbose, ...): `output_filename` already exists.
 lc_fp <- file.path(tempdir(), "LC.tif")
 terra::writeRaster(ex_data("landuse_r.tif"), lc_fp, overwrite = TRUE)
 loi <- process_loi(input = hy, cat_inputs = list(landcover = lc_fp))
+#> Error: object 'hy' not found
 attr <- fasttrib_points(hy, weighting_scheme = c("lumped", "HAiFLO"))
+#> Error: object 'hy' not found
 
 # observed sites: links with a sampling point and a response
 resp <- sf::st_drop_geometry(sf::read_sf(sites_fp))
 resp$site_id <- as.character(resp$site_id)
 obs <- merge(attr[!is.na(attr$site_id), ], resp[, c("site_id", "value")])
+#> Error in (function (cond) .Internal(C_tryCatchHelper(addr, 1L, cond)))(structure(list(message = "object of type 'builtin' is not subsettable",     call = attr$site_id, object = .Primitive("attr")), class = c("notSubsettableError", "error", "condition"))): error in evaluating the argument 'x' in selecting a method for function 'merge': object of type 'builtin' is not subsettable
 # prediction sites: all other links
 pred <- attr[is.na(attr$site_id), ]
+#> Error in attr$site_id: object of type 'builtin' is not subsettable
 
 ssn <- ihydro_to_ssn(hy, obs = obs, pred = pred)
+#> Error: object 'hy' not found
 
 ssn_create_distmat(ssn, predpts = "pred", overwrite = TRUE)
+#> Error: object 'ssn' not found
 mod <- ssn_lm(
   value ~ LC_5_HAiFLO_prop,
   ssn.object = ssn,
@@ -194,7 +202,10 @@ mod <- ssn_lm(
   euclid_type = "exponential",
   additive = "afvArea"
 )
+#> Error: object 'ssn' not found
 summary(mod)
+#> Error in h(simpleError(msg, call)): error in evaluating the argument 'object' in selecting a method for function 'summary': object 'mod' not found
 predict(mod, newdata = "pred")
-} # }
+#> Error in h(simpleError(msg, call)): error in evaluating the argument 'object' in selecting a method for function 'predict': object 'mod' not found
+# }
 ```

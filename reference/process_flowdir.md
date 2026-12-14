@@ -337,19 +337,23 @@ to map them.
 ## Examples
 
 ``` r
-if (FALSE) { # \dontrun{
+# \dontrun{
 flowdir <- process_flowdir(
   dem = ex_data("elev_ned_30m.tif"),
   threshold = 1000L,
   burn_streams = ex_data("streams.shp"),
   output_filename = file.path(tempdir(), "flowdir.gpkg")
 )
+#> Error in process_flowdir(dem = ex_data("elev_ned_30m.tif"), threshold = 1000L,     burn_streams = ex_data("streams.shp"), output_filename = file.path(tempdir(),         "flowdir.gpkg")): `output_filename` already exists.
 
 ihydro_layers(flowdir)
+#> Error: object 'flowdir' not found
 read_ihydro(flowdir, "flowdir_settings") # with what the burn carved
+#> Error: object 'flowdir' not found
 
 # The stream cells over the flow accumulation (log10 of the upstream cells)
 plot(flowdir, background = "dem_accum_d8")
+#> Error in h(simpleError(msg, call)): error in evaluating the argument 'x' in selecting a method for function 'plot': object 'flowdir' not found
 
 # Streams that start where the mapped streams do
 traced <- process_flowdir(
@@ -359,5 +363,13 @@ traced <- process_flowdir(
   output_filename = file.path(tempdir(), "flowdir_traced.gpkg")
 )
 assess_streams(traced, ex_data("streams.shp"))
-} # }
+#> Derived and mapped streams, within 60 map units
+#> • Mapped streams with a derived stream: 98% of 728,900
+#> • Derived streams along a mapped stream: 99% of 672,200
+#> • Offset of the matched streams: median 13.8, 90th percentile 22.5
+#> • Virtual streams: 5,495
+#> Change of the DEM (burn and depression correction)
+#> • Cells changed: 11%; mean change 0.161
+#> • Largest: lowered by 18.7, raised by 1.92
+# }
 ```

@@ -48,16 +48,22 @@ to make one from a DEM.
 ## Examples
 
 ``` r
-if (FALSE) { # \dontrun{
+# \dontrun{
 hydro <- as.ihydro("path/to/hydro.gpkg")
+#> Error in as.ihydro("path/to/hydro.gpkg"): `file` does not exist: path/to/hydro.gpkg
 
 hydro # the layers, by group
+#> Error: object 'hydro' not found
 summary(hydro) # the size of the network, and the steps that were run
+#> Error: object 'hydro' not found
 plot(hydro) # a map of the network
+#> Error: object 'hydro' not found
 
 ihydro_layers(hydro)
+#> Error: object 'hydro' not found
 
 # the same
 hydro <- as_ihydro("path/to/hydro.gpkg")
-} # }
+#> Error in as_ihydro("path/to/hydro.gpkg"): `file` does not exist: path/to/hydro.gpkg
+# }
 ```

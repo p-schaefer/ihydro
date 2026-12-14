@@ -159,6 +159,7 @@ for spatial stream network models.
 ## Examples
 
 ``` r
+# \dontrun{
 hydro <- process_hydrology(
   dem = ex_data("elev_ned_30m.tif"),
   output_filename = tempfile(fileext = ".gpkg"),
@@ -224,4 +225,5 @@ table(groups)
 # Each group is then kept together in one fold, e.g. with
 # rsample::group_vfold_cv(data, group = group), after
 # data$group <- groups[data$link_id]
+# }
 ```

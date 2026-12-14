@@ -170,7 +170,7 @@ they came from (<code>loi_lyr_nms</code>) and whether they are numeric or catego
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="cn">FALSE</span><span class="op">)</span> <span class="op">{</span> <span class="co"># \dontrun{</span></span></span>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="co"># \dontrun{</span></span></span>
 <span class="r-in"><span><span class="va">dem</span> <span class="op">&lt;-</span> <span class="fu"><a href="ex_data.html">ex_data</a></span><span class="op">(</span><span class="st">"elev_ned_30m.tif"</span><span class="op">)</span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># A numeric layer: slope, from the DEM</span></span></span>
@@ -196,10 +196,15 @@ they came from (<code>loi_lyr_nms</code>) and whether they are numeric or catego
 <span class="r-in"><span>  variable_names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>geology <span class="op">=</span> <span class="st">"GEO_NAME"</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  output_filename <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">"loi.gpkg"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>GDAL Error 1: sqlite3_exec(CREATE TABLE "LC_1" (id INTEGER PRIMARY KEY AUTOINCREMENT,zoom_level INTEGER NOT NULL,tile_column INTEGER NOT NULL,tile_row INTEGER NOT NULL,tile_data BLOB NOT NULL,UNIQUE (zoom_level, tile_column, tile_row));CREATE TRIGGER "LC_1_zoom_insert" BEFORE INSERT ON "LC_1" FOR EACH ROW BEGIN SELECT RAISE(ABORT, 'insert on table ''LC_1'' violates constraint: zoom_level not specified for table in gpkg_tile_matrix') WHERE NOT (NEW.zoom_level IN (SELECT zoom_level FROM gpkg_tile_matrix WHERE lower(table_name) = lower('LC_1'))) ; END; CREATE TRIGGER "LC_1_zoom_update" BEFORE UPDATE OF zoom_level ON "LC_1" FOR EACH ROW BEGIN SELECT RAISE(ABORT, 'update on table ''LC_1'' violates constraint: zoom_level not specified for table in gpkg_tile_matrix') WHERE NOT (NEW.zoom_level IN (SELECT zoom_level FROM gpkg_tile_matrix WHERE lower(table_name) = lower('LC_1'))) ; END; CREATE TRIGGER "LC_1_tile_column_insert" BEFORE INSERT ON "LC_1" FOR EACH ROW BEGIN SELECT RAISE(ABORT, 'inser [... truncated]</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>GDAL Error 1: Raster table LC_1 not correctly initialized due to missing call to SetGeoTransform()</span>
+<span class="r-err co"><span class="r-pr">#&gt;</span> <span class="error">Error in process_loi(dem = dem, num_inputs = list(slope = file.path(tempdir(),     "slope.tif")), cat_inputs = list(landcover = file.path(tempdir(),     "LC.tif"), geology = ex_data("geology.shp")), variable_names = list(geology = "GEO_NAME"),     output_filename = file.path(tempdir(), "loi.gpkg")):</span> [writeRaster] failed writing GPKG file</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="fu"><a href="ihydro_layers.html">ihydro_layers</a></span><span class="op">(</span><span class="va">loi</span><span class="op">)</span></span></span>
+<span class="r-err co"><span class="r-pr">#&gt;</span> <span class="error">Error:</span> object 'loi' not found</span>
 <span class="r-in"><span><span class="fu"><a href="read_ihydro.html">read_ihydro</a></span><span class="op">(</span><span class="va">loi</span>, <span class="st">"loi_meta"</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="op">}</span> <span class="co"># }</span></span></span>
+<span class="r-err co"><span class="r-pr">#&gt;</span> <span class="error">Error:</span> object 'loi' not found</span>
+<span class="r-in"><span><span class="co"># }</span></span></span>
 <span class="r-in"><span></span></span>
 </code></pre></div>
     </div>

@@ -269,7 +269,7 @@ for what comes next.
 ## Examples
 
 ``` r
-if (FALSE) { # \dontrun{
+# \dontrun{
 hydro <- process_hydrology(
   dem = ex_data("elev_ned_30m.tif"),
   output_filename = file.path(tempdir(), "hydro.gpkg"),
@@ -281,12 +281,17 @@ hydro <- process_hydrology(
   break_on_noSnap = FALSE,
   pwise_dist = TRUE
 )
+#> Error in process_flowdir(dem = dem, threshold = threshold, burn_streams = burn_streams,     burn_method = burn_method, burn_depth = burn_depth, burn_slope_dist = burn_slope_dist,     burn_slope_depth = burn_slope_depth, burn_slope_shape = burn_slope_shape,     stream_heads = stream_heads, virtual_dist = virtual_dist,     min_length = min_length, depression_corr = depression_corr,     breach_dist = breach_dist, return_products = return_products,     output_filename = output_filename, temp_dir = temp_dir, compress = compress,     verbose = verbose, ...): `output_filename` already exists.
 
 # The layers of the GeoPackage, the size of the network, and a map of it
 hydro
+#> Error: object 'hydro' not found
 summary(hydro)
+#> Error in h(simpleError(msg, call)): error in evaluating the argument 'object' in selecting a method for function 'summary': object 'hydro' not found
 plot(hydro)
+#> Error in h(simpleError(msg, call)): error in evaluating the argument 'x' in selecting a method for function 'plot': object 'hydro' not found
 
 ihydro_layers(hydro)
-} # }
+#> Error: object 'hydro' not found
+# }
 ```

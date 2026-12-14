@@ -78,7 +78,7 @@ to summarise landscape layers over catchments.
 ## Examples
 
 ``` r
-if (FALSE) { # \dontrun{
+# \dontrun{
 # A stream network with sampling points, from the example data
 hydro <- process_hydrology(
   dem = ex_data("elev_ned_30m.tif"),
@@ -90,15 +90,21 @@ hydro <- process_hydrology(
   snap_distance = 250,
   break_on_noSnap = FALSE
 )
+#> Error in process_flowdir(dem = dem, threshold = threshold, burn_streams = burn_streams,     burn_method = burn_method, burn_depth = burn_depth, burn_slope_dist = burn_slope_dist,     burn_slope_depth = burn_slope_depth, burn_slope_shape = burn_slope_shape,     stream_heads = stream_heads, virtual_dist = virtual_dist,     min_length = min_length, depression_corr = depression_corr,     breach_dist = breach_dist, return_products = return_products,     output_filename = output_filename, temp_dir = temp_dir, compress = compress,     verbose = verbose, ...): `output_filename` already exists.
 
 # The catchments of three sampling points
 catchments <- get_catchment(hydro, sample_points = c("1", "25", "80"))
+#> Error: object 'hydro' not found
 
 plot(sf::st_geometry(catchments), border = "red")
+#> Error in h(simpleError(msg, call)): error in evaluating the argument 'x' in selecting a method for function 'plot': object 'catchments' not found
 plot(sf::st_geometry(read_ihydro(hydro, "stream_lines")), col = "blue", add = TRUE)
+#> Error in h(simpleError(msg, call)): error in evaluating the argument 'x' in selecting a method for function 'plot': object 'hydro' not found
 
 # The catchments of links, by their link IDs
 links <- read_ihydro(hydro, "stream_links_attr")
+#> Error: object 'hydro' not found
 get_catchment(hydro, link_id = links$link_id[1:3])
-} # }
+#> Error: object 'hydro' not found
+# }
 ```

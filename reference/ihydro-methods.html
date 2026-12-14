@@ -142,7 +142,8 @@ layers are plotted.</p>
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="va">hydro</span> <span class="op">&lt;-</span> <span class="fu"><a href="process_hydrology.html">process_hydrology</a></span><span class="op">(</span></span></span>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="co"># \dontrun{</span></span></span>
+<span class="r-in"><span><span class="va">hydro</span> <span class="op">&lt;-</span> <span class="fu"><a href="process_hydrology.html">process_hydrology</a></span><span class="op">(</span></span></span>
 <span class="r-in"><span>  dem <span class="op">=</span> <span class="fu"><a href="ex_data.html">ex_data</a></span><span class="op">(</span><span class="st">"elev_ned_30m.tif"</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  output_filename <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".gpkg"</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  threshold <span class="op">=</span> <span class="fl">500L</span>,</span></span>
@@ -156,7 +157,7 @@ layers are plotted.</p>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># print(): the layers of the GeoPackage, by group</span></span></span>
 <span class="r-in"><span><span class="va">hydro</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;ihydro&gt; /tmp/RtmpfwJcq2/file216c78bebf69.gpkg</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;ihydro&gt; /tmp/Rtmpgg3odu/file223d15d45310.gpkg</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   hydro (13):        dem_raw, dem_final, dem_d8, dem_accum_d8, dem_accum_d8_sca, dem_streams_d8, ... (7 more)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   sample_points (2): original_points, snapped_points</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   flow_path (2):     ds_flowpaths, us_flowpaths</span>
@@ -165,7 +166,7 @@ layers are plotted.</p>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># summary(): the size of the network, and the steps that have been run</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">hydro</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;ihydro&gt; /tmp/RtmpfwJcq2/file216c78bebf69.gpkg (4.9 MB)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;ihydro&gt; /tmp/Rtmpgg3odu/file223d15d45310.gpkg (4.9 MB)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Grid</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   Cells              500 x 450</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   Resolution         30 x 30</span>
@@ -204,7 +205,7 @@ layers are plotted.</p>
 <span class="r-in"><span>  output_filename <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".gpkg"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">loi</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;ihydro&gt; /tmp/RtmpfwJcq2/file216c29b73e99.gpkg (0.4 MB)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;ihydro&gt; /tmp/Rtmpgg3odu/file223d12ee2cf0.gpkg (0.4 MB)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Grid</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   Cells              500 x 450</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   Resolution         30 x 30</span>
@@ -214,6 +215,8 @@ layers are plotted.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   Categorical        7</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">loi</span><span class="op">)</span></span></span>
 <span class="r-plt img"><img src="ihydro-methods-3.png" alt="" width="700" height="433"></span>
+<span class="r-in"><span><span class="co"># }</span></span></span>
+<span class="r-in"><span></span></span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

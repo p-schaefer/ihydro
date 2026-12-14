@@ -120,7 +120,7 @@ to summarise the layers over catchments, and
 ## Examples
 
 ``` r
-if (FALSE) { # \dontrun{
+# \dontrun{
 dem <- ex_data("elev_ned_30m.tif")
 
 # A numeric layer: slope, from the DEM
@@ -146,8 +146,13 @@ loi <- process_loi(
   variable_names = list(geology = "GEO_NAME"),
   output_filename = file.path(tempdir(), "loi.gpkg")
 )
+#> Warning: GDAL Error 1: sqlite3_exec(CREATE TABLE "LC_1" (id INTEGER PRIMARY KEY AUTOINCREMENT,zoom_level INTEGER NOT NULL,tile_column INTEGER NOT NULL,tile_row INTEGER NOT NULL,tile_data BLOB NOT NULL,UNIQUE (zoom_level, tile_column, tile_row));CREATE TRIGGER "LC_1_zoom_insert" BEFORE INSERT ON "LC_1" FOR EACH ROW BEGIN SELECT RAISE(ABORT, 'insert on table ''LC_1'' violates constraint: zoom_level not specified for table in gpkg_tile_matrix') WHERE NOT (NEW.zoom_level IN (SELECT zoom_level FROM gpkg_tile_matrix WHERE lower(table_name) = lower('LC_1'))) ; END; CREATE TRIGGER "LC_1_zoom_update" BEFORE UPDATE OF zoom_level ON "LC_1" FOR EACH ROW BEGIN SELECT RAISE(ABORT, 'update on table ''LC_1'' violates constraint: zoom_level not specified for table in gpkg_tile_matrix') WHERE NOT (NEW.zoom_level IN (SELECT zoom_level FROM gpkg_tile_matrix WHERE lower(table_name) = lower('LC_1'))) ; END; CREATE TRIGGER "LC_1_tile_column_insert" BEFORE INSERT ON "LC_1" FOR EACH ROW BEGIN SELECT RAISE(ABORT, 'inser [... truncated]
+#> Warning: GDAL Error 1: Raster table LC_1 not correctly initialized due to missing call to SetGeoTransform()
+#> Error in process_loi(dem = dem, num_inputs = list(slope = file.path(tempdir(),     "slope.tif")), cat_inputs = list(landcover = file.path(tempdir(),     "LC.tif"), geology = ex_data("geology.shp")), variable_names = list(geology = "GEO_NAME"),     output_filename = file.path(tempdir(), "loi.gpkg")): [writeRaster] failed writing GPKG file
 
 ihydro_layers(loi)
+#> Error: object 'loi' not found
 read_ihydro(loi, "loi_meta")
-} # }
+#> Error: object 'loi' not found
+# }
 ```

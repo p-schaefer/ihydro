@@ -107,7 +107,7 @@ for problems in the mapped streams themselves.
 ## Examples
 
 ``` r
-if (FALSE) { # \dontrun{
+# \dontrun{
 flowdir <- process_flowdir(
   dem = ex_data("elev_ned_30m.tif"),
   threshold = 1000L,
@@ -117,8 +117,16 @@ flowdir <- process_flowdir(
 
 assessed <- assess_streams(flowdir, ex_data("streams.shp"))
 assessed
+#> Derived and mapped streams, within 60 map units
+#> • Mapped streams with a derived stream: 28% of 728,900
+#> • Derived streams along a mapped stream: 99% of 140,500
+#> • Offset of the matched streams: median 16.2, 90th percentile 41.7
+#> Change of the DEM (burn and depression correction)
+#> • Cells changed: 11%; mean change 0.161
+#> • Largest: lowered by 18.7, raised by 1.92
 
 # Mapped streams the network misses
 plot(sf::st_geometry(assessed$mapped_unmatched), col = "red")
-} # }
+
+# }
 ```

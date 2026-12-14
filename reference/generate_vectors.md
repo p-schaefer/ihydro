@@ -209,7 +209,7 @@ for all of them in one call.
 ## Examples
 
 ``` r
-if (FALSE) { # \dontrun{
+# \dontrun{
 flowdir <- process_flowdir(
   dem = ex_data("elev_ned_30m.tif"),
   threshold = 1000L,
@@ -224,11 +224,32 @@ network <- generate_vectors(
   snap_distance = 250,
   break_on_noSnap = FALSE
 )
+#> Warning: Could not snap: 23, 30, 31, 59, 67
 
 ihydro_layers(network)
+#>            layer_name data_type    data_group
+#> 1             dem_raw    Raster         hydro
+#> 2           dem_final    Raster         hydro
+#> 3              dem_d8    Raster         hydro
+#> 4        dem_accum_d8    Raster         hydro
+#> 5    dem_accum_d8_sca    Raster         hydro
+#> 6      dem_streams_d8    Raster         hydro
+#> 7  dem_streams_d8_sub    Raster         hydro
+#> 8   stream_links_attr     Table         hydro
+#> 9  stream_points_attr     Table         hydro
+#> 10   flowdir_settings     Table          meta
+#> 11        site_id_col     Table          meta
+#> 12     Subbasins_poly    Vector         hydro
+#> 13       stream_lines    Vector         hydro
+#> 14       stream_links    Vector         hydro
+#> 15      stream_points    Vector         hydro
+#> 16         DEM_Extent    Vector          meta
+#> 17    original_points    Vector sample_points
+#> 18     snapped_points    Vector sample_points
 
 plot(sf::st_geometry(read_ihydro(network, "Subbasins_poly")), border = "grey70")
 plot(sf::st_geometry(read_ihydro(network, "stream_lines")), col = "blue", add = TRUE)
 plot(sf::st_geometry(read_ihydro(network, "snapped_points")), pch = 16, add = TRUE)
-} # }
+
+# }
 ```

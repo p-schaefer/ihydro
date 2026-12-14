@@ -96,6 +96,7 @@ to read one.
 ## Examples
 
 ``` r
+# \dontrun{
 hydro <- process_hydrology(
   dem = ex_data("elev_ned_30m.tif"),
   output_filename = tempfile(fileext = ".gpkg"),
@@ -110,7 +111,7 @@ hydro <- process_hydrology(
 
 # print(): the layers of the GeoPackage, by group
 hydro
-#> <ihydro> /tmp/RtmpfwJcq2/file216c78bebf69.gpkg
+#> <ihydro> /tmp/Rtmpgg3odu/file223d15d45310.gpkg
 #>   hydro (13):        dem_raw, dem_final, dem_d8, dem_accum_d8, dem_accum_d8_sca, dem_streams_d8, ... (7 more)
 #>   sample_points (2): original_points, snapped_points
 #>   flow_path (2):     ds_flowpaths, us_flowpaths
@@ -119,7 +120,7 @@ hydro
 
 # summary(): the size of the network, and the steps that have been run
 summary(hydro)
-#> <ihydro> /tmp/RtmpfwJcq2/file216c78bebf69.gpkg (4.9 MB)
+#> <ihydro> /tmp/Rtmpgg3odu/file223d15d45310.gpkg (4.9 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30
@@ -158,7 +159,7 @@ loi <- process_loi(
   output_filename = tempfile(fileext = ".gpkg")
 )
 summary(loi)
-#> <ihydro> /tmp/RtmpfwJcq2/file216c29b73e99.gpkg (0.4 MB)
+#> <ihydro> /tmp/Rtmpgg3odu/file223d12ee2cf0.gpkg (0.4 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30
@@ -167,4 +168,6 @@ summary(loi)
 #>   Numeric            0
 #>   Categorical        7
 plot(loi)
+
+# }
 ```

@@ -10,12 +10,12 @@
 Source:
 [`inst/CITATION`](https://github.com/p-schaefer/ihydro/blob/main/inst/CITATION)
 
-Schaefer P (2026). *ihydro: Integrated hydrology tools for aquatic
-environmental science*. R package version 0.2.3,
+Schaefer P (2026). *ihydro: Stream Network Analysis and Upstream
+Landscape Attributes*. R package version 0.2.3,
 <https://github.com/p-schaefer/ihydro>.
 
     @Manual{,
-      title = {{ihydro}: Integrated hydrology tools for aquatic environmental science},
+      title = {{ihydro}: Stream Network Analysis and Upstream Landscape Attributes},
       author = {Patrick Schaefer},
       year = {2026},
       note = {R package version 0.2.3},

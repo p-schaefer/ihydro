@@ -131,7 +131,8 @@ step_autocovariate(
 - trained, donors, skip, id:
 
   Arguments of every recipe step: whether the step has been prepared,
-  what [`prep()`](https://recipes.tidymodels.org/reference/prep.html)
+  what
+  [`recipes::prep()`](https://recipes.tidymodels.org/reference/prep.html)
   kept, whether to skip the step when baking new data, and a unique ID.
   Leave them as they are.
 
@@ -141,12 +142,12 @@ The recipe, with the step added.
 
 ## Details
 
-- [`prep()`](https://recipes.tidymodels.org/reference/prep.html) keeps,
-  for each reach of the training data, the total weight and the weighted
-  sum of the response, and the prior (the mean of the reach means,
-  unless `prior` is given).
+- [`recipes::prep()`](https://recipes.tidymodels.org/reference/prep.html)
+  keeps, for each reach of the training data, the total weight and the
+  weighted sum of the response, and the prior (the mean of the reach
+  means, unless `prior` is given).
 
-- [`bake()`](https://recipes.tidymodels.org/reference/bake.html)
+- [`recipes::bake()`](https://recipes.tidymodels.org/reference/bake.html)
   computes the autocovariate of the reach of each row from what
   [`prep()`](https://recipes.tidymodels.org/reference/prep.html) kept.
   The response column of the data being baked is not read, and does not
@@ -184,6 +185,7 @@ uses upstream and downstream autocovariates in a random forest.
 ## Examples
 
 ``` r
+# \dontrun{
 hydro <- process_hydrology(
   dem = ex_data("elev_ned_30m.tif"),
   output_filename = tempfile(fileext = ".gpkg"),
@@ -257,4 +259,5 @@ bake(prepared, new_data = held_out[, "site_id", drop = FALSE])
 #> 16 80                        4.49                     4.49
 #> 17 81                        4.49                     4.49
 #> 18 84                        4.49                     4.49
+# }
 ```

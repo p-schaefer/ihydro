@@ -52,13 +52,18 @@ for the layers of an `ihydro` object.
 ## Examples
 
 ``` r
-if (FALSE) { # \dontrun{
+# \dontrun{
 hydro <- as.ihydro("path/to/hydro.gpkg")
+#> Error in as.ihydro("path/to/hydro.gpkg"): `file` does not exist: path/to/hydro.gpkg
 
 ihydro_layers(hydro)
+#> Error: object 'hydro' not found
 
 stream_lines <- read_ihydro(hydro, "stream_lines")
+#> Error: object 'hydro' not found
 flow_accumulation <- read_ihydro(hydro, "dem_accum_d8")
+#> Error: object 'hydro' not found
 link_attributes <- read_ihydro(hydro, "stream_links_attr")
-} # }
+#> Error: object 'hydro' not found
+# }
 ```

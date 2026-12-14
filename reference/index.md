@@ -78,4 +78,4 @@ predictor, or with a spatial stream network model.
   : Load an example data layer
 - [`ihydro`](https://p-schaefer.github.io/ihydro/reference/ihydro-package.md)
   [`ihydro-package`](https://p-schaefer.github.io/ihydro/reference/ihydro-package.md)
-  : ihydro: Integrated hydrology tools for aquatic environmental science
+  : ihydro: Stream Network Analysis and Upstream Landscape Attributes

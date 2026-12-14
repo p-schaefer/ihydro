@@ -65,13 +65,17 @@ for an overview of one.
 ## Examples
 
 ``` r
-if (FALSE) { # \dontrun{
+# \dontrun{
 hydro <- as.ihydro("path/to/hydro.gpkg")
+#> Error in as.ihydro("path/to/hydro.gpkg"): `file` does not exist: path/to/hydro.gpkg
 
 ihydro_layers(hydro)
+#> Error: object 'hydro' not found
 
 # The hydrology layers only
 layers <- ihydro_layers(hydro)
+#> Error: object 'hydro' not found
 layers[layers$data_group == "hydro", ]
-} # }
+#> Error: object 'layers' not found
+# }
 ```
