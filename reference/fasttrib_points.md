@@ -218,7 +218,7 @@ for the catchments, and
 # A stream network with sampling points, from the example data
 hydro <- process_hydrology(
   dem = ex_data("elev_ned_30m.tif"),
-  output_filename = file.path(tempdir(), "hydro.gpkg"),
+  output_filename = tempfile(fileext = ".gpkg"),
   threshold = 1000L,
   burn_streams = ex_data("streams.shp"),
   points = ex_data("sites_nc.shp"),
@@ -230,26 +230,26 @@ hydro <- process_hydrology(
 
 # Layers of interest: slope (numeric) and land cover (categorical)
 dem <- ex_data("elev_ned_30m.tif")
-terra::writeRaster(dem, file.path(tempdir(), "dem.tif"), overwrite = TRUE)
-whitebox::wbt_slope(
-  dem = file.path(tempdir(), "dem.tif"),
-  output = file.path(tempdir(), "slope.tif")
-)
+dem_fp <- tempfile(fileext = ".tif")
+slope_fp <- tempfile(fileext = ".tif")
+terra::writeRaster(dem, dem_fp)
+whitebox::wbt_slope(dem = dem_fp, output = slope_fp)
 landcover <- ex_data("landuse_r.tif")
 names(landcover) <- "LC"
-terra::writeRaster(landcover, file.path(tempdir(), "LC.tif"), overwrite = TRUE)
+lc_fp <- tempfile(fileext = ".tif")
+terra::writeRaster(landcover, lc_fp)
 
 loi <- process_loi(
   dem = dem,
-  num_inputs = list(slope = file.path(tempdir(), "slope.tif")),
-  cat_inputs = list(landcover = file.path(tempdir(), "LC.tif")),
-  output_filename = file.path(tempdir(), "loi.gpkg")
+  num_inputs = list(slope = slope_fp),
+  cat_inputs = list(landcover = lc_fp),
+  output_filename = tempfile(fileext = ".gpkg")
 )
 
 # Attributes of three sampling points
 attributes <- fasttrib_points(
   input = hydro,
-  out_filename = file.path(tempdir(), "attributes.csv"),
+  out_filename = tempfile(fileext = ".csv"),
   loi_file = loi,
   sample_points = c("1", "25", "80"),
   weighting_scheme = c("lumped", "iFLS", "HAiFLO"),
@@ -258,17 +258,17 @@ attributes <- fasttrib_points(
 
 attributes
 #> # A tibble: 3 × 29
-#>   link_id site_id slope_lumped_mean slope_lumped_sd LC_1_lumped_prop
-#>   <chr>   <chr>               <dbl>           <dbl>            <dbl>
-#> 1 14.2    1                    2.95            1.47            0.302
-#> 2 89.1    25                   3.51            2.23            0.470
-#> 3 46.1    80                   2.38            1.33            0.281
+#>   link_id site_id file229a323fa99a_lum…¹ file229a323fa99a_lum…² LC_1_lumped_prop
+#>   <chr>   <chr>                    <dbl>                  <dbl>            <dbl>
+#> 1 14.2    1                         2.95                   1.47            0.302
+#> 2 89.1    25                        3.51                   2.23            0.470
+#> 3 46.1    80                        2.38                   1.33            0.281
+#> # ℹ abbreviated names: ¹​file229a323fa99a_lumped_mean,
+#> #   ²​file229a323fa99a_lumped_sd
 #> # ℹ 24 more variables: LC_2_lumped_prop <dbl>, LC_3_lumped_prop <dbl>,
 #> #   LC_4_lumped_prop <dbl>, LC_5_lumped_prop <dbl>, LC_6_lumped_prop <dbl>,
-#> #   LC_7_lumped_prop <dbl>, slope_iFLS_mean <dbl>, slope_iFLS_sd <dbl>,
-#> #   LC_1_iFLS_prop <dbl>, LC_2_iFLS_prop <dbl>, LC_3_iFLS_prop <dbl>,
-#> #   LC_4_iFLS_prop <dbl>, LC_5_iFLS_prop <dbl>, LC_6_iFLS_prop <dbl>,
-#> #   LC_7_iFLS_prop <dbl>, slope_HAiFLO_mean <dbl>, slope_HAiFLO_sd <dbl>,
-#> #   LC_1_HAiFLO_prop <dbl>, LC_2_HAiFLO_prop <dbl>, LC_3_HAiFLO_prop <dbl>, …
+#> #   LC_7_lumped_prop <dbl>, file229a323fa99a_iFLS_mean <dbl>,
+#> #   file229a323fa99a_iFLS_sd <dbl>, LC_1_iFLS_prop <dbl>, LC_2_iFLS_prop <dbl>,
+#> #   LC_3_iFLS_prop <dbl>, LC_4_iFLS_prop <dbl>, LC_5_iFLS_prop <dbl>, …
 # }
 ```

@@ -161,7 +161,7 @@ process_flowdir(
 
 An `ihydro` object: a list whose element `outfile` is the path of the
 GeoPackage (see
-[`as.ihydro()`](https://p-schaefer.github.io/ihydro/reference/as.ihydro.md)).
+[`as.ihydro()`](https://p-schaefer.github.io/ihydro/reference/ihydro-access.md)).
 The GeoPackage holds the rasters
 
 - `dem_raw`: the input DEM;
@@ -327,9 +327,9 @@ for the next step,
 and
 [`assess_streams()`](https://p-schaefer.github.io/ihydro/reference/assess_streams.md)
 for the mapped streams,
-[`read_ihydro()`](https://p-schaefer.github.io/ihydro/reference/read_ihydro.md)
+[`read_ihydro()`](https://p-schaefer.github.io/ihydro/reference/ihydro-access.md)
 and
-[`ihydro_layers()`](https://p-schaefer.github.io/ihydro/reference/ihydro_layers.md)
+[`ihydro_layers()`](https://p-schaefer.github.io/ihydro/reference/ihydro-access.md)
 to access the results, and
 [plot()](https://p-schaefer.github.io/ihydro/reference/ihydro-methods.md)
 to map them.
@@ -342,25 +342,41 @@ flowdir <- process_flowdir(
   dem = ex_data("elev_ned_30m.tif"),
   threshold = 1000L,
   burn_streams = ex_data("streams.shp"),
-  output_filename = file.path(tempdir(), "flowdir.gpkg")
+  output_filename = tempfile(fileext = ".gpkg")
 )
-#> Error in process_flowdir(dem = ex_data("elev_ned_30m.tif"), threshold = 1000L,     burn_streams = ex_data("streams.shp"), output_filename = file.path(tempdir(),         "flowdir.gpkg")): `output_filename` already exists.
 
 ihydro_layers(flowdir)
-#> Error: object 'flowdir' not found
+#>           layer_name data_type data_group
+#> 1            dem_raw    Raster      hydro
+#> 2          dem_final    Raster      hydro
+#> 3             dem_d8    Raster      hydro
+#> 4       dem_accum_d8    Raster      hydro
+#> 5   dem_accum_d8_sca    Raster      hydro
+#> 6     dem_streams_d8    Raster      hydro
+#> 7 dem_streams_d8_sub    Raster      hydro
+#> 8   flowdir_settings     Table       meta
+#> 9         DEM_Extent    Vector       meta
 read_ihydro(flowdir, "flowdir_settings") # with what the burn carved
-#> Error: object 'flowdir' not found
+#> # A tibble: 6 × 2
+#>   setting           value            
+#>   <chr>             <chr>            
+#> 1 burn_method       carve            
+#> 2 depression_corr   breach           
+#> 3 burn_carved_share 0.751066560299677
+#> 4 burn_carved_mean  1.57290891212463 
+#> 5 burn_carved_max   18.2183413394523 
+#> 6 threshold         1000             
 
 # The stream cells over the flow accumulation (log10 of the upstream cells)
 plot(flowdir, background = "dem_accum_d8")
-#> Error in h(simpleError(msg, call)): error in evaluating the argument 'x' in selecting a method for function 'plot': object 'flowdir' not found
+
 
 # Streams that start where the mapped streams do
 traced <- process_flowdir(
   dem = ex_data("elev_ned_30m.tif"),
   burn_streams = ex_data("streams.shp"),
   stream_heads = "burn_streams",
-  output_filename = file.path(tempdir(), "flowdir_traced.gpkg")
+  output_filename = tempfile(fileext = ".gpkg")
 )
 assess_streams(traced, ex_data("streams.shp"))
 #> Derived and mapped streams, within 60 map units

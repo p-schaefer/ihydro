@@ -124,35 +124,68 @@ to summarise the layers over catchments, and
 dem <- ex_data("elev_ned_30m.tif")
 
 # A numeric layer: slope, from the DEM
-terra::writeRaster(dem, file.path(tempdir(), "dem.tif"), overwrite = TRUE)
-whitebox::wbt_slope(
-  dem = file.path(tempdir(), "dem.tif"),
-  output = file.path(tempdir(), "slope.tif")
-)
+dem_fp <- tempfile(fileext = ".tif")
+slope_fp <- tempfile(fileext = ".tif")
+terra::writeRaster(dem, dem_fp)
+whitebox::wbt_slope(dem = dem_fp, output = slope_fp)
 
 # Categorical layers: a land cover raster and geology polygons
 landcover <- ex_data("landuse_r.tif")
 names(landcover) <- "LC"
-terra::writeRaster(landcover, file.path(tempdir(), "LC.tif"), overwrite = TRUE)
+lc_fp <- tempfile(fileext = ".tif")
+terra::writeRaster(landcover, lc_fp)
 
 loi <- process_loi(
   dem = dem,
-  num_inputs = list(slope = file.path(tempdir(), "slope.tif")),
+  num_inputs = list(slope = slope_fp),
   cat_inputs = list(
-    landcover = file.path(tempdir(), "LC.tif"),
+    landcover = lc_fp,
     geology = ex_data("geology.shp")
   ),
   # of the geology polygons, use the attribute GEO_NAME only
   variable_names = list(geology = "GEO_NAME"),
-  output_filename = file.path(tempdir(), "loi.gpkg")
+  output_filename = tempfile(fileext = ".gpkg")
 )
-#> Warning: GDAL Error 1: sqlite3_exec(CREATE TABLE "LC_1" (id INTEGER PRIMARY KEY AUTOINCREMENT,zoom_level INTEGER NOT NULL,tile_column INTEGER NOT NULL,tile_row INTEGER NOT NULL,tile_data BLOB NOT NULL,UNIQUE (zoom_level, tile_column, tile_row));CREATE TRIGGER "LC_1_zoom_insert" BEFORE INSERT ON "LC_1" FOR EACH ROW BEGIN SELECT RAISE(ABORT, 'insert on table ''LC_1'' violates constraint: zoom_level not specified for table in gpkg_tile_matrix') WHERE NOT (NEW.zoom_level IN (SELECT zoom_level FROM gpkg_tile_matrix WHERE lower(table_name) = lower('LC_1'))) ; END; CREATE TRIGGER "LC_1_zoom_update" BEFORE UPDATE OF zoom_level ON "LC_1" FOR EACH ROW BEGIN SELECT RAISE(ABORT, 'update on table ''LC_1'' violates constraint: zoom_level not specified for table in gpkg_tile_matrix') WHERE NOT (NEW.zoom_level IN (SELECT zoom_level FROM gpkg_tile_matrix WHERE lower(table_name) = lower('LC_1'))) ; END; CREATE TRIGGER "LC_1_tile_column_insert" BEFORE INSERT ON "LC_1" FOR EACH ROW BEGIN SELECT RAISE(ABORT, 'inser [... truncated]
-#> Warning: GDAL Error 1: Raster table LC_1 not correctly initialized due to missing call to SetGeoTransform()
-#> Error in process_loi(dem = dem, num_inputs = list(slope = file.path(tempdir(),     "slope.tif")), cat_inputs = list(landcover = file.path(tempdir(),     "LC.tif"), geology = ex_data("geology.shp")), variable_names = list(geology = "GEO_NAME"),     output_filename = file.path(tempdir(), "loi.gpkg")): [writeRaster] failed writing GPKG file
 
 ihydro_layers(loi)
-#> Error: object 'loi' not found
+#>          layer_name data_type data_group
+#> 1     GEO_NAME_CZam    Raster        loi
+#> 2     GEO_NAME_CZbg    Raster        loi
+#> 3     GEO_NAME_CZfg    Raster        loi
+#> 4      GEO_NAME_CZg    Raster        loi
+#> 5     GEO_NAME_CZig    Raster        loi
+#> 6     GEO_NAME_CZlg    Raster        loi
+#> 7     GEO_NAME_CZve    Raster        loi
+#> 8       GEO_NAME_Km    Raster        loi
+#> 9              LC_1    Raster        loi
+#> 10             LC_2    Raster        loi
+#> 11             LC_3    Raster        loi
+#> 12             LC_4    Raster        loi
+#> 13             LC_5    Raster        loi
+#> 14             LC_6    Raster        loi
+#> 15             LC_7    Raster        loi
+#> 16 file229a19e49e0c    Raster        loi
+#> 17         loi_meta     Table       meta
+#> 18       DEM_Extent    Vector       meta
 read_ihydro(loi, "loi_meta")
-#> Error: object 'loi' not found
+#> # A tibble: 16 × 3
+#>    loi_lyr_nms loi_var_nms      loi_type
+#>    <chr>       <chr>            <chr>   
+#>  1 slope       file229a19e49e0c num_rast
+#>  2 landcover   LC_1             cat_rast
+#>  3 landcover   LC_2             cat_rast
+#>  4 landcover   LC_3             cat_rast
+#>  5 landcover   LC_4             cat_rast
+#>  6 landcover   LC_5             cat_rast
+#>  7 landcover   LC_6             cat_rast
+#>  8 landcover   LC_7             cat_rast
+#>  9 geology     GEO_NAME_CZfg    cat_rast
+#> 10 geology     GEO_NAME_CZbg    cat_rast
+#> 11 geology     GEO_NAME_CZam    cat_rast
+#> 12 geology     GEO_NAME_Km      cat_rast
+#> 13 geology     GEO_NAME_CZg     cat_rast
+#> 14 geology     GEO_NAME_CZve    cat_rast
+#> 15 geology     GEO_NAME_CZig    cat_rast
+#> 16 geology     GEO_NAME_CZlg    cat_rast
 # }
 ```

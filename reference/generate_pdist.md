@@ -126,7 +126,7 @@ for spatial stream network models.
 # A stream network with sampling points, from the example data
 hydro <- process_hydrology(
   dem = ex_data("elev_ned_30m.tif"),
-  output_filename = file.path(tempdir(), "hydro.gpkg"),
+  output_filename = tempfile(fileext = ".gpkg"),
   threshold = 1000L,
   burn_streams = ex_data("streams.shp"),
   points = ex_data("sites_nc.shp"),
@@ -134,18 +134,14 @@ hydro <- process_hydrology(
   snap_distance = 250,
   break_on_noSnap = FALSE
 )
-#> Error in process_flowdir(dem = dem, threshold = threshold, burn_streams = burn_streams,     burn_method = burn_method, burn_depth = burn_depth, burn_slope_dist = burn_slope_dist,     burn_slope_depth = burn_slope_depth, burn_slope_shape = burn_slope_shape,     stream_heads = stream_heads, virtual_dist = virtual_dist,     min_length = min_length, depression_corr = depression_corr,     breach_dist = breach_dist, return_products = return_products,     output_filename = output_filename, temp_dir = temp_dir, compress = compress,     verbose = verbose, ...): `output_filename` already exists.
+#> Warning: Could not snap: 23, 30, 31, 59, 67
 
 hydro <- generate_pdist(hydro)
-#> Error: object 'hydro' not found
 
 # Distances from the first sampling point to the links below it
 site_link <- read_ihydro(hydro, "snapped_points")$link_id[1]
-#> Error: object 'hydro' not found
 fcon <- read_ihydro(hydro, "fcon_pwise_dist")
-#> Error: object 'hydro' not found
 from_site <- fcon[fcon$origin == site_link, ]
-#> Error: object 'fcon' not found
 
 lines <- merge(
   read_ihydro(hydro, "stream_lines"),
@@ -153,8 +149,7 @@ lines <- merge(
   by.x = "link_id",
   by.y = "destination"
 )
-#> Error in h(simpleError(msg, call)): error in evaluating the argument 'x' in selecting a method for function 'merge': object 'hydro' not found
 plot(lines["directed_path_length"])
-#> Error in (function (cond) .Internal(C_tryCatchHelper(addr, 1L, cond)))(structure(list(message = "object of type 'closure' is not subsettable",     call = lines["directed_path_length"], object = new("standardGeneric",         .Data = function (x, ...)         standardGeneric("lines"), generic = structure("lines", package = "graphics"),         package = "graphics", group = list(), valueClass = character(0),         signature = "x", default = new("derivedDefaultMethod",             .Data = function (x, ...)             UseMethod("lines"), target = new("signature", .Data = "ANY",                 names = "x", package = "methods"), defined = new("signature",                 .Data = "ANY", names = "x", package = "methods"),             generic = structure("lines", package = "graphics")),         skeleton = (new("derivedDefaultMethod", .Data = function (x,             ...)         UseMethod("lines"), target = new("signature", .Data = "ANY",             names = "x", package = "methods"), defined = new("signature",             .Data = "ANY", names = "x", package = "methods"),             generic = structure("lines", package = "graphics")))(x,             ...))), class = c("notSubsettableError", "error", "condition"))): error in evaluating the argument 'x' in selecting a method for function 'plot': object of type 'closure' is not subsettable
+
 # }
 ```

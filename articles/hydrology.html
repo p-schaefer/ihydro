@@ -224,7 +224,7 @@ flow paths from the upstream ends of the mapped streams, and
 <span></span>
 <span><span class="co"># Printing the object lists the layers in the GeoPackage</span></span>
 <span><span class="va">hydro_out</span></span>
-<span><span class="co">#&gt; &lt;ihydro&gt; /tmp/RtmpL6Q4qd/ihydro_hydrology/Processed_Hydrology.gpkg</span></span>
+<span><span class="co">#&gt; &lt;ihydro&gt; /tmp/RtmpX0dnAp/ihydro_hydrology/Processed_Hydrology.gpkg</span></span>
 <span><span class="co">#&gt;   hydro (7): dem_raw, dem_final, dem_d8, dem_accum_d8, dem_accum_d8_sca, dem_streams_d8, ... (1 more)</span></span>
 <span><span class="co">#&gt;   meta (2):  flowdir_settings, DEM_Extent</span></span>
 <span><span class="co">#&gt; Also held in this object: dem_raw.tif, dem_final.tif, dem_d8.tif, dem_accum_d8.tif, dem_accum_d8_sca.tif, dem_streams_d8.tif, dem_streams_d8_sub.tif</span></span>
@@ -248,14 +248,14 @@ catchment area).</li>
 <code>threshold</code>.</li>
 </ul>
 <p>Whatever <code>return_products</code> is, every layer can be read
-from the GeoPackage with <code><a href="../reference/read_ihydro.html">read_ihydro()</a></code>.</p>
+from the GeoPackage with <code><a href="../reference/ihydro-access.html">read_ihydro()</a></code>.</p>
 <p>The effect of stream burning is the difference between the
 conditioned and the original DEM: the cells on the mapped streams are
 lowered where the DEM does not already fall along them. The settings
 that were used, and how much was carved, are in the table
 <code>flowdir_settings</code>:</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/read_ihydro.html">read_ihydro</a></span><span class="op">(</span><span class="va">hydro_out</span>, <span class="st">"flowdir_settings"</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/ihydro-access.html">read_ihydro</a></span><span class="op">(</span><span class="va">hydro_out</span>, <span class="st">"flowdir_settings"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 6 × 2</span></span></span>
 <span><span class="co">#&gt;   setting           value            </span></span>
 <span><span class="co">#&gt;   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>             <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>            </span></span>
@@ -266,7 +266,7 @@ that were used, and how much was carved, are in the table
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span> burn_carved_max   18.2183413394523 </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">6</span> threshold         100</span></span></code></pre></div>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">burn_effect</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read_ihydro.html">read_ihydro</a></span><span class="op">(</span><span class="va">hydro_out</span>, <span class="st">"dem_final"</span><span class="op">)</span> <span class="op">-</span> <span class="va">toy_dem</span></span>
+<code class="sourceCode R"><span><span class="va">burn_effect</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/ihydro-access.html">read_ihydro</a></span><span class="op">(</span><span class="va">hydro_out</span>, <span class="st">"dem_final"</span><span class="op">)</span> <span class="op">-</span> <span class="va">toy_dem</span></span>
 <span></span>
 <span><span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_shape.html" class="external-link">tm_shape</a></span><span class="op">(</span><span class="va">burn_effect</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_raster.html" class="external-link">tm_raster</a></span><span class="op">(</span></span>
@@ -285,8 +285,8 @@ number of upstream cells):</p>
 <p>An <code>ihydro</code> object can be made from any existing
 GeoPackage, e.g. one made in an earlier R session:</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">hydro_out_new</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/as.ihydro.html">as_ihydro</a></span><span class="op">(</span><span class="va">output_filename_hydro</span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/ihydro_layers.html">ihydro_layers</a></span><span class="op">(</span><span class="va">hydro_out_new</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="va">hydro_out_new</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/ihydro-access.html">as_ihydro</a></span><span class="op">(</span><span class="va">output_filename_hydro</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/ihydro-access.html">ihydro_layers</a></span><span class="op">(</span><span class="va">hydro_out_new</span><span class="op">)</span></span>
 <span><span class="co">#&gt;           layer_name data_type data_group</span></span>
 <span><span class="co">#&gt; 1            dem_raw    Raster      hydro</span></span>
 <span><span class="co">#&gt; 2          dem_final    Raster      hydro</span></span>
@@ -323,7 +323,7 @@ at them.</p>
 <span>  verbose <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span>
 <span></span>
-<span><span class="fu"><a href="../reference/ihydro_layers.html">ihydro_layers</a></span><span class="op">(</span><span class="va">hydro_out</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/ihydro-access.html">ihydro_layers</a></span><span class="op">(</span><span class="va">hydro_out</span><span class="op">)</span></span>
 <span><span class="co">#&gt;            layer_name data_type    data_group</span></span>
 <span><span class="co">#&gt; 1             dem_raw    Raster         hydro</span></span>
 <span><span class="co">#&gt; 2           dem_final    Raster         hydro</span></span>
@@ -397,7 +397,7 @@ the workflow that have been run:</p>
 <p><img src="hydrology_files/figure-html/unnamed-chunk-10-1.png" class="r-plt" alt="" width="100%"></p>
 <div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">hydro_out</span><span class="op">)</span></span>
-<span><span class="co">#&gt; &lt;ihydro&gt; /tmp/RtmpL6Q4qd/ihydro_hydrology/Processed_Hydrology.gpkg (7.4 MB)</span></span>
+<span><span class="co">#&gt; &lt;ihydro&gt; /tmp/RtmpX0dnAp/ihydro_hydrology/Processed_Hydrology.gpkg (7.4 MB)</span></span>
 <span><span class="co">#&gt; Grid</span></span>
 <span><span class="co">#&gt;   Cells              500 x 450</span></span>
 <span><span class="co">#&gt;   Resolution         30 x 30</span></span>
@@ -415,7 +415,7 @@ the workflow that have been run:</p>
 as stream orders and upstream channel length. Here the lines are
 coloured by Strahler order:</p>
 <div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">attrs</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read_ihydro.html">read_ihydro</a></span><span class="op">(</span><span class="va">hydro_out</span>, <span class="st">"stream_links_attr"</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="va">attrs</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/ihydro-access.html">read_ihydro</a></span><span class="op">(</span><span class="va">hydro_out</span>, <span class="st">"stream_links_attr"</span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">hydro_out</span><span class="op">$</span><span class="va">stream_lines</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu"><a href="https://dplyr.tidyverse.org/reference/mutate.html" class="external-link">mutate</a></span><span class="op">(</span>link_id <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">as.character</a></span><span class="op">(</span><span class="va">link_id</span><span class="op">)</span><span class="op">)</span> <span class="op">|&gt;</span></span>
@@ -507,7 +507,7 @@ upstream (<code>us_flowpaths</code>) and downstream
 <span>  verbose <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span>
 <span></span>
-<span><span class="fu"><a href="../reference/ihydro_layers.html">ihydro_layers</a></span><span class="op">(</span><span class="va">hydro_out</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/ihydro-access.html">ihydro_layers</a></span><span class="op">(</span><span class="va">hydro_out</span><span class="op">)</span></span>
 <span><span class="co">#&gt;            layer_name data_type    data_group</span></span>
 <span><span class="co">#&gt; 1             dem_raw    Raster         hydro</span></span>
 <span><span class="co">#&gt; 2           dem_final    Raster         hydro</span></span>
@@ -634,7 +634,7 @@ sparser network and runs faster:</p>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu"><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">hydro_out_sparse</span><span class="op">)</span></span>
-<span><span class="co">#&gt; &lt;ihydro&gt; /tmp/RtmpL6Q4qd/ihydro_hydrology/Processed_Hydrology_sparse.gpkg (5.3 MB)</span></span>
+<span><span class="co">#&gt; &lt;ihydro&gt; /tmp/RtmpX0dnAp/ihydro_hydrology/Processed_Hydrology_sparse.gpkg (5.3 MB)</span></span>
 <span><span class="co">#&gt; Grid</span></span>
 <span><span class="co">#&gt;   Cells              500 x 450</span></span>
 <span><span class="co">#&gt;   Resolution         30 x 30</span></span>
@@ -657,10 +657,10 @@ side by side:</p>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_title.html" class="external-link">tm_title</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"threshold = 100 cells ("</span>, <span class="fu"><a href="https://rspatial.github.io/terra/reference/dimensions.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">hydro_out</span><span class="op">$</span><span class="va">stream_lines</span><span class="op">)</span>, <span class="st">" links)"</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_layout.html" class="external-link">tm_layout</a></span><span class="op">(</span>frame <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span></span>
-<span><span class="va">sparse_lines</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read_ihydro.html">read_ihydro</a></span><span class="op">(</span><span class="va">hydro_out_sparse</span>, <span class="st">"stream_lines"</span><span class="op">)</span></span>
+<span><span class="va">sparse_lines</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/ihydro-access.html">read_ihydro</a></span><span class="op">(</span><span class="va">hydro_out_sparse</span>, <span class="st">"stream_lines"</span><span class="op">)</span></span>
 <span><span class="va">net_sparse</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_shape.html" class="external-link">tm_shape</a></span><span class="op">(</span><span class="va">sparse_lines</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_lines.html" class="external-link">tm_lines</a></span><span class="op">(</span>col <span class="op">=</span> <span class="st">"#1f5f8b"</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_shape.html" class="external-link">tm_shape</a></span><span class="op">(</span><span class="fu"><a href="../reference/read_ihydro.html">read_ihydro</a></span><span class="op">(</span><span class="va">hydro_out_sparse</span>, <span class="st">"stream_links"</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_shape.html" class="external-link">tm_shape</a></span><span class="op">(</span><span class="fu"><a href="../reference/ihydro-access.html">read_ihydro</a></span><span class="op">(</span><span class="va">hydro_out_sparse</span>, <span class="st">"stream_links"</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_symbols.html" class="external-link">tm_dots</a></span><span class="op">(</span>size <span class="op">=</span> <span class="fl">0.05</span>, fill <span class="op">=</span> <span class="st">"black"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_title.html" class="external-link">tm_title</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"threshold = 500 cells ("</span>, <span class="fu"><a href="https://rspatial.github.io/terra/reference/dimensions.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">sparse_lines</span><span class="op">)</span>, <span class="st">" links)"</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://r-tmap.github.io/tmap/reference/tm_layout.html" class="external-link">tm_layout</a></span><span class="op">(</span>frame <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
@@ -809,7 +809,7 @@ mapped streams (<code>stream_heads = "burn_streams"</code>).</p>
 <p>Carving was given no settings. The table
 <code>flowdir_settings</code> records what it did:</p>
 <div class="sourceCode" id="cb21"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/read_ihydro.html">read_ihydro</a></span><span class="op">(</span><span class="va">burns</span><span class="op">[[</span><span class="st">"Carving"</span><span class="op">]</span><span class="op">]</span>, <span class="st">"flowdir_settings"</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/ihydro-access.html">read_ihydro</a></span><span class="op">(</span><span class="va">burns</span><span class="op">[[</span><span class="st">"Carving"</span><span class="op">]</span><span class="op">]</span>, <span class="st">"flowdir_settings"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 7 × 2</span></span></span>
 <span><span class="co">#&gt;   setting           value            </span></span>
 <span><span class="co">#&gt;   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>             <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>            </span></span>
@@ -836,7 +836,7 @@ or a sloped burn unless you choose otherwise.</li>
 </ul>
 <p>The sloped burn was given no width or depth, and estimated them:</p>
 <div class="sourceCode" id="cb22"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/read_ihydro.html">read_ihydro</a></span><span class="op">(</span><span class="va">burns</span><span class="op">[[</span><span class="st">"Sloped burn"</span><span class="op">]</span><span class="op">]</span>, <span class="st">"flowdir_settings"</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/ihydro-access.html">read_ihydro</a></span><span class="op">(</span><span class="va">burns</span><span class="op">[[</span><span class="st">"Sloped burn"</span><span class="op">]</span><span class="op">]</span>, <span class="st">"flowdir_settings"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 10 × 2</span></span></span>
 <span><span class="co">#&gt;    setting           value            </span></span>
 <span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>             <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>            </span></span>
@@ -872,7 +872,7 @@ trench burn cuts a channel of one depth, and smooths the whole DEM:</p>
 <code class="sourceCode R"><span><span class="va">zoom</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rspatial.github.io/terra/reference/ext.html" class="external-link">ext</a></span><span class="op">(</span><span class="va">toy_dem</span><span class="op">)</span> <span class="op">*</span> <span class="fl">0.2</span></span>
 <span><span class="va">burn_change</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rspatial.github.io/terra/reference/rast.html" class="external-link">rast</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Carving"</span>, <span class="st">"Sloped burn"</span>, <span class="st">"Trench burn"</span><span class="op">)</span>,</span>
-<span>  <span class="kw">function</span><span class="op">(</span><span class="va">name</span><span class="op">)</span> <span class="fu"><a href="https://rspatial.github.io/terra/reference/crop.html" class="external-link">crop</a></span><span class="op">(</span><span class="fu"><a href="../reference/read_ihydro.html">read_ihydro</a></span><span class="op">(</span><span class="va">burns</span><span class="op">[[</span><span class="va">name</span><span class="op">]</span><span class="op">]</span>, <span class="st">"dem_final"</span><span class="op">)</span> <span class="op">-</span> <span class="va">toy_dem</span>, <span class="va">zoom</span><span class="op">)</span></span>
+<span>  <span class="kw">function</span><span class="op">(</span><span class="va">name</span><span class="op">)</span> <span class="fu"><a href="https://rspatial.github.io/terra/reference/crop.html" class="external-link">crop</a></span><span class="op">(</span><span class="fu"><a href="../reference/ihydro-access.html">read_ihydro</a></span><span class="op">(</span><span class="va">burns</span><span class="op">[[</span><span class="va">name</span><span class="op">]</span><span class="op">]</span>, <span class="st">"dem_final"</span><span class="op">)</span> <span class="op">-</span> <span class="va">toy_dem</span>, <span class="va">zoom</span><span class="op">)</span></span>
 <span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rspatial.github.io/terra/reference/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">burn_change</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Carving"</span>, <span class="st">"Sloped burn"</span>, <span class="st">"Trench burn"</span><span class="op">)</span></span>
 <span></span>

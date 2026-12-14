@@ -82,7 +82,7 @@ to summarise landscape layers over catchments.
 # A stream network with sampling points, from the example data
 hydro <- process_hydrology(
   dem = ex_data("elev_ned_30m.tif"),
-  output_filename = file.path(tempdir(), "hydro.gpkg"),
+  output_filename = tempfile(fileext = ".gpkg"),
   threshold = 1000L,
   burn_streams = ex_data("streams.shp"),
   points = ex_data("sites_nc.shp"),
@@ -90,21 +90,28 @@ hydro <- process_hydrology(
   snap_distance = 250,
   break_on_noSnap = FALSE
 )
-#> Error in process_flowdir(dem = dem, threshold = threshold, burn_streams = burn_streams,     burn_method = burn_method, burn_depth = burn_depth, burn_slope_dist = burn_slope_dist,     burn_slope_depth = burn_slope_depth, burn_slope_shape = burn_slope_shape,     stream_heads = stream_heads, virtual_dist = virtual_dist,     min_length = min_length, depression_corr = depression_corr,     breach_dist = breach_dist, return_products = return_products,     output_filename = output_filename, temp_dir = temp_dir, compress = compress,     verbose = verbose, ...): `output_filename` already exists.
+#> Warning: Could not snap: 23, 30, 31, 59, 67
 
 # The catchments of three sampling points
 catchments <- get_catchment(hydro, sample_points = c("1", "25", "80"))
-#> Error: object 'hydro' not found
 
 plot(sf::st_geometry(catchments), border = "red")
-#> Error in h(simpleError(msg, call)): error in evaluating the argument 'x' in selecting a method for function 'plot': object 'catchments' not found
 plot(sf::st_geometry(read_ihydro(hydro, "stream_lines")), col = "blue", add = TRUE)
-#> Error in h(simpleError(msg, call)): error in evaluating the argument 'x' in selecting a method for function 'plot': object 'hydro' not found
+
 
 # The catchments of links, by their link IDs
 links <- read_ihydro(hydro, "stream_links_attr")
-#> Error: object 'hydro' not found
 get_catchment(hydro, link_id = links$link_id[1:3])
-#> Error: object 'hydro' not found
+#> Simple feature collection with 3 features and 1 field
+#> Geometry type: MULTIPOLYGON
+#> Dimension:     XY
+#> Bounding box:  xmin: 630570 ymin: 225830 xmax: 636060 ymax: 228500
+#> Projected CRS: Lambert Conformal Conic
+#> # A tibble: 3 × 2
+#>   link_id                                                                   geom
+#>   <chr>                                                       <MULTIPOLYGON [m]>
+#> 1 100     (((632130 227510, 632160 227510, 632160 227480, 632190 227480, 632190…
+#> 2 9       (((633420 228500, 633420 228440, 633390 228440, 633390 228410, 633360…
+#> 3 99      (((635370 226520, 635340 226520, 635340 226490, 635250 226490, 635250…
 # }
 ```

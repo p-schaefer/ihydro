@@ -167,18 +167,16 @@ predictor, or with a spatial stream network model.
 
 ## Working with ihydro objects
 
-- [`as.ihydro()`](https://p-schaefer.github.io/ihydro/reference/as.ihydro.md)
-  [`as_ihydro()`](https://p-schaefer.github.io/ihydro/reference/as.ihydro.md)
-  : Open an ihydro GeoPackage
+- [`as.ihydro()`](https://p-schaefer.github.io/ihydro/reference/ihydro-access.md)
+  [`as_ihydro()`](https://p-schaefer.github.io/ihydro/reference/ihydro-access.md)
+  [`ihydro_layers()`](https://p-schaefer.github.io/ihydro/reference/ihydro-access.md)
+  [`read_ihydro()`](https://p-schaefer.github.io/ihydro/reference/ihydro-access.md)
+  : Open an ihydro GeoPackage, list its layers and read them
 - [`print(`*`<ihydro>`*`)`](https://p-schaefer.github.io/ihydro/reference/ihydro-methods.md)
   [`summary(`*`<ihydro>`*`)`](https://p-schaefer.github.io/ihydro/reference/ihydro-methods.md)
   [`print(`*`<summary.ihydro>`*`)`](https://p-schaefer.github.io/ihydro/reference/ihydro-methods.md)
   [`plot(`*`<ihydro>`*`)`](https://p-schaefer.github.io/ihydro/reference/ihydro-methods.md)
   : Print, summarise and plot an ihydro object
-- [`ihydro_layers()`](https://p-schaefer.github.io/ihydro/reference/ihydro_layers.md)
-  : List the layers of an ihydro GeoPackage
-- [`read_ihydro()`](https://p-schaefer.github.io/ihydro/reference/read_ihydro.md)
-  : Read a layer of an ihydro GeoPackage
 
 ## Example data and package
 

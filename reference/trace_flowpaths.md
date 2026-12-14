@@ -116,7 +116,7 @@ for the whole workflow in one call.
 # A stream network with sampling points, from the example data
 hydro <- process_hydrology(
   dem = ex_data("elev_ned_30m.tif"),
-  output_filename = file.path(tempdir(), "hydro.gpkg"),
+  output_filename = tempfile(fileext = ".gpkg"),
   threshold = 1000L,
   burn_streams = ex_data("streams.shp"),
   points = ex_data("sites_nc.shp"),
@@ -124,40 +124,32 @@ hydro <- process_hydrology(
   snap_distance = 250,
   break_on_noSnap = FALSE
 )
-#> Error in process_flowdir(dem = dem, threshold = threshold, burn_streams = burn_streams,     burn_method = burn_method, burn_depth = burn_depth, burn_slope_dist = burn_slope_dist,     burn_slope_depth = burn_slope_depth, burn_slope_shape = burn_slope_shape,     stream_heads = stream_heads, virtual_dist = virtual_dist,     min_length = min_length, depression_corr = depression_corr,     breach_dist = breach_dist, return_products = return_products,     output_filename = output_filename, temp_dir = temp_dir, compress = compress,     verbose = verbose, ...): `output_filename` already exists.
+#> Warning: Could not snap: 23, 30, 31, 59, 67
 
 # process_hydrology() has already traced the flow paths; trace_flowpaths()
 # is run on its own after generate_vectors(), or to add the distances
 hydro <- trace_flowpaths(hydro, pwise_dist = TRUE)
-#> Error: object 'hydro' not found
 
 # The link that ends at the sampling point of site 25
 sites <- read_ihydro(hydro, "snapped_points")
-#> Error: object 'hydro' not found
 site_link <- sites$link_id[sites$site_id == "25"]
-#> Error: object 'sites' not found
 
 # All links upstream of it, and all links downstream of it
 upstream <- read_ihydro(hydro, "us_flowpaths") |>
   dplyr::filter(pour_point_id == site_link)
-#> Error: object 'hydro' not found
 downstream <- read_ihydro(hydro, "ds_flowpaths") |>
   dplyr::filter(origin_link_id == site_link)
-#> Error: object 'hydro' not found
 
 lines <- read_ihydro(hydro, "stream_lines")
-#> Error: object 'hydro' not found
 plot(sf::st_geometry(lines), col = "grey80")
-#> Error in h(simpleError(msg, call)): error in evaluating the argument 'x' in selecting a method for function 'plot': no applicable method for 'st_geometry' applied to an object of class "c('standardGeneric', 'genericFunction', 'function', 'OptionalFunction', 'PossibleMethod', 'optionalMethod')"
 plot(
   sf::st_geometry(lines[lines$link_id %in% upstream$origin_link_id, ]),
   col = "blue", add = TRUE
 )
-#> Error in h(simpleError(msg, call)): error in evaluating the argument 'x' in selecting a method for function 'plot': error in evaluating the argument 'i' in selecting a method for function '[': error in evaluating the argument 'x' in selecting a method for function '%in%': object of type 'closure' is not subsettable
 plot(
   sf::st_geometry(lines[lines$link_id %in% downstream$destination_link_id, ]),
   col = "red", add = TRUE
 )
-#> Error in h(simpleError(msg, call)): error in evaluating the argument 'x' in selecting a method for function 'plot': error in evaluating the argument 'i' in selecting a method for function '[': error in evaluating the argument 'x' in selecting a method for function '%in%': object of type 'closure' is not subsettable
+
 # }
 ```

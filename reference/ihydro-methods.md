@@ -60,7 +60,7 @@ plot(x, background = c("dem_final", "dem_accum_d8", "none"), ...)
 - [`summary()`](https://rdrr.io/r/base/summary.html): an object of class
   `summary.ihydro`, a list with the elements `file`, `file_size`
   (bytes), `layers` (as from
-  [`ihydro_layers()`](https://p-schaefer.github.io/ihydro/reference/ihydro_layers.md)),
+  [`ihydro_layers()`](https://p-schaefer.github.io/ihydro/reference/ihydro-access.md)),
   `dem` (`ncol`, `nrow`, `resolution`, `crs`, `in_meters`), `network`
   (`links`, `stream_cells`, `stream_length`, `virtual_length`,
   `outlets`, `subbasin_area`, `site_id_col`, `sites`), `steps` (a named
@@ -88,9 +88,9 @@ plotted.
 
 ## See also
 
-[`ihydro_layers()`](https://p-schaefer.github.io/ihydro/reference/ihydro_layers.md)
+[`ihydro_layers()`](https://p-schaefer.github.io/ihydro/reference/ihydro-access.md)
 for the layers as a data frame, and
-[`read_ihydro()`](https://p-schaefer.github.io/ihydro/reference/read_ihydro.md)
+[`read_ihydro()`](https://p-schaefer.github.io/ihydro/reference/ihydro-access.md)
 to read one.
 
 ## Examples
@@ -111,7 +111,7 @@ hydro <- process_hydrology(
 
 # print(): the layers of the GeoPackage, by group
 hydro
-#> <ihydro> /tmp/Rtmpgg3odu/file223d15d45310.gpkg
+#> <ihydro> /tmp/RtmpRIj0BT/file229a6ec50070.gpkg
 #>   hydro (13):        dem_raw, dem_final, dem_d8, dem_accum_d8, dem_accum_d8_sca, dem_streams_d8, ... (7 more)
 #>   sample_points (2): original_points, snapped_points
 #>   flow_path (2):     ds_flowpaths, us_flowpaths
@@ -120,7 +120,7 @@ hydro
 
 # summary(): the size of the network, and the steps that have been run
 summary(hydro)
-#> <ihydro> /tmp/Rtmpgg3odu/file223d15d45310.gpkg (4.9 MB)
+#> <ihydro> /tmp/RtmpRIj0BT/file229a6ec50070.gpkg (4.9 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30
@@ -159,7 +159,7 @@ loi <- process_loi(
   output_filename = tempfile(fileext = ".gpkg")
 )
 summary(loi)
-#> <ihydro> /tmp/Rtmpgg3odu/file223d12ee2cf0.gpkg (0.4 MB)
+#> <ihydro> /tmp/RtmpRIj0BT/file229a5eea1b6c.gpkg (0.4 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30

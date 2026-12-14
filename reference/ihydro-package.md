@@ -25,11 +25,11 @@ gives the size of the network and the steps of the workflow that have
 been run, and
 [plot()](https://p-schaefer.github.io/ihydro/reference/ihydro-methods.md)
 maps it.
-[`ihydro_layers()`](https://p-schaefer.github.io/ihydro/reference/ihydro_layers.md)
+[`ihydro_layers()`](https://p-schaefer.github.io/ihydro/reference/ihydro-access.md)
 and
-[`read_ihydro()`](https://p-schaefer.github.io/ihydro/reference/read_ihydro.md)
+[`read_ihydro()`](https://p-schaefer.github.io/ihydro/reference/ihydro-access.md)
 give access to the layers, and
-[`as_ihydro()`](https://p-schaefer.github.io/ihydro/reference/as.ihydro.md)
+[`as_ihydro()`](https://p-schaefer.github.io/ihydro/reference/ihydro-access.md)
 reopens the file in a later session.
 
 From the network:

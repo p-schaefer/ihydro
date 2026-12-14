@@ -174,36 +174,69 @@ they came from (<code>loi_lyr_nms</code>) and whether they are numeric or catego
 <span class="r-in"><span><span class="va">dem</span> <span class="op">&lt;-</span> <span class="fu"><a href="ex_data.html">ex_data</a></span><span class="op">(</span><span class="st">"elev_ned_30m.tif"</span><span class="op">)</span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># A numeric layer: slope, from the DEM</span></span></span>
-<span class="r-in"><span><span class="fu">terra</span><span class="fu">::</span><span class="fu"><a href="https://rspatial.github.io/terra/reference/writeRaster.html" class="external-link">writeRaster</a></span><span class="op">(</span><span class="va">dem</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">"dem.tif"</span><span class="op">)</span>, overwrite <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="fu">whitebox</span><span class="fu">::</span><span class="fu"><a href="https://whiteboxr.gishub.org/reference/wbt_slope.html" class="external-link">wbt_slope</a></span><span class="op">(</span></span></span>
-<span class="r-in"><span>  dem <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">"dem.tif"</span><span class="op">)</span>,</span></span>
-<span class="r-in"><span>  output <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">"slope.tif"</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">dem_fp</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".tif"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">slope_fp</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".tif"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu">terra</span><span class="fu">::</span><span class="fu"><a href="https://rspatial.github.io/terra/reference/writeRaster.html" class="external-link">writeRaster</a></span><span class="op">(</span><span class="va">dem</span>, <span class="va">dem_fp</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu">whitebox</span><span class="fu">::</span><span class="fu"><a href="https://whiteboxr.gishub.org/reference/wbt_slope.html" class="external-link">wbt_slope</a></span><span class="op">(</span>dem <span class="op">=</span> <span class="va">dem_fp</span>, output <span class="op">=</span> <span class="va">slope_fp</span><span class="op">)</span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Categorical layers: a land cover raster and geology polygons</span></span></span>
 <span class="r-in"><span><span class="va">landcover</span> <span class="op">&lt;-</span> <span class="fu"><a href="ex_data.html">ex_data</a></span><span class="op">(</span><span class="st">"landuse_r.tif"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">landcover</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="st">"LC"</span></span></span>
-<span class="r-in"><span><span class="fu">terra</span><span class="fu">::</span><span class="fu"><a href="https://rspatial.github.io/terra/reference/writeRaster.html" class="external-link">writeRaster</a></span><span class="op">(</span><span class="va">landcover</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">"LC.tif"</span><span class="op">)</span>, overwrite <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">lc_fp</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".tif"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu">terra</span><span class="fu">::</span><span class="fu"><a href="https://rspatial.github.io/terra/reference/writeRaster.html" class="external-link">writeRaster</a></span><span class="op">(</span><span class="va">landcover</span>, <span class="va">lc_fp</span><span class="op">)</span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">loi</span> <span class="op">&lt;-</span> <span class="fu">process_loi</span><span class="op">(</span></span></span>
 <span class="r-in"><span>  dem <span class="op">=</span> <span class="va">dem</span>,</span></span>
-<span class="r-in"><span>  num_inputs <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>slope <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">"slope.tif"</span><span class="op">)</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  num_inputs <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>slope <span class="op">=</span> <span class="va">slope_fp</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  cat_inputs <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span></span></span>
-<span class="r-in"><span>    landcover <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">"LC.tif"</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>    landcover <span class="op">=</span> <span class="va">lc_fp</span>,</span></span>
 <span class="r-in"><span>    geology <span class="op">=</span> <span class="fu"><a href="ex_data.html">ex_data</a></span><span class="op">(</span><span class="st">"geology.shp"</span><span class="op">)</span></span></span>
 <span class="r-in"><span>  <span class="op">)</span>,</span></span>
 <span class="r-in"><span>  <span class="co"># of the geology polygons, use the attribute GEO_NAME only</span></span></span>
 <span class="r-in"><span>  variable_names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>geology <span class="op">=</span> <span class="st">"GEO_NAME"</span><span class="op">)</span>,</span></span>
-<span class="r-in"><span>  output_filename <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">"loi.gpkg"</span><span class="op">)</span></span></span>
+<span class="r-in"><span>  output_filename <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".gpkg"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>GDAL Error 1: sqlite3_exec(CREATE TABLE "LC_1" (id INTEGER PRIMARY KEY AUTOINCREMENT,zoom_level INTEGER NOT NULL,tile_column INTEGER NOT NULL,tile_row INTEGER NOT NULL,tile_data BLOB NOT NULL,UNIQUE (zoom_level, tile_column, tile_row));CREATE TRIGGER "LC_1_zoom_insert" BEFORE INSERT ON "LC_1" FOR EACH ROW BEGIN SELECT RAISE(ABORT, 'insert on table ''LC_1'' violates constraint: zoom_level not specified for table in gpkg_tile_matrix') WHERE NOT (NEW.zoom_level IN (SELECT zoom_level FROM gpkg_tile_matrix WHERE lower(table_name) = lower('LC_1'))) ; END; CREATE TRIGGER "LC_1_zoom_update" BEFORE UPDATE OF zoom_level ON "LC_1" FOR EACH ROW BEGIN SELECT RAISE(ABORT, 'update on table ''LC_1'' violates constraint: zoom_level not specified for table in gpkg_tile_matrix') WHERE NOT (NEW.zoom_level IN (SELECT zoom_level FROM gpkg_tile_matrix WHERE lower(table_name) = lower('LC_1'))) ; END; CREATE TRIGGER "LC_1_tile_column_insert" BEFORE INSERT ON "LC_1" FOR EACH ROW BEGIN SELECT RAISE(ABORT, 'inser [... truncated]</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>GDAL Error 1: Raster table LC_1 not correctly initialized due to missing call to SetGeoTransform()</span>
-<span class="r-err co"><span class="r-pr">#&gt;</span> <span class="error">Error in process_loi(dem = dem, num_inputs = list(slope = file.path(tempdir(),     "slope.tif")), cat_inputs = list(landcover = file.path(tempdir(),     "LC.tif"), geology = ex_data("geology.shp")), variable_names = list(geology = "GEO_NAME"),     output_filename = file.path(tempdir(), "loi.gpkg")):</span> [writeRaster] failed writing GPKG file</span>
 <span class="r-in"><span></span></span>
-<span class="r-in"><span><span class="fu"><a href="ihydro_layers.html">ihydro_layers</a></span><span class="op">(</span><span class="va">loi</span><span class="op">)</span></span></span>
-<span class="r-err co"><span class="r-pr">#&gt;</span> <span class="error">Error:</span> object 'loi' not found</span>
-<span class="r-in"><span><span class="fu"><a href="read_ihydro.html">read_ihydro</a></span><span class="op">(</span><span class="va">loi</span>, <span class="st">"loi_meta"</span><span class="op">)</span></span></span>
-<span class="r-err co"><span class="r-pr">#&gt;</span> <span class="error">Error:</span> object 'loi' not found</span>
+<span class="r-in"><span><span class="fu"><a href="ihydro-access.html">ihydro_layers</a></span><span class="op">(</span><span class="va">loi</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>          layer_name data_type data_group</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1     GEO_NAME_CZam    Raster        loi</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2     GEO_NAME_CZbg    Raster        loi</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3     GEO_NAME_CZfg    Raster        loi</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4      GEO_NAME_CZg    Raster        loi</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5     GEO_NAME_CZig    Raster        loi</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6     GEO_NAME_CZlg    Raster        loi</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 7     GEO_NAME_CZve    Raster        loi</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 8       GEO_NAME_Km    Raster        loi</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 9              LC_1    Raster        loi</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 10             LC_2    Raster        loi</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 11             LC_3    Raster        loi</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 12             LC_4    Raster        loi</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 13             LC_5    Raster        loi</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 14             LC_6    Raster        loi</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 15             LC_7    Raster        loi</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 16 file229a19e49e0c    Raster        loi</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 17         loi_meta     Table       meta</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 18       DEM_Extent    Vector       meta</span>
+<span class="r-in"><span><span class="fu"><a href="ihydro-access.html">read_ihydro</a></span><span class="op">(</span><span class="va">loi</span>, <span class="st">"loi_meta"</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A tibble: 16 × 3</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    loi_lyr_nms loi_var_nms      loi_type</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>       <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>            <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>   </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;"> 1</span> slope       file229a19e49e0c num_rast</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;"> 2</span> landcover   LC_1             cat_rast</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;"> 3</span> landcover   LC_2             cat_rast</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;"> 4</span> landcover   LC_3             cat_rast</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;"> 5</span> landcover   LC_4             cat_rast</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;"> 6</span> landcover   LC_5             cat_rast</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;"> 7</span> landcover   LC_6             cat_rast</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;"> 8</span> landcover   LC_7             cat_rast</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;"> 9</span> geology     GEO_NAME_CZfg    cat_rast</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">10</span> geology     GEO_NAME_CZbg    cat_rast</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">11</span> geology     GEO_NAME_CZam    cat_rast</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">12</span> geology     GEO_NAME_Km      cat_rast</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">13</span> geology     GEO_NAME_CZg     cat_rast</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">14</span> geology     GEO_NAME_CZve    cat_rast</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">15</span> geology     GEO_NAME_CZig    cat_rast</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">16</span> geology     GEO_NAME_CZlg    cat_rast</span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 <span class="r-in"><span></span></span>
 </code></pre></div>

@@ -216,7 +216,7 @@ trimming.</p></dd>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>An <code>ihydro</code> object: a list whose element <code>outfile</code> is the path of
-the GeoPackage (see <code><a href="as.ihydro.html">as.ihydro()</a></code>). The GeoPackage holds the rasters</p><ul><li><p><code>dem_raw</code>: the input DEM;</p></li>
+the GeoPackage (see <code><a href="ihydro-access.html">as.ihydro()</a></code>). The GeoPackage holds the rasters</p><ul><li><p><code>dem_raw</code>: the input DEM;</p></li>
 <li><p><code>dem_final</code>: the DEM after burning and depression correction;</p></li>
 <li><p><code>dem_d8</code>: the D8 flow direction (WhiteboxTools pointer);</p></li>
 <li><p><code>dem_accum_d8</code>: the D8 flow accumulation, in upstream cells;</p></li>
@@ -351,8 +351,8 @@ warning, and work as before; see <code><a href="../articles/stream-keep.html">vi
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
     <div class="dont-index"><p><code><a href="process_hydrology.html">process_hydrology()</a></code> for the whole workflow in one call,
 <code><a href="generate_vectors.html">generate_vectors()</a></code> for the next step, <code><a href="check_streams.html">check_streams()</a></code> and
-<code><a href="assess_streams.html">assess_streams()</a></code> for the mapped streams, <code><a href="read_ihydro.html">read_ihydro()</a></code> and
-<code><a href="ihydro_layers.html">ihydro_layers()</a></code> to access the results, and
+<code><a href="assess_streams.html">assess_streams()</a></code> for the mapped streams, <code><a href="ihydro-access.html">read_ihydro()</a></code> and
+<code><a href="ihydro-access.html">ihydro_layers()</a></code> to access the results, and
 <a href="ihydro-methods.html">plot()</a> to map them.</p></div>
     </div>
 
@@ -363,25 +363,41 @@ warning, and work as before; see <code><a href="../articles/stream-keep.html">vi
 <span class="r-in"><span>  dem <span class="op">=</span> <span class="fu"><a href="ex_data.html">ex_data</a></span><span class="op">(</span><span class="st">"elev_ned_30m.tif"</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  threshold <span class="op">=</span> <span class="fl">1000L</span>,</span></span>
 <span class="r-in"><span>  burn_streams <span class="op">=</span> <span class="fu"><a href="ex_data.html">ex_data</a></span><span class="op">(</span><span class="st">"streams.shp"</span><span class="op">)</span>,</span></span>
-<span class="r-in"><span>  output_filename <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">"flowdir.gpkg"</span><span class="op">)</span></span></span>
+<span class="r-in"><span>  output_filename <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".gpkg"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
-<span class="r-err co"><span class="r-pr">#&gt;</span> <span class="error">Error in process_flowdir(dem = ex_data("elev_ned_30m.tif"), threshold = 1000L,     burn_streams = ex_data("streams.shp"), output_filename = file.path(tempdir(),         "flowdir.gpkg")):</span> `output_filename` already exists.</span>
 <span class="r-in"><span></span></span>
-<span class="r-in"><span><span class="fu"><a href="ihydro_layers.html">ihydro_layers</a></span><span class="op">(</span><span class="va">flowdir</span><span class="op">)</span></span></span>
-<span class="r-err co"><span class="r-pr">#&gt;</span> <span class="error">Error:</span> object 'flowdir' not found</span>
-<span class="r-in"><span><span class="fu"><a href="read_ihydro.html">read_ihydro</a></span><span class="op">(</span><span class="va">flowdir</span>, <span class="st">"flowdir_settings"</span><span class="op">)</span> <span class="co"># with what the burn carved</span></span></span>
-<span class="r-err co"><span class="r-pr">#&gt;</span> <span class="error">Error:</span> object 'flowdir' not found</span>
+<span class="r-in"><span><span class="fu"><a href="ihydro-access.html">ihydro_layers</a></span><span class="op">(</span><span class="va">flowdir</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>           layer_name data_type data_group</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1            dem_raw    Raster      hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2          dem_final    Raster      hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3             dem_d8    Raster      hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4       dem_accum_d8    Raster      hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5   dem_accum_d8_sca    Raster      hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6     dem_streams_d8    Raster      hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 7 dem_streams_d8_sub    Raster      hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 8   flowdir_settings     Table       meta</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 9         DEM_Extent    Vector       meta</span>
+<span class="r-in"><span><span class="fu"><a href="ihydro-access.html">read_ihydro</a></span><span class="op">(</span><span class="va">flowdir</span>, <span class="st">"flowdir_settings"</span><span class="op">)</span> <span class="co"># with what the burn carved</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A tibble: 6 × 2</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   setting           value            </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>             <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>            </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">1</span> burn_method       carve            </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">2</span> depression_corr   breach           </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">3</span> burn_carved_share 0.751066560299677</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">4</span> burn_carved_mean  1.57290891212463 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">5</span> burn_carved_max   18.2183413394523 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">6</span> threshold         1000             </span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># The stream cells over the flow accumulation (log10 of the upstream cells)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">flowdir</span>, background <span class="op">=</span> <span class="st">"dem_accum_d8"</span><span class="op">)</span></span></span>
-<span class="r-err co"><span class="r-pr">#&gt;</span> <span class="error">Error in h(simpleError(msg, call)):</span> error in evaluating the argument 'x' in selecting a method for function 'plot': object 'flowdir' not found</span>
+<span class="r-plt img"><img src="process_flowdir-1.png" alt="" width="700" height="433"></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Streams that start where the mapped streams do</span></span></span>
 <span class="r-in"><span><span class="va">traced</span> <span class="op">&lt;-</span> <span class="fu">process_flowdir</span><span class="op">(</span></span></span>
 <span class="r-in"><span>  dem <span class="op">=</span> <span class="fu"><a href="ex_data.html">ex_data</a></span><span class="op">(</span><span class="st">"elev_ned_30m.tif"</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  burn_streams <span class="op">=</span> <span class="fu"><a href="ex_data.html">ex_data</a></span><span class="op">(</span><span class="st">"streams.shp"</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  stream_heads <span class="op">=</span> <span class="st">"burn_streams"</span>,</span></span>
-<span class="r-in"><span>  output_filename <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">"flowdir_traced.gpkg"</span><span class="op">)</span></span></span>
+<span class="r-in"><span>  output_filename <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".gpkg"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="assess_streams.html">assess_streams</a></span><span class="op">(</span><span class="va">traced</span>, <span class="fu"><a href="ex_data.html">ex_data</a></span><span class="op">(</span><span class="st">"streams.shp"</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="font-weight: bold;">Derived and mapped streams</span>, within 60 map units</span>

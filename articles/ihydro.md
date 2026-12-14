@@ -99,7 +99,7 @@ hydro_out <- process_hydrology(
 )
 
 hydro_out
-#> <ihydro> /tmp/RtmpjEYt4b/ihydro_get_started/hydrology.gpkg
+#> <ihydro> /tmp/RtmpsZvcFm/ihydro_get_started/hydrology.gpkg
 #>   hydro (13):        dem_raw, dem_final, dem_d8, dem_accum_d8, dem_accum_d8_sca, dem_streams_d8, ... (7 more)
 #>   sample_points (2): original_points, snapped_points
 #>   flow_path (2):     ds_flowpaths, us_flowpaths
@@ -117,7 +117,7 @@ gives the size of the network.
 ``` r
 
 summary(hydro_out)
-#> <ihydro> /tmp/RtmpjEYt4b/ihydro_get_started/hydrology.gpkg (25.0 MB)
+#> <ihydro> /tmp/RtmpsZvcFm/ihydro_get_started/hydrology.gpkg (25.0 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30
@@ -145,11 +145,11 @@ plot(hydro_out)
 
 ![](ihydro_files/figure-html/unnamed-chunk-6-1.png)
 
-[`ihydro_layers()`](https://p-schaefer.github.io/ihydro/reference/ihydro_layers.md)
+[`ihydro_layers()`](https://p-schaefer.github.io/ihydro/reference/ihydro-access.md)
 lists the layers as a data frame,
-[`read_ihydro()`](https://p-schaefer.github.io/ihydro/reference/read_ihydro.md)
+[`read_ihydro()`](https://p-schaefer.github.io/ihydro/reference/ihydro-access.md)
 reads any of them, and
-[`as_ihydro()`](https://p-schaefer.github.io/ihydro/reference/as.ihydro.md)
+[`as_ihydro()`](https://p-schaefer.github.io/ihydro/reference/ihydro-access.md)
 reopens the file in a later session.
 
 ``` r

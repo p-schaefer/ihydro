@@ -159,8 +159,8 @@ library(SSN2)
 
 # hydrology with sampling points, and attributes for every link
 sites <- ex_data("sites_nc.shp")
-sites_fp <- file.path(tempdir(), "sites.shp")
-terra::writeVector(sites, sites_fp, overwrite = TRUE)
+sites_fp <- tempfile(fileext = ".shp")
+terra::writeVector(sites, sites_fp)
 
 hy <- process_hydrology(
   dem = ex_data("elev_ned_30m.tif"),
@@ -170,31 +170,27 @@ hy <- process_hydrology(
   site_id_col = "site_id",
   snap_distance = 250L,
   break_on_noSnap = FALSE,
-  output_filename = file.path(tempdir(), "hydro.gpkg"),
+  output_filename = tempfile(fileext = ".gpkg"),
   return_products = FALSE
 )
-#> Error in process_flowdir(dem = dem, threshold = threshold, burn_streams = burn_streams,     burn_method = burn_method, burn_depth = burn_depth, burn_slope_dist = burn_slope_dist,     burn_slope_depth = burn_slope_depth, burn_slope_shape = burn_slope_shape,     stream_heads = stream_heads, virtual_dist = virtual_dist,     min_length = min_length, depression_corr = depression_corr,     breach_dist = breach_dist, return_products = return_products,     output_filename = output_filename, temp_dir = temp_dir, compress = compress,     verbose = verbose, ...): `output_filename` already exists.
-lc_fp <- file.path(tempdir(), "LC.tif")
-terra::writeRaster(ex_data("landuse_r.tif"), lc_fp, overwrite = TRUE)
+#> Warning: Could not snap: 23, 30, 31, 59, 67
+landcover <- ex_data("landuse_r.tif")
+names(landcover) <- "LC"
+lc_fp <- tempfile(fileext = ".tif")
+terra::writeRaster(landcover, lc_fp)
 loi <- process_loi(input = hy, cat_inputs = list(landcover = lc_fp))
-#> Error: object 'hy' not found
 attr <- fasttrib_points(hy, weighting_scheme = c("lumped", "HAiFLO"))
-#> Error: object 'hy' not found
 
 # observed sites: links with a sampling point and a response
 resp <- sf::st_drop_geometry(sf::read_sf(sites_fp))
 resp$site_id <- as.character(resp$site_id)
 obs <- merge(attr[!is.na(attr$site_id), ], resp[, c("site_id", "value")])
-#> Error in (function (cond) .Internal(C_tryCatchHelper(addr, 1L, cond)))(structure(list(message = "object of type 'builtin' is not subsettable",     call = attr$site_id, object = .Primitive("attr")), class = c("notSubsettableError", "error", "condition"))): error in evaluating the argument 'x' in selecting a method for function 'merge': object of type 'builtin' is not subsettable
 # prediction sites: all other links
 pred <- attr[is.na(attr$site_id), ]
-#> Error in attr$site_id: object of type 'builtin' is not subsettable
 
 ssn <- ihydro_to_ssn(hy, obs = obs, pred = pred)
-#> Error: object 'hy' not found
 
 ssn_create_distmat(ssn, predpts = "pred", overwrite = TRUE)
-#> Error: object 'ssn' not found
 mod <- ssn_lm(
   value ~ LC_5_HAiFLO_prop,
   ssn.object = ssn,
@@ -202,10 +198,60 @@ mod <- ssn_lm(
   euclid_type = "exponential",
   additive = "afvArea"
 )
-#> Error: object 'ssn' not found
 summary(mod)
-#> Error in h(simpleError(msg, call)): error in evaluating the argument 'object' in selecting a method for function 'summary': object 'mod' not found
+#> 
+#> Call:
+#> ssn_lm(formula = value ~ LC_5_HAiFLO_prop, ssn.object = ssn, 
+#>     tailup_type = "exponential", euclid_type = "exponential", 
+#>     additive = "afvArea")
+#> 
+#> Residuals:
+#>     Min      1Q  Median      3Q     Max 
+#> -4.3400 -2.3892 -0.3856  2.7155  6.1025 
+#> 
+#> Coefficients (fixed):
+#>                  Estimate Std. Error z value Pr(>|z|)    
+#> (Intercept)         5.340      1.085   4.922 8.57e-07 ***
+#> LC_5_HAiFLO_prop   -2.007      1.723  -1.165    0.244    
+#> ---
+#> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+#> 
+#> Pseudo R-squared: 0.02493
+#> 
+#> Coefficients (covariance):
+#>               Effect     Parameter   Estimate
+#>   tailup exponential  de (parsill)  5.025e+00
+#>   tailup exponential         range  1.017e+04
+#>   euclid exponential  de (parsill)  1.368e-02
+#>   euclid exponential         range  6.832e+04
+#>               nugget        nugget  4.369e+00
+#> 
 predict(mod, newdata = "pred")
-#> Error in h(simpleError(msg, call)): error in evaluating the argument 'object' in selecting a method for function 'predict': object 'mod' not found
+#>        1        2        3        4        5        6        7        8 
+#> 3.562862 3.398176 4.047279 4.877226 4.058525 4.827318 4.247252 4.212304 
+#>        9       10       11       12       13       14       15       16 
+#> 3.513099 4.478268 3.962450 3.337635 3.683687 3.931434 3.619553 4.017887 
+#>       17       18       19       20       21       22       23       24 
+#> 3.335001 4.455429 4.450788 4.435635 3.405536 3.890810 3.785227 3.685065 
+#>       25       26       27       28       29       30       31       32 
+#> 4.562841 4.841355 4.425360 3.968241 3.684592 2.373896 3.026357 3.655671 
+#>       33       34       35       36       37       38       39       40 
+#> 3.563897 2.204658 4.512312 7.505941 7.410688 7.414382 7.276446 4.718028 
+#>       41       42       43       44       45       46       47       48 
+#> 6.127980 5.204584 2.946895 4.622736 4.794558 6.548542 7.189335 7.909165 
+#>       49       50       51       52       53       54       55       56 
+#> 6.325917 2.877994 6.584523 3.400580 4.457617 6.212445 6.397582 2.789373 
+#>       57       58       59       60       61       62       63       64 
+#> 5.352151 3.792252 3.903957 4.743712 5.190145 3.357240 3.692488 5.169190 
+#>       65       66       67       68       69       70       71       72 
+#> 2.673972 4.690472 4.591384 5.462640 5.143663 4.344200 3.399116 2.350754 
+#>       73       74       75       76       77       78       79       80 
+#> 4.341595 2.398258 2.476300 5.487282 1.758409 1.076108 3.600815 7.164604 
+#>       81       82       83       84       85       86       87       88 
+#> 6.225223 1.757962 5.202633 5.300521 4.876229 4.866890 6.861494 3.468241 
+#>       89       90       91       92       93       94       95       96 
+#> 3.935167 3.518999 4.664188 5.121549 5.169572 4.453028 4.789544 3.431898 
+#>       97       98       99 
+#> 3.926534 3.413669 4.820710 
 # }
 ```

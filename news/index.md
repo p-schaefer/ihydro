@@ -39,6 +39,14 @@
   longer change the user’s random number stream. Weight files made
   before stay valid with the network files they were made with.
 
+- [`process_flowdir()`](https://p-schaefer.github.io/ihydro/reference/process_flowdir.md)
+  runs WhiteboxTools’ FillDepressions and BreachDepressionsLeastCost
+  again (up to five times) when they stop with “Error unwrapping
+  ‘output’” before writing their result. They take back the DEM from
+  their threads without waiting for the threads to end, so whether they
+  fail is a matter of timing; it happened often on macOS. The results
+  are unchanged.
+
 - [`generate_vectors()`](https://p-schaefer.github.io/ihydro/reference/generate_vectors.md)
   with `points` is much faster: the subbasins of the links split at
   sampling points come from one run of
@@ -429,7 +437,7 @@ In short:
   confluence, so catchments, attributes and distances below it were
   incomplete, without a message. This affects only networks with 100,000
   links or more. Link IDs are now written in full everywhere.
-- [`read_ihydro()`](https://p-schaefer.github.io/ihydro/reference/read_ihydro.md)
+- [`read_ihydro()`](https://p-schaefer.github.io/ihydro/reference/ihydro-access.md)
   returns `link_id` as text from tables too, as it did from vector
   layers (it was numeric in `stream_points_attr`). A table read with
   `collect = FALSE` keeps the stored type.

@@ -272,7 +272,7 @@ for what comes next.
 # \dontrun{
 hydro <- process_hydrology(
   dem = ex_data("elev_ned_30m.tif"),
-  output_filename = file.path(tempdir(), "hydro.gpkg"),
+  output_filename = tempfile(fileext = ".gpkg"),
   threshold = 1000L,
   burn_streams = ex_data("streams.shp"),
   points = ex_data("sites_nc.shp"),
@@ -281,17 +281,59 @@ hydro <- process_hydrology(
   break_on_noSnap = FALSE,
   pwise_dist = TRUE
 )
-#> Error in process_flowdir(dem = dem, threshold = threshold, burn_streams = burn_streams,     burn_method = burn_method, burn_depth = burn_depth, burn_slope_dist = burn_slope_dist,     burn_slope_depth = burn_slope_depth, burn_slope_shape = burn_slope_shape,     stream_heads = stream_heads, virtual_dist = virtual_dist,     min_length = min_length, depression_corr = depression_corr,     breach_dist = breach_dist, return_products = return_products,     output_filename = output_filename, temp_dir = temp_dir, compress = compress,     verbose = verbose, ...): `output_filename` already exists.
+#> Warning: Could not snap: 23, 30, 31, 59, 67
 
 # The layers of the GeoPackage, the size of the network, and a map of it
 hydro
-#> Error: object 'hydro' not found
+#> <ihydro> /tmp/RtmpRIj0BT/file229aeeebbb2.gpkg
+#>   hydro (13):        dem_raw, dem_final, dem_d8, dem_accum_d8, dem_accum_d8_sca, dem_streams_d8, ... (7 more)
+#>   sample_points (2): original_points, snapped_points
+#>   flow_path (2):     ds_flowpaths, us_flowpaths
+#>   pwise_dist (2):    fcon_pwise_dist, funcon_pwise_dist
+#>   meta (4):          flowdir_settings, site_id_col, unnest_catchment, DEM_Extent
+#> See summary() for an overview, and read_ihydro() to read a layer.
 summary(hydro)
-#> Error in h(simpleError(msg, call)): error in evaluating the argument 'object' in selecting a method for function 'summary': object 'hydro' not found
+#> <ihydro> /tmp/RtmpRIj0BT/file229aeeebbb2.gpkg (4.4 MB)
+#> Grid
+#>   Cells              500 x 450
+#>   Resolution         30 x 30
+#>   CRS                Lambert Conformal Conic
+#> Steps run
+#>                      flow direction, stream network, subbasins, flow paths, pairwise distances
+#> Stream network
+#>   Links              154
+#>   Outlets            17
+#>   Stream cells       3,968
+#>   Stream length      140.5 km
+#>   Subbasin area      190.30 km2
+#>   Sampling points    55 (site_id)
 plot(hydro)
-#> Error in h(simpleError(msg, call)): error in evaluating the argument 'x' in selecting a method for function 'plot': object 'hydro' not found
+
 
 ihydro_layers(hydro)
-#> Error: object 'hydro' not found
+#>            layer_name data_type    data_group
+#> 1             dem_raw    Raster         hydro
+#> 2           dem_final    Raster         hydro
+#> 3              dem_d8    Raster         hydro
+#> 4        dem_accum_d8    Raster         hydro
+#> 5    dem_accum_d8_sca    Raster         hydro
+#> 6      dem_streams_d8    Raster         hydro
+#> 7  dem_streams_d8_sub    Raster         hydro
+#> 8        ds_flowpaths     Table     flow_path
+#> 9        us_flowpaths     Table     flow_path
+#> 10  stream_links_attr     Table         hydro
+#> 11 stream_points_attr     Table         hydro
+#> 12   flowdir_settings     Table          meta
+#> 13        site_id_col     Table          meta
+#> 14   unnest_catchment     Table          meta
+#> 15    fcon_pwise_dist     Table    pwise_dist
+#> 16  funcon_pwise_dist     Table    pwise_dist
+#> 17     Subbasins_poly    Vector         hydro
+#> 18       stream_lines    Vector         hydro
+#> 19       stream_links    Vector         hydro
+#> 20      stream_points    Vector         hydro
+#> 21         DEM_Extent    Vector          meta
+#> 22    original_points    Vector sample_points
+#> 23     snapped_points    Vector sample_points
 # }
 ```

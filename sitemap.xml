@@ -14,7 +14,6 @@
 <url><loc>https://p-schaefer.github.io/ihydro/authors.html</loc></url>
 <url><loc>https://p-schaefer.github.io/ihydro/index.html</loc></url>
 <url><loc>https://p-schaefer.github.io/ihydro/news/index.html</loc></url>
-<url><loc>https://p-schaefer.github.io/ihydro/reference/as.ihydro.html</loc></url>
 <url><loc>https://p-schaefer.github.io/ihydro/reference/assess_streams.html</loc></url>
 <url><loc>https://p-schaefer.github.io/ihydro/reference/autocovariate.html</loc></url>
 <url><loc>https://p-schaefer.github.io/ihydro/reference/check_streams.html</loc></url>
@@ -24,9 +23,9 @@
 <url><loc>https://p-schaefer.github.io/ihydro/reference/generate_pdist.html</loc></url>
 <url><loc>https://p-schaefer.github.io/ihydro/reference/generate_vectors.html</loc></url>
 <url><loc>https://p-schaefer.github.io/ihydro/reference/get_catchment.html</loc></url>
+<url><loc>https://p-schaefer.github.io/ihydro/reference/ihydro-access.html</loc></url>
 <url><loc>https://p-schaefer.github.io/ihydro/reference/ihydro-methods.html</loc></url>
 <url><loc>https://p-schaefer.github.io/ihydro/reference/ihydro-package.html</loc></url>
-<url><loc>https://p-schaefer.github.io/ihydro/reference/ihydro_layers.html</loc></url>
 <url><loc>https://p-schaefer.github.io/ihydro/reference/ihydro_to_ssn.html</loc></url>
 <url><loc>https://p-schaefer.github.io/ihydro/reference/index.html</loc></url>
 <url><loc>https://p-schaefer.github.io/ihydro/reference/pairwise_matrix.html</loc></url>
@@ -34,7 +33,6 @@
 <url><loc>https://p-schaefer.github.io/ihydro/reference/process_flowdir.html</loc></url>
 <url><loc>https://p-schaefer.github.io/ihydro/reference/process_hydrology.html</loc></url>
 <url><loc>https://p-schaefer.github.io/ihydro/reference/process_loi.html</loc></url>
-<url><loc>https://p-schaefer.github.io/ihydro/reference/read_ihydro.html</loc></url>
 <url><loc>https://p-schaefer.github.io/ihydro/reference/step_autocovariate.html</loc></url>
 <url><loc>https://p-schaefer.github.io/ihydro/reference/trace_flowpaths.html</loc></url>
 </urlset>
