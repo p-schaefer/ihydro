@@ -13,10 +13,10 @@
 #' uses.
 #'
 #' @details
-#' - `prep()` keeps, for each reach of the training data, the total weight
+#' - [recipes::prep()] keeps, for each reach of the training data, the total weight
 #'   and the weighted sum of the response, and the prior (the mean of the
 #'   reach means, unless `prior` is given).
-#' - `bake()` computes the autocovariate of the reach of each row from what
+#' - [recipes::bake()] computes the autocovariate of the reach of each row from what
 #'   `prep()` kept. The response column of the data being baked is not
 #'   read, and does not need to exist, so the step also works when
 #'   predicting.
@@ -59,7 +59,7 @@
 #'   neighbours (see Details). The start of the names of the new columns.
 #' @param role The role of the new columns. Default `"predictor"`.
 #' @param trained,donors,skip,id Arguments of every recipe step: whether the
-#'   step has been prepared, what `prep()` kept, whether to skip the step
+#'   step has been prepared, what [recipes::prep()] kept, whether to skip the step
 #'   when baking new data, and a unique ID. Leave them as they are.
 #'
 #' @return The recipe, with the step added.
@@ -68,7 +68,8 @@
 #'   [Predictive modelling with random forests](https://p-schaefer.github.io/ihydro/articles/modelling.html)
 #'   uses upstream and downstream autocovariates in a random forest.
 #'
-#' @examplesIf (interactive() || identical(Sys.getenv("IN_PKGDOWN"), "true")) && whitebox::check_whitebox_binary(silent = TRUE) && requireNamespace("recipes", quietly = TRUE)
+#' @examples
+#' \dontrun{
 #' hydro <- process_hydrology(
 #'   dem = ex_data("elev_ned_30m.tif"),
 #'   output_filename = tempfile(fileext = ".gpkg"),
@@ -100,6 +101,7 @@
 #' # The held-out sites, from the training sites. Their own response is not
 #' # used: it can be left out
 #' bake(prepared, new_data = held_out[, "site_id", drop = FALSE])
+#' }
 #'
 #' @export
 step_autocovariate <- function(

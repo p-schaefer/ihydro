@@ -6,7 +6,7 @@ template:
     primary: "#1f5f8b"
 
 home:
-  title: "ihydro: Integrated hydrology tools for aquatic environmental science"
+  title: "ihydro: Stream Network Analysis and Upstream Landscape Attributes"
 
 navbar:
   structure:

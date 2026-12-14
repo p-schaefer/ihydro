@@ -74,17 +74,22 @@ tolerates all of these. They matter for anything that follows the lines
 from end to end.
 }
 \examples{
-\dontrun{
+# The south-west quarter of the example data
+dem <- ex_data("elev_ned_30m.tif")
+e <- terra::ext(dem)
+quarter <- terra::ext(
+  e$xmin, (e$xmin + e$xmax) / 2,
+  e$ymin, (e$ymin + e$ymax) / 2
+)
 checked <- check_streams(
-  streams = ex_data("streams.shp"),
-  dem = ex_data("elev_ned_30m.tif")
+  streams = terra::crop(ex_data("streams.shp"), quarter),
+  dem = terra::crop(dem, quarter)
 )
 checked
 
 # Where the problems are
 plot(sf::st_geometry(checked$lines), col = "grey50")
 plot(checked$issues["issue"], add = TRUE, pch = 19)
-}
 
 }
 \seealso{

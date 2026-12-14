@@ -14,3 +14,4 @@
 ^\.github$
 ^vignettes/articles$
 ^CITATION\.cff$
+^tests/testthat/test-hydroweight-comparison\.R$

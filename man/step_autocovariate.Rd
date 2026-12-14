@@ -83,7 +83,7 @@ neighbours (see Details). The start of the names of the new columns.}
 \item{role}{The role of the new columns. Default \code{"predictor"}.}
 
 \item{trained, donors, skip, id}{Arguments of every recipe step: whether the
-step has been prepared, what \code{prep()} kept, whether to skip the step
+step has been prepared, what \code{\link[recipes:prep]{recipes::prep()}} kept, whether to skip the step
 when baking new data, and a unique ID. Leave them as they are.}
 }
 \value{
@@ -103,10 +103,10 @@ uses.
 }
 \details{
 \itemize{
-\item \code{prep()} keeps, for each reach of the training data, the total weight
+\item \code{\link[recipes:prep]{recipes::prep()}} keeps, for each reach of the training data, the total weight
 and the weighted sum of the response, and the prior (the mean of the
 reach means, unless \code{prior} is given).
-\item \code{bake()} computes the autocovariate of the reach of each row from what
+\item \code{\link[recipes:bake]{recipes::bake()}} computes the autocovariate of the reach of each row from what
 \code{prep()} kept. The response column of the data being baked is not
 read, and does not need to exist, so the step also works when
 predicting.
@@ -133,7 +133,7 @@ See \code{\link[=autocovariate]{autocovariate()}} for what is computed, the kern
 reaches are neighbours.
 }
 \examples{
-\dontshow{if ((interactive() || identical(Sys.getenv("IN_PKGDOWN"), "true")) && whitebox::check_whitebox_binary(silent = TRUE) && requireNamespace("recipes", quietly = TRUE)) withAutoprint(\{ # examplesIf}
+\dontrun{
 hydro <- process_hydrology(
   dem = ex_data("elev_ned_30m.tif"),
   output_filename = tempfile(fileext = ".gpkg"),
@@ -165,7 +165,8 @@ bake(prepared, new_data = NULL)
 # The held-out sites, from the training sites. Their own response is not
 # used: it can be left out
 bake(prepared, new_data = held_out[, "site_id", drop = FALSE])
-\dontshow{\}) # examplesIf}
+}
+
 }
 \seealso{
 \code{\link[=autocovariate]{autocovariate()}}, which this step calls. The article

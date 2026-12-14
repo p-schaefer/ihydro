@@ -64,7 +64,7 @@ link (sum of \code{sbbsn_area} over its upstream subbasins). They are then
 converted with \code{\link[SSNbler:lines_to_lsn]{SSNbler::lines_to_lsn()}}. \code{snap_tolerance} and
 \code{topo_tolerance} are both \verb{sqrt(cell size) / 8}, well below the length
 of a stream link.
-\item \strong{Topology.} If \code{lines_to_lsn()} reports topology errors
+\item \strong{Topology.} If \code{\link[SSNbler:lines_to_lsn]{SSNbler::lines_to_lsn()}} reports topology errors
 (\code{node_errors.gpkg}), the function tries once to repair them: it moves the
 end of the offending tributary onto the nearest line and splits that line
 there. It then rebuilds the network, and stops if any errors remain.

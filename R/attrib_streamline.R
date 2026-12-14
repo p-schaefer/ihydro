@@ -416,6 +416,26 @@
   )
 }
 
+#' The nearest feature of `y` within `maxdist`, as a join for [sf::st_join()]
+#'
+#' For each feature of `x`, the index of the nearest feature of `y`, or none
+#' when it is further than `maxdist`: map units for a projected CRS, metres
+#' for a geographic one (as `nngeo::st_nn(k = 1, maxdist)`, which this
+#' replaces with identical results).
+#' @noRd
+.nearest_within <- function(x, y, maxdist, ...) {
+  out <- vector("list", nrow(x))
+  out[] <- list(integer(0))
+  if (nrow(x) == 0L || nrow(y) == 0L) {
+    return(out)
+  }
+  idx <- sf::st_nearest_feature(x, y)
+  d <- as.numeric(sf::st_distance(x, y[idx, ], by_element = TRUE))
+  keep <- !is.na(d) & d <= maxdist
+  out[keep] <- as.list(idx[keep])
+  out
+}
+
 #' Snap each site to its nearest stream cell
 #'
 #' Sites snap to cells inside links, not to the first or last cell of a link
@@ -454,10 +474,8 @@
       sf::st_join(
         sites,
         snap_targets,
-        join = nngeo::st_nn,
-        k = 1,
-        maxdist = snap_distance,
-        progress = TRUE
+        join = .nearest_within,
+        maxdist = snap_distance
       )
     )
   )

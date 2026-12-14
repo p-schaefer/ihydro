@@ -4,7 +4,7 @@
 \name{ihydro-package}
 \alias{ihydro}
 \alias{ihydro-package}
-\title{ihydro: Integrated hydrology tools for aquatic environmental science}
+\title{ihydro: Stream Network Analysis and Upstream Landscape Attributes}
 \description{
 \if{html}{\figure{logo.png}{options: style='float: right' alt='logo' width='120'}}
 
@@ -42,11 +42,11 @@ Useful links:
 
 }
 \author{
-\strong{Maintainer}: Patrick Schaefer \email{ecopulseanalytics@gmail.com}
+\strong{Maintainer}: Patrick Schaefer \email{ecopulseanalytics@gmail.com} (\href{https://orcid.org/0009-0006-5918-9217}{ORCID})
 
 Authors:
 \itemize{
-  \item Patrick Schaefer \email{ecopulseanalytics@gmail.com}
+  \item Patrick Schaefer \email{ecopulseanalytics@gmail.com} (\href{https://orcid.org/0009-0006-5918-9217}{ORCID})
 }
 
 }

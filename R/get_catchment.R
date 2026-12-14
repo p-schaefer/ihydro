@@ -241,21 +241,19 @@ get_catchment <- function(
 #' @noRd
 .catchment_worker <- carrier::crate(
   function(link_id, db_loc, p) {
-    `%>%` <- magrittr::`%>%`
-
     con <- DBI::dbConnect(RSQLite::SQLite(), db_loc)
 
-    query <- dplyr::tbl(con, "us_flowpaths") %>%
-      dplyr::filter(pour_point_id %in% local(link_id)) %>%
-      dplyr::rename(link_id = origin_link_id) %>%
+    query <- dplyr::tbl(con, "us_flowpaths") |>
+      dplyr::filter(pour_point_id %in% local(link_id)) |>
+      dplyr::rename(link_id = origin_link_id) |>
       dplyr::left_join(
-        dplyr::tbl(con, "Subbasins_poly") %>% dplyr::select(link_id, geom),
+        dplyr::tbl(con, "Subbasins_poly") |> dplyr::select(link_id, geom),
         by = "link_id"
-      ) %>%
+      ) |>
       # sql_render(), not the printed show_query(): with colour output on
       # (e.g. R_CLI_NUM_COLORS, as pkgdown and some IDEs set), dbplyr
       # highlights the printed SQL with ANSI codes, which GDAL cannot parse.
-      dbplyr::sql_render() %>%
+      dbplyr::sql_render() |>
       as.character()
 
     DBI::dbDisconnect(con)

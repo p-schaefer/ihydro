@@ -233,9 +233,8 @@ trace_flowpaths <- function(
             scheduling = 1L
           ),
           carrier::crate(function(x) {
-            `%>%` <- magrittr::`%>%`
-            dplyr::arrange(x, USChnLn_Fr) %>%
-              utils::tail(1) %>%
+            dplyr::arrange(x, USChnLn_Fr) |>
+              utils::tail(1) |>
               dplyr::select(dslink_id = dslink_id1, dstrib_id = dstrib_id1)
           })
         )
@@ -264,8 +263,7 @@ trace_flowpaths <- function(
             scheduling = 1L
           ),
           carrier::crate(function(x, p) {
-            `%>%` <- magrittr::`%>%`
-            x <- x %>%
+            x <- x |>
               dplyr::select(
                 link_id,
                 trib_id = trib_id2,
@@ -275,9 +273,9 @@ trace_flowpaths <- function(
               )
             ids <- stats::setNames(x$link_id, x$link_id)
             out <- purrr::map(ids, function(y) {
-              x[which(x$link_id == y):nrow(x), ] %>%
+              x[which(x$link_id == y):nrow(x), ] |>
                 dplyr::mutate(origin_id = y)
-            }) %>%
+            }) |>
               dplyr::bind_rows()
             p()
             out
@@ -354,13 +352,12 @@ trace_flowpaths <- function(
               scheduling = 1L
             ),
             carrier::crate(function(data, ds_path, p) {
-              `%>%` <- magrittr::`%>%`
               out <- dplyr::bind_rows(
-                data %>%
-                  dplyr::select(link_id) %>%
+                data |>
+                  dplyr::select(link_id) |>
                   dplyr::rename(destination_link_id = link_id),
                 ds_path
-              ) %>%
+              ) |>
                 dplyr::distinct()
               ids <- stats::setNames(data$link_id, data$link_id)
               out_list <- purrr::map2(
@@ -420,10 +417,22 @@ trace_flowpaths <- function(
   invisible(db_loc)
 }
 
-#' Generate a short random ID
+#' A short ID for a group of links, made from its members
+#'
+#' The same links always give the same ID (in any run, with any number of
+#' workers, whatever the random seed), and other links give another ID, so a
+#' weight file made for other groups is still refused. The user's random
+#' number stream is not touched. The hash is of plain bytes, not of an R
+#' object, so it does not change with the R version or platform. Letters
+#' only, so no reader takes the ID for a number.
 #' @noRd
-.random_id <- function(n = 1, d = 12) {
-  paste0(replicate(d, sample(c(LETTERS, letters, 0:9), n, TRUE)), collapse = "")
+.group_id <- function(link_ids, d = 12L) {
+  key <- paste(sort(unique(as.character(link_ids)), method = "radix"), collapse = "\n")
+  fp <- tempfile()
+  on.exit(unlink(fp), add = TRUE)
+  writeBin(charToRaw(enc2utf8(key)), fp)
+  hex <- substr(rlang::hash_file(fp), 1L, d)
+  chartr("0123456789abcdef", "abcdefghijklmnop", hex)
 }
 
 #' Group links so that no two catchments in a group overlap
@@ -464,7 +473,7 @@ trace_flowpaths <- function(
   ) |>
     dplyr::group_by(unn_group) |>
     dplyr::mutate(
-      unn_group = .random_id(1),
+      unn_group = .group_id(link_id),
       unn_group_size = dplyr::n()
     ) |>
     dplyr::ungroup()

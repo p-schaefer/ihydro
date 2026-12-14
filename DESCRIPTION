@@ -1,5 +1,5 @@
 Package: ihydro
-Title: Integrated hydrology tools for aquatic environmental science
+Title: Stream Network Analysis and Upstream Landscape Attributes
 Version: 0.2.3
 Authors@R: c(
     person(given = "Patrick",
@@ -23,7 +23,6 @@ URL: https://github.com/p-schaefer/ihydro, https://p-schaefer.github.io/ihydro/
 BugReports: https://github.com/p-schaefer/ihydro/issues
 License: MIT + file LICENSE
 Encoding: UTF-8
-LazyData: true
 Roxygen: list(markdown = TRUE)
 Imports:
     carrier,
@@ -32,9 +31,7 @@ Imports:
     dplyr,
     furrr,
     future,
-    magrittr,
     memuse,
-    nngeo,
     progressr,
     purrr,
     rlang,
@@ -46,7 +43,6 @@ Imports:
     tidyselect,
     units,
     whitebox,
-    SSNbler,
     igraph,
     Matrix,
     dbplyr,
@@ -60,17 +56,15 @@ Suggests:
     ggplot2,
     hexbin,
     Hmisc,
-    hydroweight,
     knitr,
     mapview,
     recipes,
     rmarkdown,
     scales,
     SSN2,
+    SSNbler,
     testthat (>= 3.0.0),
     tmap (>= 4.0)
-Remotes:
-    GLFC-WET/hydroweight
 VignetteBuilder: knitr
 Config/testthat/edition: 3
 Config/roxygen2/version: 8.1.2

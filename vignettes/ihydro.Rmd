@@ -14,7 +14,8 @@ knitr::opts_chunk$set(
   fig.width = 7,
   fig.height = 7,
   out.width = "100%",
-  fig.retina = 2,
+  # sharp plots on the website, smaller ones in the package (CRAN size)
+  fig.retina = if (identical(Sys.getenv("IN_PKGDOWN"), "true")) 2 else 1,
   message = FALSE,
   warning = FALSE,
   # The examples need the WhiteboxTools binary
@@ -383,4 +384,4 @@ relationship to stream condition. Freshwater Biology, 56(3), 590–610.
 <https://doi.org/10.1111/j.1365-2427.2010.02507.x>
 
 Wu, Q. (2020). whitebox: 'WhiteboxTools' R Frontend. R package version 1.4.0.
-<https://github.com/giswqs/whiteboxR>
+<https://github.com/opengeos/whiteboxR>

@@ -14,7 +14,8 @@ knitr::opts_chunk$set(
   fig.width = 7,
   fig.height = 7,
   out.width = "100%",
-  fig.retina = 2,
+  # sharp plots on the website, smaller ones in the package (CRAN size)
+  fig.retina = if (identical(Sys.getenv("IN_PKGDOWN"), "true")) 2 else 1,
   message = FALSE,
   warning = FALSE,
   eval = whitebox::check_whitebox_binary(silent = TRUE)

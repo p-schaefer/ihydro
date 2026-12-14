@@ -15,7 +15,7 @@
 #'    converted with [SSNbler::lines_to_lsn()]. `snap_tolerance` and
 #'    `topo_tolerance` are both `sqrt(cell size) / 8`, well below the length
 #'    of a stream link.
-#' 2. **Topology.** If `lines_to_lsn()` reports topology errors
+#' 2. **Topology.** If [SSNbler::lines_to_lsn()] reports topology errors
 #'    (`node_errors.gpkg`), the function tries once to repair them: it moves the
 #'    end of the offending tributary onto the nearest line and splits that line
 #'    there. It then rebuilds the network, and stops if any errors remain.
@@ -132,6 +132,7 @@ ihydro_to_ssn <- function(
     ssn_path = NULL,
     verbose = FALSE
 ) {
+  rlang::check_installed("SSNbler", reason = "to use `ihydro_to_ssn()`.")
   .check_ihydro(ihydro_obj)
 
   n_cores <- .n_workers()

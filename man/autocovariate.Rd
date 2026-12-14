@@ -198,7 +198,7 @@ al. 2007). For models that estimate the spatial covariance instead, see
 }
 }
 \examples{
-\dontshow{if ((interactive() || identical(Sys.getenv("IN_PKGDOWN"), "true")) && whitebox::check_whitebox_binary(silent = TRUE)) withAutoprint(\{ # examplesIf}
+\dontrun{
 hydro <- process_hydrology(
   dem = ex_data("elev_ned_30m.tif"),
   output_filename = tempfile(fileext = ".gpkg"),
@@ -265,7 +265,8 @@ autocovariate(
   range = 2000,
   sample_points = sites$site_id
 )
-\dontshow{\}) # examplesIf}
+}
+
 }
 \references{
 Augustin, N. H., Mugglestone, M. A. and Buckland, S. T. (1996). An

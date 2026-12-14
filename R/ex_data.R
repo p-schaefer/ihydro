@@ -25,13 +25,11 @@
 #' @seealso [process_hydrology()], whose examples use these layers.
 #'
 #' @examples
-#' \dontrun{
 #' dem <- ex_data("elev_ned_30m.tif")
 #' streams <- ex_data("streams.shp")
 #'
 #' terra::plot(dem)
 #' terra::plot(streams, col = "blue", add = TRUE)
-#' }
 #'
 #' @export
 ex_data <- function(

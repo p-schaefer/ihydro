@@ -111,7 +111,7 @@ examples.
 }
 }
 \examples{
-\dontshow{if ((interactive() || identical(Sys.getenv("IN_PKGDOWN"), "true")) && whitebox::check_whitebox_binary(silent = TRUE)) withAutoprint(\{ # examplesIf}
+\dontrun{
 hydro <- process_hydrology(
   dem = ex_data("elev_ned_30m.tif"),
   output_filename = tempfile(fileext = ".gpkg"),
@@ -153,7 +153,8 @@ table(groups)
 # Each group is then kept together in one fold, e.g. with
 # rsample::group_vfold_cv(data, group = group), after
 # data$group <- groups[data$link_id]
-\dontshow{\}) # examplesIf}
+}
+
 }
 \references{
 Ver Hoef, J. M. and Peterson, E. E. (2010). A moving average approach

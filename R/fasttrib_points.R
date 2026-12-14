@@ -649,11 +649,14 @@ fasttrib_points <- function(
     n_cores = 1L,
     progressor = NULL
   ) {
+    # A crate sees only base R and its arguments: reach ihydro's internal
+    # helpers through its namespace (the worker loads ihydro)
+    ns <- asNamespace("ihydro")
     rasts <- terra::subset(terra::rast(loi_path), numb_rast)
 
     catch <- sf::read_sf(
       input_file,
-      query = ihydro:::.build_sql_in("Catchment_poly", "link_id", unique(link_id))
+      query = ns$.build_sql_in("Catchment_poly", "link_id", unique(link_id))
     )
     # A catchment stored as several rows (older caches): one row per link
     if (anyDuplicated(catch$link_id) > 0L) {
@@ -671,7 +674,7 @@ fasttrib_points <- function(
       fun = fun,
       quantiles = quantiles,
       default_value = NA_real_,
-      max_cells_in_memory = ihydro:::.max_cells_in_memory_helper(
+      max_cells_in_memory = ns$.max_cells_in_memory_helper(
         mem_fraction = mem_fraction,
         n_cores = n_cores
       ),
@@ -690,7 +693,7 @@ fasttrib_points <- function(
         paste0(
           rep(lyr, times = length(quantiles)),
           "_lumped_",
-          rep(ihydro:::.quantile_label(quantiles), each = length(lyr))
+          rep(ns$.quantile_label(quantiles), each = length(lyr))
         )
       }
     )

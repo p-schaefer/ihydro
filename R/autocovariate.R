@@ -158,7 +158,8 @@
 #'   distances, and [ihydro_to_ssn()] for spatial stream network models.
 #'   `vignette("pairwise-distances")` has a worked example.
 #'
-#' @examplesIf (interactive() || identical(Sys.getenv("IN_PKGDOWN"), "true")) && whitebox::check_whitebox_binary(silent = TRUE)
+#' @examples
+#' \dontrun{
 #' hydro <- process_hydrology(
 #'   dem = ex_data("elev_ned_30m.tif"),
 #'   output_filename = tempfile(fileext = ".gpkg"),
@@ -225,6 +226,7 @@
 #'   range = 2000,
 #'   sample_points = sites$site_id
 #' )
+#' }
 #'
 #' @export
 autocovariate <- function(

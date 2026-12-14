@@ -568,10 +568,13 @@ prep_weights <- function(
     weighting_scheme <- weighting_scheme[[1]]
 
     # Setup -------------------------------------------------------------------
+    # A crate sees only base R and its arguments: reach ihydro's internal
+    # helpers through its namespace (the worker loads ihydro)
+    ns <- asNamespace("ihydro")
     temp_dir_sub <- file.path(temp_dir, basename(tempfile()))
     dir.create(temp_dir_sub)
 
-    old_terra_opts <- ihydro:::.set_terra_options(
+    old_terra_opts <- ns$.set_terra_options(
       n_cores = n_cores,
       temp_dir = temp_dir_sub,
       verbose = FALSE
@@ -589,7 +592,7 @@ prep_weights <- function(
       ),
       add = TRUE
     )
-    on.exit(ihydro:::.restore_terra_options(old_terra_opts), add = TRUE)
+    on.exit(ns$.restore_terra_options(old_terra_opts), add = TRUE)
     on.exit(
       suppressWarnings(unlink(temp_dir_sub, recursive = TRUE, force = TRUE)),
       add = TRUE

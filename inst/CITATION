@@ -1,7 +1,7 @@
 bibentry(
   bibtype = "Manual",
   header = "To cite ihydro in publications use:",
-  title = "{ihydro}: Integrated hydrology tools for aquatic environmental science",
+  title = "{ihydro}: Stream Network Analysis and Upstream Landscape Attributes",
   author = person("Patrick", "Schaefer",
                   comment = c(ORCID = "0009-0006-5918-9217")),
   year = "2026",

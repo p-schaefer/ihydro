@@ -402,6 +402,9 @@ process_loi <- function(
     overwrite,
     progressor = NULL
   ) {
+    # A crate sees only base R and its arguments: reach ihydro's internal
+    # helpers through its namespace (the worker loads ihydro)
+    ns <- asNamespace("ihydro")
     temp_sub <- file.path(temp_dir, basename(tempfile()))
     dir.create(temp_sub)
 
@@ -411,7 +414,7 @@ process_loi <- function(
     }
 
     suppressMessages(
-      output <- ihydro:::.process_input(
+      output <- ns$.process_input(
         input = unlist(lyr),
         input_variable_names = if (!is.null(lyr_variables)) {
           unlist(lyr_variables)

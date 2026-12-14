@@ -47,7 +47,8 @@
 #' @seealso [ihydro_layers()] for the layers as a data frame, and
 #'   [read_ihydro()] to read one.
 #'
-#' @examplesIf (interactive() || identical(Sys.getenv("IN_PKGDOWN"), "true")) && whitebox::check_whitebox_binary(silent = TRUE)
+#' @examples
+#' \dontrun{
 #' hydro <- process_hydrology(
 #'   dem = ex_data("elev_ned_30m.tif"),
 #'   output_filename = tempfile(fileext = ".gpkg"),
@@ -86,6 +87,7 @@
 #' )
 #' summary(loi)
 #' plot(loi)
+#' }
 #'
 #' @name ihydro-methods
 NULL

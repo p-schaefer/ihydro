@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it using the metadata from this file."
 type: software
-title: "ihydro: Integrated hydrology tools for aquatic environmental science"
+title: "ihydro: Stream Network Analysis and Upstream Landscape Attributes"
 version: 0.2.3
 # doi: 10.5281/zenodo.XXXXXXX   # TODO: add the concept DOI after the first Zenodo release
 abstract: >-

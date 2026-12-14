@@ -68,7 +68,7 @@ without a stream network (layers of interest, weights), its first raster
 layers are plotted.
 }
 \examples{
-\dontshow{if ((interactive() || identical(Sys.getenv("IN_PKGDOWN"), "true")) && whitebox::check_whitebox_binary(silent = TRUE)) withAutoprint(\{ # examplesIf}
+\dontrun{
 hydro <- process_hydrology(
   dem = ex_data("elev_ned_30m.tif"),
   output_filename = tempfile(fileext = ".gpkg"),
@@ -107,7 +107,8 @@ loi <- process_loi(
 )
 summary(loi)
 plot(loi)
-\dontshow{\}) # examplesIf}
+}
+
 }
 \seealso{
 \code{\link[=ihydro_layers]{ihydro_layers()}} for the layers as a data frame, and

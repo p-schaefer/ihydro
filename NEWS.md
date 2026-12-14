@@ -11,7 +11,23 @@
   records them (`nodata_enclosed_regions`, `nodata_enclosed_cells`). The DEM
   is not changed.
 
+## Dependencies
+
+* SSNbler moves from Imports to Suggests: only `ihydro_to_ssn()` needs it,
+  and it asks for it when it is missing.
+* nngeo and magrittr are no longer needed. Sites snap to the nearest stream
+  cell with `sf::st_nearest_feature()` (same results; much faster with
+  longitude/latitude coordinates).
+
 ## Bug fixes
+
+* The groups of non-overlapping catchments (`unn_group` in the table
+  `unnest_catchment`, and in the names of the iFLO and HAiFLO weight layers,
+  `<scheme>_unn_group<id>`) get IDs made from their links in place of random
+  ones. Rerunning `process_hydrology()` or `trace_flowpaths()` gives the same
+  IDs, with any number of workers, and these functions no longer change the
+  user's random number stream. Weight files made before stay valid with the
+  network files they were made with.
 
 * `generate_vectors()` with `points` is much faster: the subbasins of the
   links split at sampling points come from one run of

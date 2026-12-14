@@ -233,9 +233,12 @@
     n_cores = 1L,
     progressor = NULL
   ) {
+    # A crate sees only base R and its arguments: reach ihydro's internal
+    # helpers through its namespace (the worker loads ihydro)
+    ns <- asNamespace("ihydro")
     temp_dir_sub <- file.path(temp_dir, basename(tempfile()))
     dir.create(temp_dir_sub, recursive = TRUE, showWarnings = FALSE)
-    old_terra_opts <- ihydro:::.set_terra_options(
+    old_terra_opts <- ns$.set_terra_options(
       n_cores = n_cores,
       temp_dir = temp_dir_sub,
       verbose = FALSE
@@ -246,7 +249,7 @@
       ),
       add = TRUE
     )
-    on.exit(ihydro:::.restore_terra_options(old_terra_opts), add = TRUE)
+    on.exit(ns$.restore_terra_options(old_terra_opts), add = TRUE)
     on.exit(
       suppressWarnings(unlink(temp_dir_sub, recursive = TRUE, force = TRUE)),
       add = TRUE
@@ -273,7 +276,7 @@
       rows <- c(1L, terra::nrow(stack))
     }
 
-    res <- ihydro:::.subbasin_sums(
+    res <- ns$.subbasin_sums(
       stack = stack,
       n_sub = n_sub,
       numb = numb,
@@ -560,11 +563,14 @@
 
     if (length(grp_args) > 0L) {
       # the worker only knows its arguments; carry the group id through
-      grp_fun <- carrier::crate(function(unn_group, ...) {
-        out <- ihydro:::.sums_worker(...)
-        out$unn_group <- unn_group
-        out
-      })
+      grp_fun <- carrier::crate(
+        function(unn_group, ...) {
+          out <- .sums_worker(...)
+          out$unn_group <- unn_group
+          out
+        },
+        .sums_worker = .sums_worker
+      )
       .run_rolling(
         add_p(grp_args),
         fun = grp_fun,
