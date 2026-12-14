@@ -83,7 +83,7 @@ flowdir <- process_flowdir(
   dem = ex_data("elev_ned_30m.tif"),
   threshold = 1000L,
   burn_streams = ex_data("streams.shp"),
-  output_filename = file.path(tempdir(), "flowdir.gpkg")
+  output_filename = tempfile(fileext = ".gpkg")
 )
 
 assessed <- assess_streams(flowdir, ex_data("streams.shp"))

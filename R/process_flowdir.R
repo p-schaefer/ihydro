@@ -209,7 +209,7 @@
 #'   dem = ex_data("elev_ned_30m.tif"),
 #'   threshold = 1000L,
 #'   burn_streams = ex_data("streams.shp"),
-#'   output_filename = file.path(tempdir(), "flowdir.gpkg")
+#'   output_filename = tempfile(fileext = ".gpkg")
 #' )
 #'
 #' ihydro_layers(flowdir)
@@ -223,7 +223,7 @@
 #'   dem = ex_data("elev_ned_30m.tif"),
 #'   burn_streams = ex_data("streams.shp"),
 #'   stream_heads = "burn_streams",
-#'   output_filename = file.path(tempdir(), "flowdir_traced.gpkg")
+#'   output_filename = tempfile(fileext = ".gpkg")
 #' )
 #' assess_streams(traced, ex_data("streams.shp"))
 #' }
@@ -1100,11 +1100,25 @@ process_flowdir <- function(
     }
     file
   }
+  # FillDepressions and BreachDepressionsLeastCost of WhiteboxTools can stop
+  # ("Error unwrapping 'output'") before they write their output: they take
+  # back the DEM from their threads without waiting for the threads to end.
+  # This is a matter of timing (frequent on macOS), so the tool is run again.
+  run_retried <- function(tool, output, ..., tries = 5L) {
+    for (i in seq_len(tries)) {
+      if (i < tries) {
+        suppressMessages(tool(..., output = output))
+      } else {
+        tool(..., output = output)
+      }
+      if (file.exists(file.path(temp_dir, output))) break
+    }
+    corrected(output)
+  }
   result <- switch(
     depression_corr,
     fill = {
-      whitebox::wbt_fill_depressions(dem = "dem_final.tif", output = "dem_filled.tif")
-      corrected("dem_filled.tif")
+      run_retried(whitebox::wbt_fill_depressions, "dem_filled.tif", dem = "dem_final.tif")
     },
     breach = {
       whitebox::wbt_breach_depressions(dem = "dem_final.tif", output = "dem_breached.tif", fill_pits = TRUE)
@@ -1112,17 +1126,17 @@ process_flowdir <- function(
       .restore_lone_cells(corrected("dem_breached.tif"), temp_dir, gdal_arg)
     },
     breach_least_cost = {
-      whitebox::wbt_breach_depressions_least_cost(
+      run_retried(
+        whitebox::wbt_breach_depressions_least_cost,
+        "dem_breached.tif",
         dem = "dem_final.tif",
-        output = "dem_breached.tif",
         dist = breach_dist,
         fill = FALSE
       )
       # Depressions with no breach path within `breach_dist` are filled, so
       # that none is left. The tool's own `fill` leaves single-cell pits near
       # the edge of the DEM.
-      whitebox::wbt_fill_depressions(dem = corrected("dem_breached.tif"), output = "dem_filled.tif")
-      corrected("dem_filled.tif")
+      run_retried(whitebox::wbt_fill_depressions, "dem_filled.tif", dem = "dem_breached.tif")
     }
   )
   final <- file.path(temp_dir, "dem_final.tif")

@@ -264,7 +264,7 @@ flowdir <- process_flowdir(
   dem = ex_data("elev_ned_30m.tif"),
   threshold = 1000L,
   burn_streams = ex_data("streams.shp"),
-  output_filename = file.path(tempdir(), "flowdir.gpkg")
+  output_filename = tempfile(fileext = ".gpkg")
 )
 
 ihydro_layers(flowdir)
@@ -278,7 +278,7 @@ traced <- process_flowdir(
   dem = ex_data("elev_ned_30m.tif"),
   burn_streams = ex_data("streams.shp"),
   stream_heads = "burn_streams",
-  output_filename = file.path(tempdir(), "flowdir_traced.gpkg")
+  output_filename = tempfile(fileext = ".gpkg")
 )
 assess_streams(traced, ex_data("streams.shp"))
 }

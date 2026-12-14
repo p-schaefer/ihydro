@@ -157,7 +157,7 @@ value.
 # A stream network with sampling points, from the example data
 hydro <- process_hydrology(
   dem = ex_data("elev_ned_30m.tif"),
-  output_filename = file.path(tempdir(), "hydro.gpkg"),
+  output_filename = tempfile(fileext = ".gpkg"),
   threshold = 1000L,
   burn_streams = ex_data("streams.shp"),
   points = ex_data("sites_nc.shp"),
@@ -168,26 +168,26 @@ hydro <- process_hydrology(
 
 # Layers of interest: slope (numeric) and land cover (categorical)
 dem <- ex_data("elev_ned_30m.tif")
-terra::writeRaster(dem, file.path(tempdir(), "dem.tif"), overwrite = TRUE)
-whitebox::wbt_slope(
-  dem = file.path(tempdir(), "dem.tif"),
-  output = file.path(tempdir(), "slope.tif")
-)
+dem_fp <- tempfile(fileext = ".tif")
+slope_fp <- tempfile(fileext = ".tif")
+terra::writeRaster(dem, dem_fp)
+whitebox::wbt_slope(dem = dem_fp, output = slope_fp)
 landcover <- ex_data("landuse_r.tif")
 names(landcover) <- "LC"
-terra::writeRaster(landcover, file.path(tempdir(), "LC.tif"), overwrite = TRUE)
+lc_fp <- tempfile(fileext = ".tif")
+terra::writeRaster(landcover, lc_fp)
 
 loi <- process_loi(
   dem = dem,
-  num_inputs = list(slope = file.path(tempdir(), "slope.tif")),
-  cat_inputs = list(landcover = file.path(tempdir(), "LC.tif")),
-  output_filename = file.path(tempdir(), "loi.gpkg")
+  num_inputs = list(slope = slope_fp),
+  cat_inputs = list(landcover = lc_fp),
+  output_filename = tempfile(fileext = ".gpkg")
 )
 
 # Attributes of three sampling points
 attributes <- fasttrib_points(
   input = hydro,
-  out_filename = file.path(tempdir(), "attributes.csv"),
+  out_filename = tempfile(fileext = ".csv"),
   loi_file = loi,
   sample_points = c("1", "25", "80"),
   weighting_scheme = c("lumped", "iFLS", "HAiFLO"),

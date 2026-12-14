@@ -105,8 +105,8 @@ library(SSN2)
 
 # hydrology with sampling points, and attributes for every link
 sites <- ex_data("sites_nc.shp")
-sites_fp <- file.path(tempdir(), "sites.shp")
-terra::writeVector(sites, sites_fp, overwrite = TRUE)
+sites_fp <- tempfile(fileext = ".shp")
+terra::writeVector(sites, sites_fp)
 
 hy <- process_hydrology(
   dem = ex_data("elev_ned_30m.tif"),
@@ -116,11 +116,13 @@ hy <- process_hydrology(
   site_id_col = "site_id",
   snap_distance = 250L,
   break_on_noSnap = FALSE,
-  output_filename = file.path(tempdir(), "hydro.gpkg"),
+  output_filename = tempfile(fileext = ".gpkg"),
   return_products = FALSE
 )
-lc_fp <- file.path(tempdir(), "LC.tif")
-terra::writeRaster(ex_data("landuse_r.tif"), lc_fp, overwrite = TRUE)
+landcover <- ex_data("landuse_r.tif")
+names(landcover) <- "LC"
+lc_fp <- tempfile(fileext = ".tif")
+terra::writeRaster(landcover, lc_fp)
 loi <- process_loi(input = hy, cat_inputs = list(landcover = lc_fp))
 attr <- fasttrib_points(hy, weighting_scheme = c("lumped", "HAiFLO"))
 

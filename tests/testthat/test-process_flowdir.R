@@ -433,6 +433,49 @@ test_that("least-cost breaching removes the depressions", {
   expect_false("breach_dist" %in% names(.settings(.small_flowdir(depression_corr = "breach"))))
 })
 
+test_that("a depression tool that stops before writing its output is run again", {
+  skip_on_cran()
+  skip_if_not_installed("whitebox")
+  # FillDepressions can stop ("Error unwrapping 'output'") without writing
+  # its output; here it does so twice, then runs
+  real_fill <- whitebox::wbt_fill_depressions
+  calls <- 0L
+  local_mocked_bindings(
+    wbt_fill_depressions = function(...) {
+      calls <<- calls + 1L
+      if (calls <= 2L) {
+        message("WhiteboxTools stopped")
+        return(invisible(NULL))
+      }
+      real_fill(...)
+    },
+    .package = "whitebox"
+  )
+  expect_no_message(filled <- .small_flowdir(depression_corr = "fill"), message = "stopped")
+  expect_identical(calls, 3L)
+
+  local_mocked_bindings(wbt_fill_depressions = real_fill, .package = "whitebox")
+  expect_equal(.dem_values(filled), .dem_values(.small_flowdir(depression_corr = "fill")))
+})
+
+test_that("a depression tool that never writes its output gives an error", {
+  skip_on_cran()
+  skip_if_not_installed("whitebox")
+  calls <- 0L
+  local_mocked_bindings(
+    wbt_fill_depressions = function(...) {
+      calls <<- calls + 1L
+      invisible(NULL)
+    },
+    .package = "whitebox"
+  )
+  expect_error(
+    suppressMessages(.small_flowdir(depression_corr = "breach_least_cost", breach_dist = 20)),
+    "could not be removed"
+  )
+  expect_identical(calls, 5L)
+})
+
 # ── Streams traced from their heads ──────────────────────────────────────────
 
 test_that("streams can be traced from the heads of the mapped streams", {

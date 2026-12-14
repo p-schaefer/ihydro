@@ -1,11 +1,22 @@
-#' List the layers of an ihydro GeoPackage
+#' Open an ihydro GeoPackage, list its layers and read them
 #'
-#' Lists every raster, vector layer and table in the GeoPackage of an `ihydro`
-#' object, with the group it belongs to. Use it to see what has been computed
-#' so far, and for the layer names to give to [read_ihydro()].
+#' The functions of the package write their results to a GeoPackage, and an
+#' `ihydro` object stands for that file.
+#' - `as.ihydro()` (or `as_ihydro()`) opens an existing GeoPackage as an
+#'   `ihydro` object, to continue with one made in an earlier session.
+#' - `ihydro_layers()` lists every raster, vector layer and table in it, with
+#'   the group it belongs to: what has been computed so far, and the layer
+#'   names to give to `read_ihydro()`.
+#' - `read_ihydro()` reads one raster, vector layer or table.
 #'
 #' @details
-#' The groups (`data_group`):
+#' An `ihydro` object does not hold the data: it is a list whose element
+#' `outfile` is the path of the GeoPackage, and the layers are read from the
+#' file when they are needed. `as_ihydro()` is the same function as
+#' `as.ihydro()` under a snake case name.
+#'
+#' @section Groups of layers:
+#' The groups (`data_group`) that `ihydro_layers()` gives:
 #' - `hydro`: the DEM-derived rasters (`dem_*`) and the stream network
 #'   (`stream_lines`, `stream_links`, `stream_points`, `Subbasins_poly`,
 #'   `Catchment_poly` and the attribute tables);
@@ -18,28 +29,64 @@
 #' - `iDW`: the inverse distance weights from [prep_weights()];
 #' - `meta`: metadata (`site_id_col`, `loi_meta`, `unnest_catchment`, ...).
 #'
-#' @param input An `ihydro` object.
+#' @section Link IDs:
+#' `read_ihydro()` returns `link_id` as text (character) from every layer and
+#' table, whatever type it is stored with: link IDs are numbers in the rasters
+#' and some layers, and links split at sampling points have decimals
+#' (`"10.1"`), so text is the form that can be matched across layers.
 #'
-#' @return A data frame with one row per layer:
-#' - `layer_name`: the name of the layer in the GeoPackage;
-#' - `data_type`: `"Raster"`, `"Vector"` or `"Table"`;
-#' - `data_group`: the group (see Details).
+#' @param file Character. Path of an existing GeoPackage (`.gpkg`).
+#' @param input,ihydro An `ihydro` object.
+#' @param layer Character. The name of the layer to read; one of the
+#'   `layer_name`s listed by `ihydro_layers()`.
+#' @param collect Logical. Only used for tables: if `TRUE` (default), the
+#'   table is read into memory. If `FALSE`, a lazy `dplyr` query on the
+#'   database is returned, which keeps the stored column types.
 #'
-#' @seealso [read_ihydro()] to read a layer, [as.ihydro()] to open a
-#'   GeoPackage, and [print()][print.ihydro] and
-#'   [summary()][summary.ihydro] for an overview of one.
+#' @return
+#' - `as.ihydro()`, `as_ihydro()`: an `ihydro` object, a list with the element
+#'   `outfile`, the normalised path of the GeoPackage.
+#' - `ihydro_layers()`: a data frame with one row per layer: `layer_name`, the
+#'   name of the layer in the GeoPackage; `data_type`, `"Raster"`, `"Vector"`
+#'   or `"Table"`; and `data_group`, its group (see Groups of layers).
+#' - `read_ihydro()`: the layer, a `SpatRaster` for a raster, an `sf` object
+#'   for a vector layer, and a tibble for a table.
+#'
+#' @seealso [print()][print.ihydro], [summary()][summary.ihydro] and
+#'   [plot()][plot.ihydro] for an overview of an `ihydro` object, and
+#'   [process_hydrology()] to make one from a DEM.
 #'
 #' @examples
 #' \dontrun{
-#' hydro <- as.ihydro("path/to/hydro.gpkg")
+#' # A GeoPackage made from the example data
+#' gpkg <- tempfile(fileext = ".gpkg")
+#' hydro <- process_hydrology(
+#'   dem = ex_data("elev_ned_30m.tif"),
+#'   threshold = 1000L,
+#'   output_filename = gpkg
+#' )
 #'
-#' ihydro_layers(hydro)
+#' # Later, or in a new session: open it again
+#' hydro <- as.ihydro(gpkg)
+#' hydro <- as_ihydro(gpkg) # the same
 #'
-#' # The hydrology layers only
+#' # Its layers, and the hydrology layers only
 #' layers <- ihydro_layers(hydro)
+#' layers
 #' layers[layers$data_group == "hydro", ]
+#'
+#' # A raster, a vector layer and a table
+#' flow_accumulation <- read_ihydro(hydro, "dem_accum_d8")
+#' stream_lines <- read_ihydro(hydro, "stream_lines")
+#' link_attributes <- read_ihydro(hydro, "stream_links_attr")
 #' }
 #'
+#' @name ihydro-access
+#' @order 0
+NULL
+
+#' @rdname ihydro-access
+#' @order 3
 #' @export
 ihydro_layers <- function(input) {
   .check_ihydro(input)
@@ -123,42 +170,8 @@ ihydro_layers <- function(input) {
 }
 
 
-#' Read a layer of an ihydro GeoPackage
-#'
-#' Reads one raster, vector layer or table from the GeoPackage of an `ihydro`
-#' object.
-#'
-#' @details
-#' `link_id` is returned as text (character) from every layer and table,
-#' whatever type it is stored with: link IDs are numbers in the rasters and
-#' some layers, and links split at sampling points have decimals (`"10.1"`),
-#' so text is the form that can be matched across layers.
-#'
-#' @param ihydro An `ihydro` object.
-#' @param layer Character. The name of the layer to read; one of the
-#'   `layer_name`s listed by [ihydro_layers()].
-#' @param collect Logical. Only used for tables: if `TRUE` (default), the
-#'   table is read into memory. If `FALSE`, a lazy `dplyr` query on the
-#'   database is returned, which keeps the stored column types.
-#'
-#' @return The layer:
-#' - a `SpatRaster` for rasters;
-#' - an `sf` object for vector layers;
-#' - a tibble for tables.
-#'
-#' @seealso [ihydro_layers()] for the layers of an `ihydro` object.
-#'
-#' @examples
-#' \dontrun{
-#' hydro <- as.ihydro("path/to/hydro.gpkg")
-#'
-#' ihydro_layers(hydro)
-#'
-#' stream_lines <- read_ihydro(hydro, "stream_lines")
-#' flow_accumulation <- read_ihydro(hydro, "dem_accum_d8")
-#' link_attributes <- read_ihydro(hydro, "stream_links_attr")
-#' }
-#'
+#' @rdname ihydro-access
+#' @order 4
 #' @export
 read_ihydro <- function(ihydro, layer, collect = TRUE) {
   if (!is.character(layer)) {
@@ -200,42 +213,8 @@ read_ihydro <- function(ihydro, layer, collect = TRUE) {
 }
 
 
-#' Open an ihydro GeoPackage
-#'
-#' Wraps the path of an existing ihydro GeoPackage in an `ihydro` object,
-#' which can be passed to the other functions of the package. Use it to
-#' continue with a GeoPackage made in an earlier session.
-#'
-#' @details
-#' An `ihydro` object does not hold the data: it is a list whose element
-#' `outfile` is the path of the GeoPackage, and the layers are read from the
-#' file when they are needed (see [read_ihydro()]). `as_ihydro()` is the same
-#' function under a snake case name.
-#'
-#' @param file Character. Path of an existing GeoPackage (`.gpkg`).
-#'
-#' @return An `ihydro` object: a list with the element `outfile`, the
-#'   normalised path of the GeoPackage.
-#'
-#' @seealso [print()][print.ihydro], [summary()][summary.ihydro] and
-#'   [plot()][plot.ihydro] to look at the GeoPackage, [ihydro_layers()] and
-#'   [read_ihydro()] for its contents, and [process_hydrology()] to make one
-#'   from a DEM.
-#'
-#' @examples
-#' \dontrun{
-#' hydro <- as.ihydro("path/to/hydro.gpkg")
-#'
-#' hydro # the layers, by group
-#' summary(hydro) # the size of the network, and the steps that were run
-#' plot(hydro) # a map of the network
-#'
-#' ihydro_layers(hydro)
-#'
-#' # the same
-#' hydro <- as_ihydro("path/to/hydro.gpkg")
-#' }
-#'
+#' @rdname ihydro-access
+#' @order 1
 #' @export
 as.ihydro <- function(file) {
   file <- normalizePath(file, mustWork = FALSE)
@@ -248,6 +227,7 @@ as.ihydro <- function(file) {
   structure(list(outfile = file), class = "ihydro")
 }
 
+#' @rdname ihydro-access
+#' @order 2
 #' @export
-#' @rdname as.ihydro
 as_ihydro <- as.ihydro

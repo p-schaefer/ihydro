@@ -70,7 +70,7 @@
 #' # A stream network with sampling points, from the example data
 #' hydro <- process_hydrology(
 #'   dem = ex_data("elev_ned_30m.tif"),
-#'   output_filename = file.path(tempdir(), "hydro.gpkg"),
+#'   output_filename = tempfile(fileext = ".gpkg"),
 #'   threshold = 1000L,
 #'   burn_streams = ex_data("streams.shp"),
 #'   points = ex_data("sites_nc.shp"),
@@ -81,7 +81,7 @@
 #'
 #' weights <- prep_weights(
 #'   input = hydro,
-#'   output_filename = file.path(tempdir(), "weights.gpkg"),
+#'   output_filename = tempfile(fileext = ".gpkg"),
 #'   sample_points = c("1", "25", "80"),
 #'   weighting_scheme = c("iFLS", "HAiFLS", "iFLO", "HAiFLO")
 #' )

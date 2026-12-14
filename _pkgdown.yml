@@ -71,10 +71,8 @@ reference:
   - ihydro_to_ssn
 - title: Working with ihydro objects
   contents:
-  - as.ihydro
+  - ihydro-access
   - ihydro-methods
-  - ihydro_layers
-  - read_ihydro
 - title: Example data and package
   contents:
   - ex_data

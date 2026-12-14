@@ -114,7 +114,7 @@
 #'   dem = ex_data("elev_ned_30m.tif"),
 #'   threshold = 1000L,
 #'   burn_streams = ex_data("streams.shp"),
-#'   output_filename = file.path(tempdir(), "network.gpkg")
+#'   output_filename = tempfile(fileext = ".gpkg")
 #' )
 #'
 #' network <- generate_vectors(

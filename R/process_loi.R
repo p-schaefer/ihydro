@@ -61,27 +61,27 @@
 #' dem <- ex_data("elev_ned_30m.tif")
 #'
 #' # A numeric layer: slope, from the DEM
-#' terra::writeRaster(dem, file.path(tempdir(), "dem.tif"), overwrite = TRUE)
-#' whitebox::wbt_slope(
-#'   dem = file.path(tempdir(), "dem.tif"),
-#'   output = file.path(tempdir(), "slope.tif")
-#' )
+#' dem_fp <- tempfile(fileext = ".tif")
+#' slope_fp <- tempfile(fileext = ".tif")
+#' terra::writeRaster(dem, dem_fp)
+#' whitebox::wbt_slope(dem = dem_fp, output = slope_fp)
 #'
 #' # Categorical layers: a land cover raster and geology polygons
 #' landcover <- ex_data("landuse_r.tif")
 #' names(landcover) <- "LC"
-#' terra::writeRaster(landcover, file.path(tempdir(), "LC.tif"), overwrite = TRUE)
+#' lc_fp <- tempfile(fileext = ".tif")
+#' terra::writeRaster(landcover, lc_fp)
 #'
 #' loi <- process_loi(
 #'   dem = dem,
-#'   num_inputs = list(slope = file.path(tempdir(), "slope.tif")),
+#'   num_inputs = list(slope = slope_fp),
 #'   cat_inputs = list(
-#'     landcover = file.path(tempdir(), "LC.tif"),
+#'     landcover = lc_fp,
 #'     geology = ex_data("geology.shp")
 #'   ),
 #'   # of the geology polygons, use the attribute GEO_NAME only
 #'   variable_names = list(geology = "GEO_NAME"),
-#'   output_filename = file.path(tempdir(), "loi.gpkg")
+#'   output_filename = tempfile(fileext = ".gpkg")
 #' )
 #'
 #' ihydro_layers(loi)
