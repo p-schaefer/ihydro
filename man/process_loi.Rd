@@ -80,6 +80,12 @@ neighbour; vectors are rasterised by the classes of each chosen
 attribute. The rasters are named \verb{<variable>_<class>}.
 }
 
+The variables of a raster are its layers, and keep their names. A
+single-layer file whose layer has no name takes the name of the file (as
+in \code{\link[terra:rast]{terra::rast()}}): name the layer (\code{names(x) <- "slope"}) to get a
+readable variable name, and readable column names from \code{\link[=fasttrib_points]{fasttrib_points()}}.
+The variables of a vector are the attributes chosen.
+
 Layers are processed in parallel over the workers of the current
 \code{\link[future:plan]{future::plan()}}, and then written to the GeoPackage one after the other.
 The table \code{loi_meta} lists the layers written (\code{loi_var_nms}), the input
@@ -90,11 +96,14 @@ they came from (\code{loi_lyr_nms}) and whether they are numeric or categorical
 \dontrun{
 dem <- ex_data("elev_ned_30m.tif")
 
-# A numeric layer: slope, from the DEM
+# A numeric layer: slope, from the DEM. The layer of the file has no name,
+# and would be named after the (temporary) file: name it
 dem_fp <- tempfile(fileext = ".tif")
 slope_fp <- tempfile(fileext = ".tif")
 terra::writeRaster(dem, dem_fp)
 whitebox::wbt_slope(dem = dem_fp, output = slope_fp)
+slope <- terra::rast(slope_fp)
+names(slope) <- "slope"
 
 # Categorical layers: a land cover raster and geology polygons
 landcover <- ex_data("landuse_r.tif")
@@ -104,7 +113,7 @@ terra::writeRaster(landcover, lc_fp)
 
 loi <- process_loi(
   dem = dem,
-  num_inputs = list(slope = slope_fp),
+  num_inputs = list(slope = slope),
   cat_inputs = list(
     landcover = lc_fp,
     geology = ex_data("geology.shp")
@@ -116,6 +125,13 @@ loi <- process_loi(
 
 ihydro_layers(loi)
 read_ihydro(loi, "loi_meta")
+
+# A numeric layer keeps its values; a categorical layer has one raster per
+# class, 1 where the class is present (here class 5 of the land cover)
+old_par <- par(mfrow = c(1, 2))
+terra::plot(read_ihydro(loi, "slope"), main = "slope")
+terra::plot(read_ihydro(loi, "LC_5"), col = "darkgreen", legend = FALSE, main = "LC_5")
+par(old_par)
 }
 
 }

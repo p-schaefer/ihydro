@@ -437,8 +437,17 @@ test_that("a depression tool that stops before writing its output is run again",
   skip_on_cran()
   skip_if_not_installed("whitebox")
   # FillDepressions can stop ("Error unwrapping 'output'") without writing
-  # its output; here it does so twice, then runs
+  # its output; here it does so twice, then runs. The real tool can stop as
+  # well (often on macOS): it is run until it has written its output, so that
+  # the calls counted are the two stops and the one run that works
   real_fill <- whitebox::wbt_fill_depressions
+  working_fill <- function(dem, output, ...) {
+    for (i in 1:10) {
+      real_fill(dem = dem, output = output, ...)
+      if (file.exists(file.path(whitebox::wbt_wd(), output))) break
+    }
+    invisible(NULL)
+  }
   calls <- 0L
   local_mocked_bindings(
     wbt_fill_depressions = function(...) {
@@ -447,7 +456,7 @@ test_that("a depression tool that stops before writing its output is run again",
         message("WhiteboxTools stopped")
         return(invisible(NULL))
       }
-      real_fill(...)
+      working_fill(...)
     },
     .package = "whitebox"
   )

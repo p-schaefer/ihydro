@@ -16,6 +16,12 @@
 #'   neighbour; vectors are rasterised by the classes of each chosen
 #'   attribute. The rasters are named `<variable>_<class>`.
 #'
+#' The variables of a raster are its layers, and keep their names. A
+#' single-layer file whose layer has no name takes the name of the file (as
+#' in [terra::rast()]): name the layer (`names(x) <- "slope"`) to get a
+#' readable variable name, and readable column names from [fasttrib_points()].
+#' The variables of a vector are the attributes chosen.
+#'
 #' Layers are processed in parallel over the workers of the current
 #' [future::plan()], and then written to the GeoPackage one after the other.
 #' The table `loi_meta` lists the layers written (`loi_var_nms`), the input
@@ -60,11 +66,14 @@
 #' \dontrun{
 #' dem <- ex_data("elev_ned_30m.tif")
 #'
-#' # A numeric layer: slope, from the DEM
+#' # A numeric layer: slope, from the DEM. The layer of the file has no name,
+#' # and would be named after the (temporary) file: name it
 #' dem_fp <- tempfile(fileext = ".tif")
 #' slope_fp <- tempfile(fileext = ".tif")
 #' terra::writeRaster(dem, dem_fp)
 #' whitebox::wbt_slope(dem = dem_fp, output = slope_fp)
+#' slope <- terra::rast(slope_fp)
+#' names(slope) <- "slope"
 #'
 #' # Categorical layers: a land cover raster and geology polygons
 #' landcover <- ex_data("landuse_r.tif")
@@ -74,7 +83,7 @@
 #'
 #' loi <- process_loi(
 #'   dem = dem,
-#'   num_inputs = list(slope = slope_fp),
+#'   num_inputs = list(slope = slope),
 #'   cat_inputs = list(
 #'     landcover = lc_fp,
 #'     geology = ex_data("geology.shp")
@@ -86,6 +95,13 @@
 #'
 #' ihydro_layers(loi)
 #' read_ihydro(loi, "loi_meta")
+#'
+#' # A numeric layer keeps its values; a categorical layer has one raster per
+#' # class, 1 where the class is present (here class 5 of the land cover)
+#' old_par <- par(mfrow = c(1, 2))
+#' terra::plot(read_ihydro(loi, "slope"), main = "slope")
+#' terra::plot(read_ihydro(loi, "LC_5"), col = "darkgreen", legend = FALSE, main = "LC_5")
+#' par(old_par)
 #' }
 #'
 #' @export

@@ -23,8 +23,10 @@
 #' workers of the current [future::plan()]. They are stored unnested: the
 #' weights of targets whose catchments do not overlap share one raster, one
 #' per group of the `unnest_catchment` table (see [trace_flowpaths()]), named
-#' `iFLO_unn_group<id>` and `HAiFLO_unn_group<id>`. The catchments of a
-#' group that were not requested are `NA` in its raster. The targets are
+#' `iFLO_unn_group<id>` and `HAiFLO_unn_group<id>`. The groups are made for
+#' all links of the network, not only for the targets, so targets whose
+#' catchments do not overlap can still be in different groups. The catchments
+#' of a group that were not requested are `NA` in its raster. The targets are
 #' listed in the table `weight_targets`, and [fasttrib_points()] refuses an
 #' `iDW_file` that lacks the weights of its targets.
 #'
@@ -79,10 +81,12 @@
 #'   break_on_noSnap = FALSE
 #' )
 #'
+#' # Four sampling points whose catchments do not overlap
+#' site_ids <- c("18", "47", "53", "80")
 #' weights <- prep_weights(
 #'   input = hydro,
 #'   output_filename = tempfile(fileext = ".gpkg"),
-#'   sample_points = c("1", "25", "80"),
+#'   sample_points = site_ids,
 #'   weighting_scheme = c("iFLS", "HAiFLS", "iFLO", "HAiFLO")
 #' )
 #'
@@ -91,10 +95,18 @@
 #' # The stream-targeted weights of the whole DEM
 #' terra::plot(read_ihydro(weights, "iFLS"))
 #'
-#' # The outlet-targeted weights of a target are in the raster of its group
+#' # The outlet-targeted weights of a target are in the raster of its group.
+#' # The four targets are in the same group, so one raster holds all four
+#' # catchments, each weighted by the flow distance to its own outlet
 #' targets <- read_ihydro(weights, "weight_targets")
 #' targets
-#' terra::plot(read_ihydro(weights, paste0("iFLO_unn_group", targets$unn_group[1])))
+#' iFLO <- read_ihydro(weights, paste0("iFLO_unn_group", targets$unn_group[1]))
+#' terra::plot(iFLO)
+#' sites <- read_ihydro(hydro, "snapped_points")
+#' plot(
+#'   sf::st_geometry(sites[sites$site_id %in% site_ids, ]),
+#'   pch = 21, bg = "white", add = TRUE
+#' )
 #' }
 #'
 #' @export

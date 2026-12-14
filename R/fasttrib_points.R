@@ -127,6 +127,9 @@
 #' slope_fp <- tempfile(fileext = ".tif")
 #' terra::writeRaster(dem, dem_fp)
 #' whitebox::wbt_slope(dem = dem_fp, output = slope_fp)
+#' # the layers are named, for readable column names (slope_lumped_mean, LC_1_...)
+#' slope <- terra::rast(slope_fp)
+#' names(slope) <- "slope"
 #' landcover <- ex_data("landuse_r.tif")
 #' names(landcover) <- "LC"
 #' lc_fp <- tempfile(fileext = ".tif")
@@ -134,7 +137,7 @@
 #'
 #' loi <- process_loi(
 #'   dem = dem,
-#'   num_inputs = list(slope = slope_fp),
+#'   num_inputs = list(slope = slope),
 #'   cat_inputs = list(landcover = lc_fp),
 #'   output_filename = tempfile(fileext = ".gpkg")
 #' )

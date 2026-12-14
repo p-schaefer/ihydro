@@ -90,25 +90,33 @@ hydro <- process_hydrology(
 # is run on its own after generate_vectors(), or to add the distances
 hydro <- trace_flowpaths(hydro, pwise_dist = TRUE)
 
-# The link that ends at the sampling point of site 25
+# The link that ends at the sampling point of site 20, in the middle of a
+# network: tributaries upstream of it, and a long way to the outlet
 sites <- read_ihydro(hydro, "snapped_points")
-site_link <- sites$link_id[sites$site_id == "25"]
+site <- sites[sites$site_id == "20", ]
 
 # All links upstream of it, and all links downstream of it
 upstream <- read_ihydro(hydro, "us_flowpaths") |>
-  dplyr::filter(pour_point_id == site_link)
+  dplyr::filter(pour_point_id == site$link_id)
 downstream <- read_ihydro(hydro, "ds_flowpaths") |>
-  dplyr::filter(origin_link_id == site_link)
+  dplyr::filter(origin_link_id == site$link_id)
 
 lines <- read_ihydro(hydro, "stream_lines")
-plot(sf::st_geometry(lines), col = "grey80")
+plot(sf::st_geometry(lines), col = "grey70")
 plot(
   sf::st_geometry(lines[lines$link_id \%in\% upstream$origin_link_id, ]),
-  col = "blue", add = TRUE
+  col = "blue", lwd = 2, add = TRUE
 )
 plot(
   sf::st_geometry(lines[lines$link_id \%in\% downstream$destination_link_id, ]),
-  col = "red", add = TRUE
+  col = "red", lwd = 2, add = TRUE
+)
+plot(sf::st_geometry(site), pch = 21, bg = "white", cex = 1.5, add = TRUE)
+legend(
+  "bottomleft",
+  legend = c("Upstream", "Downstream", "Site 20"),
+  col = c("blue", "red", "black"), lwd = c(2, 2, NA), pch = c(NA, NA, 21),
+  pt.bg = "white", bg = "white"
 )
 }
 
