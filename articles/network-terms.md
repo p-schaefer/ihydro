@@ -128,13 +128,16 @@ and the attribute tables:
 | `stream_points_attr` | stream cell | the attributes of each stream cell |
 
 We look at one **focal link**: a link with two upstream links and a
-downstream link, whose catchment holds a handful of links.
+downstream link, whose catchment holds a handful of links. Of the links
+that qualify, we take the one whose four links are easiest to see on the
+maps: the shortest of the four is as long as possible.
 
 ``` r
 
 us_cols <- grep("^uslink_id", names(attrs), value = TRUE)
 us_flow <- read_ihydro(hydro_out, "us_flowpaths")
 n_upstream <- table(us_flow$pour_point_id)
+length_of <- function(id) attrs$link_lngth[match(id, attrs$link_id)]
 
 focal <- attrs |>
   filter(
@@ -142,7 +145,10 @@ focal <- attrs |>
     !is.na(dslink_id1),
     as.integer(n_upstream[link_id]) %in% 5:9
   ) |>
-  slice_max(sbbsn_area, n = 1)
+  mutate(shortest = pmin(
+    length_of(link_id), length_of(uslink_id1), length_of(uslink_id2), length_of(dslink_id1)
+  )) |>
+  slice_max(shortest, n = 1, with_ties = FALSE)
 
 focal_id <- focal$link_id
 down_id <- as.character(focal$dslink_id1)
@@ -150,6 +156,8 @@ up_ids <- as.character(unlist(focal[us_cols]))
 up_ids <- up_ids[!is.na(up_ids)]
 
 focal_catchment <- get_catchment(hydro_out, link_id = down_id)
+focal_streams <- lines |>
+  filter(link_id %in% us_flow$origin_link_id[us_flow$pour_point_id == down_id])
 area_box <- st_buffer(focal_catchment, 200)
 near <- function(x) st_filter(x, area_box)
 ```
@@ -170,7 +178,7 @@ ggplot() +
   geom_sf(data = in_panel(near(cells), 3), size = 0.5, colour = "#257de0") +
   scale_colour_manual(values = rep(pal, length.out = nrow(ln))) +
   scale_fill_manual(values = rep(pal, length.out = nrow(near(subbasins)))) +
-  facet_wrap(~panel, nrow = 1) +
+  facet_wrap(~panel, nrow = 2) +
   zoom_to(focal_catchment) +
   map_theme
 ```
@@ -201,7 +209,7 @@ ggplot() +
   geom_sf(data = links |> filter(link_id %in% roles$link_id), size = 2.4, colour = "black") +
   geom_sf_label(data = line_labels(role_lines, "link_id"), aes(label = label, hjust = hjust), size = 3.2, label.size = 0.2) +
   scale_colour_manual(values = pal[c(1, 2, 3, 6)], name = NULL) +
-  zoom_to(focal_catchment) +
+  zoom_to(role_lines, 300) +
   map_theme
 ```
 
@@ -220,7 +228,7 @@ attrs |>
 
 | link_id | trib_id | uslink_id1 | uslink_id2 | dslink_id1 | ustrib_id1 | ustrib_id2 | dstrib_id1 |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| 187 | 37 | 37 | 175 | 149 | 37 | 41 | 37 |
+| 132 | 102 | 103 | 124 | 122 | 103 | 102 | 102 |
 
 `dslink_id1` of the upstream links is the focal link, and `uslink_id*`
 of the downstream link includes it.
@@ -255,18 +263,18 @@ ggplot() +
   geom_sf(data = trib_lines, aes(colour = trib_id), linewidth = 1.3, show.legend = FALSE) +
   geom_sf_label(data = line_labels(trib_labels, "trib_id"), aes(label = label, hjust = hjust), size = 3, label.size = 0.2) +
   scale_colour_manual(values = rep(pal, length.out = nlevels(trib_lines$trib_id))) +
-  zoom_to(focal_catchment) +
+  zoom_to(focal_streams, 300) +
   map_theme
 ```
 
 ![](network-terms_files/figure-html/unnamed-chunk-8-1.png)
 
 Each colour is one tributary, labelled with its `trib_id`. The focal
-link is on tributary 37. Of its two upstream links, link 37 continues
-tributary 37, and link 175 starts tributary 41. At a confluence, the
+link is on tributary 102. Of its two upstream links, link 124 continues
+tributary 102, and link 103 starts tributary 103. At a confluence, the
 branch with the longer channel upstream carries the `trib_id` of the
-stem below: here `USChnLn_Fr` is 3.1 km for link 37 and 2.2 km for link
-175. The downstream link is on tributary 37.
+stem below: here `USChnLn_Fr` is 2.6 km for link 124 and 0.8 km for link
+103. The downstream link is on tributary 102.
 
 ## `link_class` and `link_type`
 
@@ -294,7 +302,7 @@ ggplot() +
   geom_sf(data = cell_types, aes(colour = link_type, size = link_type)) +
   scale_colour_manual(values = c(pal[c(1, 3, 2, 6, 7, 4)]), name = NULL) +
   scale_size_manual(values = c(0.6, 0.6, 2.6, 2.6, 2.6, 2.6), name = NULL) +
-  zoom_to(focal_catchment) +
+  zoom_to(focal_streams, 300) +
   map_theme +
   guides(colour = guide_legend(nrow = 2), size = guide_legend(nrow = 2))
 ```
@@ -361,8 +369,8 @@ ggplot() +
   ) +
   scale_colour_gradient(low = "#9ecae1", high = "#08306b", guide = "none") +
   scale_linewidth(range = c(0.6, 2.2), guide = "none") +
-  facet_wrap(~order, nrow = 1) +
-  zoom_to(focal_catchment) +
+  facet_wrap(~order, nrow = 2) +
+  zoom_to(focal_streams, 300) +
   map_theme
 ```
 
@@ -479,7 +487,7 @@ ggplot() +
 ![](network-terms_files/figure-html/unnamed-chunk-16-1.png)
 
 In blue, the 7 links upstream of the focal link (black dot), itself
-included, with their subbasins: its catchment. In orange, the 15 links
+included, with their subbasins: its catchment. In orange, the 2 links
 below it down to the outlet.
 
 ## Other identifiers
