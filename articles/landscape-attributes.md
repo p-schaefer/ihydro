@@ -173,7 +173,7 @@ and `NA` elsewhere:
 ``` r
 
 summary(loi_combined)
-#> <ihydro> /tmp/RtmpBdqpMK/ihydro_attributes/Processed_loi.gpkg (1.5 MB)
+#> <ihydro> /tmp/RtmpVlIHl7/ihydro_attributes/Processed_loi.gpkg (1.5 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30
@@ -852,14 +852,14 @@ paste0(
   "prep_weights() took ", round(dw_time[3] / 60, 2), " minutes with ",
   future::nbrOfWorkers(), " workers."
 )
-#> [1] "prep_weights() took 2.52 minutes with 4 workers."
+#> [1] "prep_weights() took 2.8 minutes with 4 workers."
 
 paste0(
   "fasttrib_points() took ", round(fasttrib_points_time[3] / 60, 2),
   " minutes to calculate ", ncol(final_attributes_all) - 1, " attributes across ",
   nrow(final_attributes_all), " reaches with ", future::nbrOfWorkers(), " workers."
 )
-#> [1] "fasttrib_points() took 0.28 minutes to calculate 93 attributes across 1301 reaches with 4 workers."
+#> [1] "fasttrib_points() took 0.3 minutes to calculate 93 attributes across 1301 reaches with 4 workers."
 ```
 
 The proportion of the same land cover class in the catchment of every
