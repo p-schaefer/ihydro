@@ -482,7 +482,7 @@ test_that("a depression tool that never writes its output gives an error", {
     suppressMessages(.small_flowdir(depression_corr = "breach_least_cost", breach_dist = 20)),
     "could not be removed"
   )
-  expect_identical(calls, 5L)
+  expect_identical(calls, 50L)
 })
 
 # ── Streams traced from their heads ──────────────────────────────────────────

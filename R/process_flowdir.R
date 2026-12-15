@@ -1103,13 +1103,20 @@ process_flowdir <- function(
   # FillDepressions and BreachDepressionsLeastCost of WhiteboxTools can stop
   # ("Error unwrapping 'output'") before they write their output: they take
   # back the DEM from their threads without waiting for the threads to end.
-  # This is a matter of timing (frequent on macOS), so the tool is run again.
-  run_retried <- function(tool, output, ..., tries = 5L) {
+  # This is a matter of timing, so the tool is run again. On macOS it can fail
+  # most of the time for a DEM with few pits (FillDepressions after breaching
+  # failed five times in a row on CI), but a failed run stops early, after
+  # finding the pits, so many tries cost little. Without its input DEM the
+  # tool fails every time, and is run once.
+  run_retried <- function(tool, output, dem, ..., tries = 50L) {
+    if (!file.exists(file.path(temp_dir, dem))) {
+      tries <- 1L
+    }
     for (i in seq_len(tries)) {
       if (i < tries) {
-        suppressMessages(tool(..., output = output))
+        suppressMessages(tool(dem = dem, ..., output = output))
       } else {
-        tool(..., output = output)
+        tool(dem = dem, ..., output = output)
       }
       if (file.exists(file.path(temp_dir, output))) break
     }

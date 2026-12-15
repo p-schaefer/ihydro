@@ -29,11 +29,13 @@
   user's random number stream. Weight files made before stay valid with the
   network files they were made with.
 * `process_flowdir()` runs WhiteboxTools' FillDepressions and
-  BreachDepressionsLeastCost again (up to five times) when they stop with
+  BreachDepressionsLeastCost again (up to 50 times) when they stop with
   "Error unwrapping 'output'" before writing their result. They take back the
   DEM from their threads without waiting for the threads to end, so whether
-  they fail is a matter of timing; it happened often on macOS. The results
-  are unchanged.
+  they fail is a matter of timing; it happened often on macOS, most of all
+  for FillDepressions after breaching, when there are few pits left. A
+  failed run stops early, so retrying costs little. The results are
+  unchanged.
 
 * `generate_vectors()` with `points` is much faster: the subbasins of the
   links split at sampling points come from one run of
