@@ -118,9 +118,11 @@ They are stored unnested: the weights of targets whose catchments do not
 overlap share one raster, one per group of the `unnest_catchment` table
 (see
 [`trace_flowpaths()`](https://p-schaefer.github.io/ihydro/reference/trace_flowpaths.md)),
-named `iFLO_unn_group<id>` and `HAiFLO_unn_group<id>`. The catchments of
-a group that were not requested are `NA` in its raster. The targets are
-listed in the table `weight_targets`, and
+named `iFLO_unn_group<id>` and `HAiFLO_unn_group<id>`. The groups are
+made for all links of the network, not only for the targets, so targets
+whose catchments do not overlap can still be in different groups. The
+catchments of a group that were not requested are `NA` in its raster.
+The targets are listed in the table `weight_targets`, and
 [`fasttrib_points()`](https://p-schaefer.github.io/ihydro/reference/fasttrib_points.md)
 refuses an `iDW_file` that lacks the weights of its targets.
 
@@ -151,41 +153,48 @@ hydro <- process_hydrology(
 )
 #> Warning: Could not snap: 23, 30, 31, 59, 67
 
+# Four sampling points whose catchments do not overlap
+site_ids <- c("18", "47", "53", "80")
 weights <- prep_weights(
   input = hydro,
   output_filename = tempfile(fileext = ".gpkg"),
-  sample_points = c("1", "25", "80"),
+  sample_points = site_ids,
   weighting_scheme = c("iFLS", "HAiFLS", "iFLO", "HAiFLO")
 )
 
 ihydro_layers(weights)
-#>                      layer_name data_type data_group
-#> 1                          iFLS    Raster        iDW
-#> 2                        HAiFLS    Raster        iDW
-#> 3    iFLO_unn_groupafecfomfnimc    Raster        iDW
-#> 4  HAiFLO_unn_groupafecfomfnimc    Raster        iDW
-#> 5    iFLO_unn_groupbbpkgjikamdk    Raster        iDW
-#> 6  HAiFLO_unn_groupbbpkgjikamdk    Raster        iDW
-#> 7    iFLO_unn_groupbpomoelbkhbi    Raster        iDW
-#> 8  HAiFLO_unn_groupbpomoelbkhbi    Raster        iDW
-#> 9                   weight_meta     Table       meta
-#> 10               weight_targets     Table       meta
-#> 11                   DEM_Extent    Vector       meta
+#>                     layer_name data_type data_group
+#> 1                         iFLS    Raster        iDW
+#> 2                       HAiFLS    Raster        iDW
+#> 3   iFLO_unn_groupbpomoelbkhbi    Raster        iDW
+#> 4 HAiFLO_unn_groupbpomoelbkhbi    Raster        iDW
+#> 5                  weight_meta     Table       meta
+#> 6               weight_targets     Table       meta
+#> 7                   DEM_Extent    Vector       meta
 
 # The stream-targeted weights of the whole DEM
 terra::plot(read_ihydro(weights, "iFLS"))
 
 
-# The outlet-targeted weights of a target are in the raster of its group
+# The outlet-targeted weights of a target are in the raster of its group.
+# The four targets are in the same group, so one raster holds all four
+# catchments, each weighted by the flow distance to its own outlet
 targets <- read_ihydro(weights, "weight_targets")
 targets
-#> # A tibble: 3 × 3
+#> # A tibble: 4 × 3
 #>     fid link_id unn_group   
 #>   <int> <chr>   <chr>       
-#> 1     1 14.2    afecfomfnimc
+#> 1     1 23.2    bpomoelbkhbi
 #> 2     2 46.1    bpomoelbkhbi
-#> 3     3 89.1    bbpkgjikamdk
-terra::plot(read_ihydro(weights, paste0("iFLO_unn_group", targets$unn_group[1])))
+#> 3     3 73.2    bpomoelbkhbi
+#> 4     4 95.1    bpomoelbkhbi
+iFLO <- read_ihydro(weights, paste0("iFLO_unn_group", targets$unn_group[1]))
+terra::plot(iFLO)
+sites <- read_ihydro(hydro, "snapped_points")
+plot(
+  sf::st_geometry(sites[sites$site_id %in% site_ids, ]),
+  pch = 21, bg = "white", add = TRUE
+)
 
 # }
 ```

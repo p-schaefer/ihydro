@@ -234,6 +234,9 @@ dem_fp <- tempfile(fileext = ".tif")
 slope_fp <- tempfile(fileext = ".tif")
 terra::writeRaster(dem, dem_fp)
 whitebox::wbt_slope(dem = dem_fp, output = slope_fp)
+# the layers are named, for readable column names (slope_lumped_mean, LC_1_...)
+slope <- terra::rast(slope_fp)
+names(slope) <- "slope"
 landcover <- ex_data("landuse_r.tif")
 names(landcover) <- "LC"
 lc_fp <- tempfile(fileext = ".tif")
@@ -241,7 +244,7 @@ terra::writeRaster(landcover, lc_fp)
 
 loi <- process_loi(
   dem = dem,
-  num_inputs = list(slope = slope_fp),
+  num_inputs = list(slope = slope),
   cat_inputs = list(landcover = lc_fp),
   output_filename = tempfile(fileext = ".gpkg")
 )
@@ -258,17 +261,17 @@ attributes <- fasttrib_points(
 
 attributes
 #> # A tibble: 3 × 29
-#>   link_id site_id file229a323fa99a_lum…¹ file229a323fa99a_lum…² LC_1_lumped_prop
-#>   <chr>   <chr>                    <dbl>                  <dbl>            <dbl>
-#> 1 14.2    1                         2.95                   1.47            0.302
-#> 2 89.1    25                        3.51                   2.23            0.470
-#> 3 46.1    80                        2.38                   1.33            0.281
-#> # ℹ abbreviated names: ¹​file229a323fa99a_lumped_mean,
-#> #   ²​file229a323fa99a_lumped_sd
+#>   link_id site_id slope_lumped_mean slope_lumped_sd LC_1_lumped_prop
+#>   <chr>   <chr>               <dbl>           <dbl>            <dbl>
+#> 1 14.2    1                    2.95            1.47            0.302
+#> 2 89.1    25                   3.51            2.23            0.470
+#> 3 46.1    80                   2.38            1.33            0.281
 #> # ℹ 24 more variables: LC_2_lumped_prop <dbl>, LC_3_lumped_prop <dbl>,
 #> #   LC_4_lumped_prop <dbl>, LC_5_lumped_prop <dbl>, LC_6_lumped_prop <dbl>,
-#> #   LC_7_lumped_prop <dbl>, file229a323fa99a_iFLS_mean <dbl>,
-#> #   file229a323fa99a_iFLS_sd <dbl>, LC_1_iFLS_prop <dbl>, LC_2_iFLS_prop <dbl>,
-#> #   LC_3_iFLS_prop <dbl>, LC_4_iFLS_prop <dbl>, LC_5_iFLS_prop <dbl>, …
+#> #   LC_7_lumped_prop <dbl>, slope_iFLS_mean <dbl>, slope_iFLS_sd <dbl>,
+#> #   LC_1_iFLS_prop <dbl>, LC_2_iFLS_prop <dbl>, LC_3_iFLS_prop <dbl>,
+#> #   LC_4_iFLS_prop <dbl>, LC_5_iFLS_prop <dbl>, LC_6_iFLS_prop <dbl>,
+#> #   LC_7_iFLS_prop <dbl>, slope_HAiFLO_mean <dbl>, slope_HAiFLO_sd <dbl>,
+#> #   LC_1_HAiFLO_prop <dbl>, LC_2_HAiFLO_prop <dbl>, LC_3_HAiFLO_prop <dbl>, …
 # }
 ```

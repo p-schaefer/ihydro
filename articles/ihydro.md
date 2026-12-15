@@ -99,7 +99,7 @@ hydro_out <- process_hydrology(
 )
 
 hydro_out
-#> <ihydro> /tmp/RtmpsZvcFm/ihydro_get_started/hydrology.gpkg
+#> <ihydro> /tmp/RtmpRCj2wJ/ihydro_get_started/hydrology.gpkg
 #>   hydro (13):        dem_raw, dem_final, dem_d8, dem_accum_d8, dem_accum_d8_sca, dem_streams_d8, ... (7 more)
 #>   sample_points (2): original_points, snapped_points
 #>   flow_path (2):     ds_flowpaths, us_flowpaths
@@ -117,7 +117,7 @@ gives the size of the network.
 ``` r
 
 summary(hydro_out)
-#> <ihydro> /tmp/RtmpsZvcFm/ihydro_get_started/hydrology.gpkg (25.0 MB)
+#> <ihydro> /tmp/RtmpRCj2wJ/ihydro_get_started/hydrology.gpkg (25.0 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30

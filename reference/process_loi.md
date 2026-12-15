@@ -104,6 +104,15 @@ and aligned with the DEM cells:
   nearest neighbour; vectors are rasterised by the classes of each
   chosen attribute. The rasters are named `<variable>_<class>`.
 
+The variables of a raster are its layers, and keep their names. A
+single-layer file whose layer has no name takes the name of the file (as
+in
+[`terra::rast()`](https://rspatial.github.io/terra/reference/rast.html)):
+name the layer (`names(x) <- "slope"`) to get a readable variable name,
+and readable column names from
+[`fasttrib_points()`](https://p-schaefer.github.io/ihydro/reference/fasttrib_points.md).
+The variables of a vector are the attributes chosen.
+
 Layers are processed in parallel over the workers of the current
 [`future::plan()`](https://future.futureverse.org/reference/plan.html),
 and then written to the GeoPackage one after the other. The table
@@ -123,11 +132,14 @@ to summarise the layers over catchments, and
 # \dontrun{
 dem <- ex_data("elev_ned_30m.tif")
 
-# A numeric layer: slope, from the DEM
+# A numeric layer: slope, from the DEM. The layer of the file has no name,
+# and would be named after the (temporary) file: name it
 dem_fp <- tempfile(fileext = ".tif")
 slope_fp <- tempfile(fileext = ".tif")
 terra::writeRaster(dem, dem_fp)
 whitebox::wbt_slope(dem = dem_fp, output = slope_fp)
+slope <- terra::rast(slope_fp)
+names(slope) <- "slope"
 
 # Categorical layers: a land cover raster and geology polygons
 landcover <- ex_data("landuse_r.tif")
@@ -137,7 +149,7 @@ terra::writeRaster(landcover, lc_fp)
 
 loi <- process_loi(
   dem = dem,
-  num_inputs = list(slope = slope_fp),
+  num_inputs = list(slope = slope),
   cat_inputs = list(
     landcover = lc_fp,
     geology = ex_data("geology.shp")
@@ -148,44 +160,52 @@ loi <- process_loi(
 )
 
 ihydro_layers(loi)
-#>          layer_name data_type data_group
-#> 1     GEO_NAME_CZam    Raster        loi
-#> 2     GEO_NAME_CZbg    Raster        loi
-#> 3     GEO_NAME_CZfg    Raster        loi
-#> 4      GEO_NAME_CZg    Raster        loi
-#> 5     GEO_NAME_CZig    Raster        loi
-#> 6     GEO_NAME_CZlg    Raster        loi
-#> 7     GEO_NAME_CZve    Raster        loi
-#> 8       GEO_NAME_Km    Raster        loi
-#> 9              LC_1    Raster        loi
-#> 10             LC_2    Raster        loi
-#> 11             LC_3    Raster        loi
-#> 12             LC_4    Raster        loi
-#> 13             LC_5    Raster        loi
-#> 14             LC_6    Raster        loi
-#> 15             LC_7    Raster        loi
-#> 16 file229a19e49e0c    Raster        loi
-#> 17         loi_meta     Table       meta
-#> 18       DEM_Extent    Vector       meta
+#>       layer_name data_type data_group
+#> 1  GEO_NAME_CZam    Raster        loi
+#> 2  GEO_NAME_CZbg    Raster        loi
+#> 3  GEO_NAME_CZfg    Raster        loi
+#> 4   GEO_NAME_CZg    Raster        loi
+#> 5  GEO_NAME_CZig    Raster        loi
+#> 6  GEO_NAME_CZlg    Raster        loi
+#> 7  GEO_NAME_CZve    Raster        loi
+#> 8    GEO_NAME_Km    Raster        loi
+#> 9           LC_1    Raster        loi
+#> 10          LC_2    Raster        loi
+#> 11          LC_3    Raster        loi
+#> 12          LC_4    Raster        loi
+#> 13          LC_5    Raster        loi
+#> 14          LC_6    Raster        loi
+#> 15          LC_7    Raster        loi
+#> 16         slope    Raster        loi
+#> 17      loi_meta     Table       meta
+#> 18    DEM_Extent    Vector       meta
 read_ihydro(loi, "loi_meta")
 #> # A tibble: 16 × 3
-#>    loi_lyr_nms loi_var_nms      loi_type
-#>    <chr>       <chr>            <chr>   
-#>  1 slope       file229a19e49e0c num_rast
-#>  2 landcover   LC_1             cat_rast
-#>  3 landcover   LC_2             cat_rast
-#>  4 landcover   LC_3             cat_rast
-#>  5 landcover   LC_4             cat_rast
-#>  6 landcover   LC_5             cat_rast
-#>  7 landcover   LC_6             cat_rast
-#>  8 landcover   LC_7             cat_rast
-#>  9 geology     GEO_NAME_CZfg    cat_rast
-#> 10 geology     GEO_NAME_CZbg    cat_rast
-#> 11 geology     GEO_NAME_CZam    cat_rast
-#> 12 geology     GEO_NAME_Km      cat_rast
-#> 13 geology     GEO_NAME_CZg     cat_rast
-#> 14 geology     GEO_NAME_CZve    cat_rast
-#> 15 geology     GEO_NAME_CZig    cat_rast
-#> 16 geology     GEO_NAME_CZlg    cat_rast
+#>    loi_lyr_nms loi_var_nms   loi_type
+#>    <chr>       <chr>         <chr>   
+#>  1 slope       slope         num_rast
+#>  2 landcover   LC_1          cat_rast
+#>  3 landcover   LC_2          cat_rast
+#>  4 landcover   LC_3          cat_rast
+#>  5 landcover   LC_4          cat_rast
+#>  6 landcover   LC_5          cat_rast
+#>  7 landcover   LC_6          cat_rast
+#>  8 landcover   LC_7          cat_rast
+#>  9 geology     GEO_NAME_CZfg cat_rast
+#> 10 geology     GEO_NAME_CZbg cat_rast
+#> 11 geology     GEO_NAME_CZam cat_rast
+#> 12 geology     GEO_NAME_Km   cat_rast
+#> 13 geology     GEO_NAME_CZg  cat_rast
+#> 14 geology     GEO_NAME_CZve cat_rast
+#> 15 geology     GEO_NAME_CZig cat_rast
+#> 16 geology     GEO_NAME_CZlg cat_rast
+
+# A numeric layer keeps its values; a categorical layer has one raster per
+# class, 1 where the class is present (here class 5 of the land cover)
+old_par <- par(mfrow = c(1, 2))
+terra::plot(read_ihydro(loi, "slope"), main = "slope")
+terra::plot(read_ihydro(loi, "LC_5"), col = "darkgreen", legend = FALSE, main = "LC_5")
+
+par(old_par)
 # }
 ```
