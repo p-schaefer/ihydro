@@ -111,7 +111,7 @@ hydro <- process_hydrology(
 
 # print(): the layers of the GeoPackage, by group
 hydro
-#> <ihydro> /tmp/Rtmp2zu2dl/file21c925e647de.gpkg
+#> <ihydro> /tmp/Rtmpw32pKz/file21301d245f8.gpkg
 #>   hydro (13):        dem_raw, dem_final, dem_d8, dem_accum_d8, dem_accum_d8_sca, dem_streams_d8, ... (7 more)
 #>   sample_points (2): original_points, snapped_points
 #>   flow_path (2):     ds_flowpaths, us_flowpaths
@@ -120,7 +120,7 @@ hydro
 
 # summary(): the size of the network, and the steps that have been run
 summary(hydro)
-#> <ihydro> /tmp/Rtmp2zu2dl/file21c925e647de.gpkg (4.9 MB)
+#> <ihydro> /tmp/Rtmpw32pKz/file21301d245f8.gpkg (4.9 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30
@@ -159,7 +159,7 @@ loi <- process_loi(
   output_filename = tempfile(fileext = ".gpkg")
 )
 summary(loi)
-#> <ihydro> /tmp/Rtmp2zu2dl/file21c9611f683c.gpkg (0.4 MB)
+#> <ihydro> /tmp/Rtmpw32pKz/file2130266c7b50.gpkg (0.4 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30

@@ -486,7 +486,7 @@ them in their own colour):
 ``` r
 
 summary(nets$trimmed)
-#> <ihydro> /tmp/Rtmpns2tzZ/ihydro_stream_keep/trimmed.gpkg (8.2 MB)
+#> <ihydro> /tmp/Rtmptv9IvD/ihydro_stream_keep/trimmed.gpkg (8.2 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30
