@@ -87,7 +87,7 @@ pairs on different branches.
 
 Distances are in the units of the CRS of the DEM (normally meters), and
 are measured between the points the \code{position} argument of
-\code{\link[=generate_pdist]{generate_pdist()}} chose.
+\code{\link[=generate_pdist]{generate_pdist()}} chose (stored in the table \code{pdist_settings}).
 }
 
 \subsection{Reaches}{

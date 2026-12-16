@@ -16,6 +16,13 @@
 #' is away from every mapped stream, it is a *virtual* stream; see
 #' [process_flowdir()] and [generate_vectors()].
 #'
+#' With `stream_keep_thresh`, the streams extracted with `threshold` are
+#' trimmed to those that follow `burn_streams`. Flow direction, flow
+#' accumulation and catchments remain those of the DEM. Where a stretch is
+#' trimmed away below a kept stream, the D8 flow path across it is kept as a
+#' virtual stream, so the network stays connected; see
+#' `vignette("stream-keep")`.
+#'
 #' @inheritParams process_flowdir
 #' @inheritParams generate_vectors
 #' @inheritParams trace_flowpaths
@@ -67,6 +74,10 @@ process_hydrology <- function(
   burn_slope_shape = 2,
   stream_heads = NULL,
   virtual_dist = NULL,
+  stream_keep_thresh = NULL,
+  chunk_size = 250,
+  stream_keep_burnbuff = 25,
+  stream_keep_dembuff = 1,
   min_length = NULL,
   depression_corr = c("fill", "breach", "breach_least_cost", "none"),
   breach_dist = NULL,
@@ -90,12 +101,10 @@ process_hydrology <- function(
   return_products = FALSE,
   temp_dir = NULL,
   compress = FALSE,
-  verbose = FALSE,
-  ...
+  verbose = FALSE
 ) {
   # ── Check every step's arguments before the first step starts ──────────
-  # the deprecated trimming arguments are checked (and warned about) by
-  # process_flowdir()
+  # (process_flowdir(), the first step, checks the trimming arguments)
   threshold <- .check_flowdir_args(
     threshold = threshold,
     burn_streams = burn_streams,
@@ -149,6 +158,10 @@ process_hydrology <- function(
     burn_slope_shape = burn_slope_shape,
     stream_heads = stream_heads,
     virtual_dist = virtual_dist,
+    stream_keep_thresh = stream_keep_thresh,
+    chunk_size = chunk_size,
+    stream_keep_burnbuff = stream_keep_burnbuff,
+    stream_keep_dembuff = stream_keep_dembuff,
     min_length = min_length,
     depression_corr = depression_corr,
     breach_dist = breach_dist,
@@ -156,8 +169,7 @@ process_hydrology <- function(
     output_filename = output_filename,
     temp_dir = temp_dir,
     compress = compress,
-    verbose = verbose,
-    ...
+    verbose = verbose
   )
 
   .say(verbose, "Generating vectors")

@@ -16,6 +16,10 @@ process_hydrology(
   burn_slope_shape = 2,
   stream_heads = NULL,
   virtual_dist = NULL,
+  stream_keep_thresh = NULL,
+  chunk_size = 250,
+  stream_keep_burnbuff = 25,
+  stream_keep_dembuff = 1,
   min_length = NULL,
   depression_corr = c("fill", "breach", "breach_least_cost", "none"),
   breach_dist = NULL,
@@ -31,8 +35,7 @@ process_hydrology(
   return_products = FALSE,
   temp_dir = NULL,
   compress = FALSE,
-  verbose = FALSE,
-  ...
+  verbose = FALSE
 )
 }
 \arguments{
@@ -80,6 +83,26 @@ where the streams start.}
 \item{virtual_dist}{Numeric, or \code{NULL} (default) for two cells. Only with
 \code{stream_heads} and \code{burn_streams}: distance from the mapped streams, in
 meters, beyond which a traced stream cell is a virtual stream.}
+
+\item{stream_keep_thresh}{Numeric in (0, 1], or \code{NULL} (default) to keep
+all DEM-derived streams. The overlap with \code{burn_streams} that a piece of a
+DEM-derived stream must exceed to be kept. Needs \code{burn_streams}, and
+cannot be used with \code{stream_heads}. See the section on trimming.}
+
+\item{chunk_size}{Numeric. Only used with \code{stream_keep_thresh}: length, in
+meters, of the pieces each DEM-derived stream link is cut into before its
+overlap with \code{burn_streams} is measured. Smaller pieces trim links more
+precisely; a piece is never shorter than one cell. Default 250.}
+
+\item{stream_keep_burnbuff}{Numeric. Only used with \code{stream_keep_thresh}:
+half-width, in meters, of the buffer around \code{burn_streams} that a
+DEM-derived stream must fall into to count as overlapping. Larger values
+tolerate more positional error in \code{burn_streams}. Default 25.}
+
+\item{stream_keep_dembuff}{Numeric. Only used with \code{stream_keep_thresh}:
+half-width, in meters, of the buffer around each DEM-derived stream
+piece; its share inside the \code{burn_streams} buffer is the piece's overlap.
+Default 1.}
 
 \item{min_length}{Numeric, or \code{NULL} (default) to keep all streams. First
 order tributaries shorter than this, in meters, are removed
@@ -154,10 +177,6 @@ WhiteboxTools are compressed. Default \code{FALSE}.}
 
 \item{verbose}{Logical. If \code{TRUE}, progress messages are printed. Default
 \code{FALSE}.}
-
-\item{...}{Deprecated arguments: \code{stream_keep_thresh}, \code{chunk_size},
-\code{stream_keep_burnbuff} and \code{stream_keep_dembuff}. See the section on
-trimming.}
 }
 \value{
 An \code{ihydro} object: a list whose element \code{outfile} is the path of
@@ -180,6 +199,13 @@ heads (\code{"burn_streams"}: the upstream ends of the mapped streams) down to
 the edge of the DEM, and \code{threshold} is not needed. Where such a flow path
 is away from every mapped stream, it is a \emph{virtual} stream; see
 \code{\link[=process_flowdir]{process_flowdir()}} and \code{\link[=generate_vectors]{generate_vectors()}}.
+
+With \code{stream_keep_thresh}, the streams extracted with \code{threshold} are
+trimmed to those that follow \code{burn_streams}. Flow direction, flow
+accumulation and catchments remain those of the DEM. Where a stretch is
+trimmed away below a kept stream, the D8 flow path across it is kept as a
+virtual stream, so the network stays connected; see
+\code{vignette("stream-keep")}.
 }
 \examples{
 \dontrun{

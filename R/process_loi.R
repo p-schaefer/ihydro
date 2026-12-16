@@ -300,6 +300,7 @@ process_loi <- function(
 
   .say(verbose, "Saving metadata")
   .write_table(output_filename, meta, "loi_meta")
+  .record_versions(output_filename, "process_loi")
 
   # ── Return ──────────────────────────────────────────────────────────────
   output <- if (is.null(input)) list(outfile = output_filename) else input

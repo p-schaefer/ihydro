@@ -75,6 +75,24 @@ The groups (\code{data_group}) that \code{ihydro_layers()} gives:
 }
 }
 
+\section{How the layers were made}{
+
+A GeoPackage stores how its layers were made, in tables of the group \code{meta}:
+\itemize{
+\item \code{ihydro_versions}: the versions of ihydro (\code{ihydro}) and WhiteboxTools
+(\code{whitebox_tools}; \code{NA} for a step that does not use it) that ran each step
+(\code{step}, the name of the function). A step that is run again replaces its
+row;
+\item \code{flowdir_settings}: the settings of \code{\link[=process_flowdir]{process_flowdir()}};
+\item \code{pdist_settings}: the settings of \code{\link[=generate_pdist]{generate_pdist()}};
+\item \code{loi_meta}: the layers made by \code{\link[=process_loi]{process_loi()}};
+\item \code{weight_meta}: in a weight file, the function and the network that
+\code{\link[=prep_weights]{prep_weights()}} made the weights with.
+}
+
+GeoPackages made by ihydro 0.2.2 and earlier do not have all of them.
+}
+
 \section{Link IDs}{
 
 \code{read_ihydro()} returns \code{link_id} as text (character) from every layer and

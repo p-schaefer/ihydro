@@ -304,7 +304,10 @@ here.
 
 `fasttrib_points()` summarises every layer of interest with every weighting
 scheme. With `iDW_file = NULL`, the weights it needs are computed on the fly
-in a temporary file; here we pass the weights computed above.
+in a temporary file; here we pass the weights computed above. A weight file
+belongs to the network it was made from: when the network is rebuilt with other
+settings, `fasttrib_points()` stops with an error, and the weights have to be
+made again.
 
 ```{r}
 site_attr <- fasttrib_points(

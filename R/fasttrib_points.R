@@ -10,8 +10,8 @@
 #' The function
 #' 1. checks the LOI layers against the DEM, and resolves the targets
 #'    (`sample_points`, `link_id`);
-#' 2. checks the weights in `iDW_file`, or computes them in a temporary file
-#'    with [prep_weights()];
+#' 2. checks that the weights in `iDW_file` are those of the network and the
+#'    targets, or computes them in a temporary file with [prep_weights()];
 #' 3. sums the cell values (and weighted values) of every layer per subbasin,
 #'    and adds them up over each target's upstream subbasins. Outlet-targeted
 #'    weights (iFLO, HAiFLO) are processed one unnested group at a time, on
@@ -59,7 +59,8 @@
 #' @param loi_cols Character vector of the layers to summarise (`loi_var_nms`
 #'   in the `loi_meta` table), or `NULL` (default) for all.
 #' @param iDW_file The weights: an `ihydro` object or the path of a GeoPackage
-#'   from [prep_weights()]. With `NULL` (default), the weights needed for the
+#'   from [prep_weights()], made from the network of `input`; weights of another
+#'   network are an error. With `NULL` (default), the weights needed for the
 #'   targets are computed in a temporary file.
 #' @param sample_points Character vector of site IDs (values of the
 #'   `site_id_col` column given to [generate_vectors()]), or `NULL` (default).
@@ -253,9 +254,10 @@ fasttrib_points <- function(
         temp_dir = temp_dir,
         verbose = verbose
       )
+    } else {
+      .check_ihydro(iDW_file)
+      .check_weight_network(iDW_file, input, temp_dir)
     }
-
-    .check_ihydro(iDW_file)
   }
 
   # ─ Configure external tools ───────────────────────
@@ -290,7 +292,7 @@ fasttrib_points <- function(
     dplyr::select(target = pour_point_id, subbasin = origin_link_id) |>
     dplyr::filter(target %in% targets$link_id)
 
-  .check_weight_file(iDW_file, weighting_scheme, targets)
+  .check_weight_file(iDW_file, weighting_scheme, targets, input)
 
   numeric_layers <- loi_meta$loi_var_nms[loi_meta$loi_type == "num_rast"]
   categorical_layers <- loi_meta$loi_var_nms[loi_meta$loi_type == "cat_rast"]
@@ -362,6 +364,40 @@ fasttrib_points <- function(
 }
 
 
+#' Check that a weight file was made from the network it is used with
+#'
+#' The weights are flow distances along one network: from another network, they
+#' have the same layer names, and other values. Weight files made by ihydro
+#' 0.2.2 and earlier do not say which network they are from, and are taken as
+#' they are.
+#'
+#' @param iDW_file An `ihydro` object for the weight file.
+#' @param input The `ihydro` object of the network.
+#' @param temp_dir Folder for temporary files.
+#' @noRd
+.check_weight_network <- function(
+  iDW_file,
+  input,
+  temp_dir = tempdir(),
+  call = rlang::caller_env()
+) {
+  if (!"weight_meta" %in% ihydro_layers(iDW_file)$layer_name) {
+    return(invisible(NULL))
+  }
+  made_from <- read_ihydro(iDW_file, "weight_meta")[["network_fingerprint"]]
+  if (is.null(made_from) || identical(made_from, .network_fingerprint(input, temp_dir))) {
+    return(invisible(NULL))
+  }
+  cli::cli_abort(
+    c(
+      "{.arg iDW_file} was made from another network than {.arg input}.",
+      "x" = "Their flow directions or streams are not the same, so the weights do not fit {.arg input}.",
+      "i" = "Run {.fn prep_weights} for {.arg input}, or use {.code iDW_file = NULL}."
+    ),
+    call = call
+  )
+}
+
 #' Check that a weight file has the layers the targets need
 #'
 #' Stream-targeted weights (iFLS, HAiFLS) are one layer each. Outlet-targeted
@@ -373,11 +409,13 @@ fasttrib_points <- function(
 #' @param iDW_file An `ihydro` object for the weight file, or `NULL` when only
 #'   lumped attributes are asked for.
 #' @param targets The targets (`link_id`, `unn_group`).
+#' @param input The `ihydro` object of the network.
 #' @noRd
 .check_weight_file <- function(
   iDW_file,
   weighting_scheme,
   targets,
+  input,
   call = rlang::caller_env()
 ) {
   outlet_schemes <- weighting_scheme[grepl("iFLO", weighting_scheme)]
@@ -426,6 +464,25 @@ fasttrib_points <- function(
         ),
         call = call
       )
+    }
+
+    # A target keeps its link ID when its sampling point is moved along the
+    # link, but the weights are measured to where the point was
+    if ("ID" %in% names(weight_targets)) {
+      links <- read_ihydro(input, "stream_links_attr")
+      outlet_now <- links$ID[match(targets$link_id, links$link_id)]
+      outlet_then <- weight_targets$ID[match(targets$link_id, weight_targets$link_id)]
+      moved <- targets$link_id[outlet_now != outlet_then]
+      if (length(moved) > 0L) {
+        cli::cli_abort(
+          c(
+            "The sampling points are not where they were when {.arg iDW_file} was made.",
+            "x" = "{length(moved)} target{?s} moved: link_id {.val {utils::head(moved, 10)}}{if (length(moved) > 10) ', ...' else ''}.",
+            "i" = "The iFLO/HAiFLO weights are distances to the old locations. Run {.fn prep_weights} again, or use {.code iDW_file = NULL}."
+          ),
+          call = call
+        )
+      }
     }
   }
   invisible(NULL)

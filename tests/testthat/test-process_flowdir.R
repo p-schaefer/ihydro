@@ -575,33 +575,47 @@ test_that("threshold or stream_heads is needed", {
   )
 })
 
-# ── The deprecated trimming arguments ────────────────────────────────────────
+# ── Trimming to mapped streams ───────────────────────────────────────────────
 
-test_that("the trimming arguments still work in ..., with a warning", {
+test_that("stream_keep_thresh trims the streams with every burn method, without a warning", {
   skip_on_cran()
   skip_if_not_installed("whitebox")
-  expect_warning(
-    trimmed <- .small_flowdir(
-      burn_streams = ihydro::ex_data("streams.shp"),
-      burn_depth = 5,
-      depression_corr = "breach",
-      stream_keep_thresh = 0.5
-    ),
-    "deprecated"
+  n_cells <- function(x, layer) length(ihydro:::.stream_cells(ihydro::read_ihydro(x, layer)))
+  burns <- list(
+    trench = list(burn_depth = 5),
+    carve = list(burn_method = "carve"),
+    slope = list(burn_method = "slope"),
+    none = list(burn_method = "none")
   )
-  expect_true("dem_streams_d8_virtual" %in% ihydro::ihydro_layers(trimmed)$layer_name)
-  untrimmed <- .small_flowdir(
-    burn_streams = ihydro::ex_data("streams.shp"),
-    burn_depth = 5,
-    depression_corr = "breach"
-  )
-  n_cells <- function(x) length(ihydro:::.stream_cells(ihydro::read_ihydro(x, "dem_streams_d8_sub")))
-  expect_lt(n_cells(trimmed), n_cells(untrimmed))
+  for (burn in names(burns)) {
+    expect_no_warning(
+      trimmed <- do.call(
+        .small_flowdir,
+        c(
+          list(
+            burn_streams = ihydro::ex_data("streams.shp"),
+            depression_corr = "breach",
+            stream_keep_thresh = 0.5
+          ),
+          burns[[burn]]
+        )
+      )
+    )
+    expect_true("dem_streams_d8_virtual" %in% ihydro::ihydro_layers(trimmed)$layer_name, info = burn)
+    # dem_streams_d8 has all the streams, dem_streams_d8_sub those kept
+    expect_lt(n_cells(trimmed, "dem_streams_d8_sub"), n_cells(trimmed, "dem_streams_d8"))
+    expect_gt(n_cells(trimmed, "dem_streams_d8_sub"), 0)
+  }
 })
 
-test_that("other arguments in ... are an error", {
-  expect_error(.small_flowdir(stream_keep = 0.5), "stream_keep")
-  expect_error(ihydro:::.deprecated_stream_keep(0.5), "unnamed")
+test_that("the trimming arguments are named arguments, with the same defaults in both functions", {
+  trimming <- c("stream_keep_thresh", "chunk_size", "stream_keep_burnbuff", "stream_keep_dembuff")
+  defaults <- list(stream_keep_thresh = NULL, chunk_size = 250, stream_keep_burnbuff = 25, stream_keep_dembuff = 1)
+  expect_equal(as.list(formals(ihydro::process_flowdir))[trimming], defaults)
+  expect_equal(as.list(formals(ihydro::process_hydrology))[trimming], defaults)
+})
+
+test_that("stream_keep_thresh cannot be used with stream_heads", {
   expect_error(
     .small_flowdir(
       burn_streams = ihydro::ex_data("streams.shp"),
@@ -609,9 +623,5 @@ test_that("other arguments in ... are an error", {
       stream_keep_thresh = 0.5
     ),
     "stream_heads"
-  )
-  expect_equal(
-    ihydro:::.deprecated_stream_keep(chunk_size = 100),
-    list(stream_keep_thresh = NULL, chunk_size = 100, stream_keep_burnbuff = 25, stream_keep_dembuff = 1)
   )
 })

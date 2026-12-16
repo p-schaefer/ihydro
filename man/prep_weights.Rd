@@ -35,7 +35,8 @@ given, the links of either.}
 \code{"iFLS"}, \code{"HAiFLS"}, \code{"iFLO"} and \code{"HAiFLO"}. Default: all of them.}
 
 \item{inv_function}{Function of the flow distance (in meters) that gives
-the weight. Default \code{function(x) (x * 0.001 + 1)^-1}.}
+the weight. Default \code{function(x) (x * 0.001 + 1)^-1}. Its code is stored in
+the weight file, but not the values of variables it takes from outside.}
 
 \item{return_products}{Logical. If \code{TRUE}, the weight rasters are also
 returned in the result, one element per scheme: a single-layer
@@ -54,9 +55,15 @@ only if this call created it.}
 }
 \value{
 An \code{ihydro} object for the weight file. The GeoPackage holds the
-weight rasters, the tables \code{weight_targets} (the targets with
-outlet-targeted weights) and \code{weight_meta} (\code{inv_function}), and the
-polygon \code{DEM_Extent}.
+weight rasters, the polygon \code{DEM_Extent}, and the tables
+\itemize{
+\item \code{weight_targets}: the targets with outlet-targeted weights (\code{link_id}),
+their group (\code{unn_group}), and the stream cell they end at (\code{ID}, as in
+\code{stream_points});
+\item \code{weight_meta}: the code of \code{inv_function}, and the \code{network_fingerprint} of
+the network the weights were made from;
+\item \code{ihydro_versions}: see \code{\link[=ihydro_layers]{ihydro_layers()}}.
+}
 }
 \description{
 Computes the weighting layers used by \code{\link[=fasttrib_points]{fasttrib_points()}} for
@@ -90,6 +97,14 @@ catchments do not overlap can still be in different groups. The catchments
 of a group that were not requested are \code{NA} in its raster. The targets are
 listed in the table \code{weight_targets}, and \code{\link[=fasttrib_points]{fasttrib_points()}} refuses an
 \code{iDW_file} that lacks the weights of its targets.
+
+Weights belong to the network they were made from. The file stores which one
+that is, and \code{\link[=fasttrib_points]{fasttrib_points()}} refuses the weights for a network with other
+flow directions or streams. It also refuses the outlet-targeted weights of a
+sampling point that was moved after they were made. The stream-targeted
+weights do not depend on the sampling points, and can still be used after
+points were added or moved. Weight files made by ihydro 0.2.2 and earlier do
+not store their network, and are used without this check.
 
 Weight files made by ihydro 0.0.3 and earlier used a different (and for
 many catchments wrong) iFLO/HAiFLO definition and should be rebuilt.

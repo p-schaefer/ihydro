@@ -59,7 +59,7 @@ hydro
 #>   hydro (13):        dem_raw, dem_final, dem_d8, dem_accum_d8, dem_accum_d8_sca, dem_streams_d8, ... (7 more)
 #>   sample_points (2): original_points, snapped_points
 #>   flow_path (2):     ds_flowpaths, us_flowpaths
-#>   meta (4):          flowdir_settings, site_id_col, unnest_catchment, DEM_Extent
+#>   meta (5):          flowdir_settings, ihydro_versions, site_id_col, unnest_catchment, DEM_Extent
 #> See summary() for an overview, and read_ihydro() to read a layer.
 ```
 

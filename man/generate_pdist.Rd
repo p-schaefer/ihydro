@@ -36,7 +36,11 @@ The \code{ihydro} object \code{input}. Its GeoPackage gains the tables
 \item \code{fcon_pwise_dist}: the flow-connected pairs, with \code{origin},
 \code{destination}, \code{directed_path_length}, \code{undirected_path_length},
 \code{prop_shared_catchment} and \code{prop_shared_logcatchment};
-\item \code{funcon_pwise_dist}: the flow-unconnected pairs, with the same columns.
+\item \code{funcon_pwise_dist}: the flow-unconnected pairs, with the same columns;
+\item \code{pdist_settings}: the \code{position} and \code{pwise_all_links} the distances were
+computed with.
+
+Running the function again replaces them.
 }
 }
 \description{

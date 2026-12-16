@@ -37,7 +37,8 @@ in \code{input}.}
 in the \code{loi_meta} table), or \code{NULL} (default) for all.}
 
 \item{iDW_file}{The weights: an \code{ihydro} object or the path of a GeoPackage
-from \code{\link[=prep_weights]{prep_weights()}}. With \code{NULL} (default), the weights needed for the
+from \code{\link[=prep_weights]{prep_weights()}}, made from the network of \code{input}; weights of another
+network are an error. With \code{NULL} (default), the weights needed for the
 targets are computed in a temporary file.}
 
 \item{sample_points}{Character vector of site IDs (values of the
@@ -106,8 +107,8 @@ The function
 \enumerate{
 \item checks the LOI layers against the DEM, and resolves the targets
 (\code{sample_points}, \code{link_id});
-\item checks the weights in \code{iDW_file}, or computes them in a temporary file
-with \code{\link[=prep_weights]{prep_weights()}};
+\item checks that the weights in \code{iDW_file} are those of the network and the
+targets, or computes them in a temporary file with \code{\link[=prep_weights]{prep_weights()}};
 \item sums the cell values (and weighted values) of every layer per subbasin,
 and adds them up over each target's upstream subbasins. Outlet-targeted
 weights (iFLO, HAiFLO) are processed one unnested group at a time, on

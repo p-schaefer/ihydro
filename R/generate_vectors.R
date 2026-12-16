@@ -37,12 +37,12 @@
 #' (`stream_heads` with `burn_streams` in [process_flowdir()]), the network
 #' can contain *virtual* streams: stretches of the D8 flow paths that are away
 #' from every mapped stream, where a flow path leaves the mapped stream,
-#' crosses a gap in the mapping, or runs on below its end. (In networks
-#' trimmed with the deprecated `stream_keep_thresh`, they are the flow paths
-#' that connect a kept stream to the next kept stream below it.) They are part
-#' of the network like any other stream cell, so links, stream orders,
-#' lengths, subbasins and distances include them, and they are flagged in the
-#' outputs:
+#' crosses a gap in the mapping, or runs on below its end. In networks
+#' trimmed to mapped streams (`stream_keep_thresh`), they are the flow paths
+#' that connect a kept stream to the next kept stream below it, or to the edge
+#' of the DEM. They are part of the network like any other stream cell, so
+#' links, stream orders, lengths, subbasins and distances include them, and
+#' they are flagged in the outputs:
 #' - `stream_points_attr$virtual` is 1 for a virtual stream cell and 0
 #'   otherwise;
 #' - `stream_links_attr$virt_lngth` is the length of the virtual part of each
@@ -86,7 +86,7 @@
 #'
 #' @return The `ihydro` object `input`. Its GeoPackage gains the layers
 #' - `stream_lines`: one line per link, with `link_id`;
-#' - `stream_lines_virtual`: only for trimmed networks with virtual streams:
+#' - `stream_lines_virtual`: only for networks with virtual streams:
 #'   the lines along the virtual cells, one per link that has any, with
 #'   `link_id` and `virt_lngth`;
 #' - `stream_links`: the pour point (downstream-most cell) of every link, with
@@ -188,6 +188,7 @@ generate_vectors <- function(
     temp_dir = temp_dir,
     verbose = verbose
   )
+  .record_versions(hydro_out$outfile, "generate_vectors", whitebox = TRUE)
 
   structure(hydro_out, class = "ihydro")
 }

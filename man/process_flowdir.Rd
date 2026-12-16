@@ -15,6 +15,10 @@ process_flowdir(
   burn_slope_shape = 2,
   stream_heads = NULL,
   virtual_dist = NULL,
+  stream_keep_thresh = NULL,
+  chunk_size = 250,
+  stream_keep_burnbuff = 25,
+  stream_keep_dembuff = 1,
   min_length = NULL,
   depression_corr = c("fill", "breach", "breach_least_cost", "none"),
   breach_dist = NULL,
@@ -22,8 +26,7 @@ process_flowdir(
   return_products = FALSE,
   temp_dir = NULL,
   compress = FALSE,
-  verbose = FALSE,
-  ...
+  verbose = FALSE
 )
 }
 \arguments{
@@ -69,6 +72,26 @@ where the streams start.}
 \code{stream_heads} and \code{burn_streams}: distance from the mapped streams, in
 meters, beyond which a traced stream cell is a virtual stream.}
 
+\item{stream_keep_thresh}{Numeric in (0, 1], or \code{NULL} (default) to keep
+all DEM-derived streams. The overlap with \code{burn_streams} that a piece of a
+DEM-derived stream must exceed to be kept. Needs \code{burn_streams}, and
+cannot be used with \code{stream_heads}. See the section on trimming.}
+
+\item{chunk_size}{Numeric. Only used with \code{stream_keep_thresh}: length, in
+meters, of the pieces each DEM-derived stream link is cut into before its
+overlap with \code{burn_streams} is measured. Smaller pieces trim links more
+precisely; a piece is never shorter than one cell. Default 250.}
+
+\item{stream_keep_burnbuff}{Numeric. Only used with \code{stream_keep_thresh}:
+half-width, in meters, of the buffer around \code{burn_streams} that a
+DEM-derived stream must fall into to count as overlapping. Larger values
+tolerate more positional error in \code{burn_streams}. Default 25.}
+
+\item{stream_keep_dembuff}{Numeric. Only used with \code{stream_keep_thresh}:
+half-width, in meters, of the buffer around each DEM-derived stream
+piece; its share inside the \code{burn_streams} buffer is the piece's overlap.
+Default 1.}
+
 \item{min_length}{Numeric, or \code{NULL} (default) to keep all streams. First
 order tributaries shorter than this, in meters, are removed
 (\code{\link[whitebox:wbt_remove_short_streams]{whitebox::wbt_remove_short_streams()}}).}
@@ -105,10 +128,6 @@ WhiteboxTools are compressed. Default \code{FALSE}.}
 
 \item{verbose}{Logical. If \code{TRUE}, progress messages are printed. Default
 \code{FALSE}.}
-
-\item{...}{Deprecated arguments: \code{stream_keep_thresh}, \code{chunk_size},
-\code{stream_keep_burnbuff} and \code{stream_keep_dembuff}. See the section on
-trimming.}
 }
 \value{
 An \code{ihydro} object: a list whose element \code{outfile} is the path of
@@ -122,14 +141,15 @@ the GeoPackage (see \code{\link[=as.ihydro]{as.ihydro()}}). The GeoPackage holds
 area;
 \item \code{dem_streams_d8}: the streams extracted with \code{threshold}, or traced from
 \code{stream_heads} (less those shorter than \code{min_length});
-\item \code{dem_streams_d8_sub}: the streams the network is built from: the same as
-\code{dem_streams_d8} (unless the deprecated trimming was used);
-\item \code{dem_streams_d8_virtual}: only for streams traced from \code{stream_heads}
-with \code{burn_streams}: the virtual stream cells of \code{dem_streams_d8_sub}
-(1; \code{NA} elsewhere);
+\item \code{dem_streams_d8_sub}: the streams the network is built from. Without
+\code{stream_keep_thresh}, the same as \code{dem_streams_d8}; with it, the streams
+kept by the trimming and the virtual streams that connect them;
+\item \code{dem_streams_d8_virtual}: only with \code{stream_keep_thresh}, or for streams
+traced from \code{stream_heads} with \code{burn_streams}: the virtual stream cells
+of \code{dem_streams_d8_sub} (1; \code{NA} elsewhere);
 
-the polygon \code{DEM_Extent}, and the table \code{flowdir_settings} (\code{setting},
-\code{value}).
+the polygon \code{DEM_Extent}, and the tables \code{flowdir_settings} (\code{setting},
+\code{value}) and \code{ihydro_versions} (see \code{\link[=ihydro_layers]{ihydro_layers()}}).
 }
 }
 \description{
@@ -143,9 +163,14 @@ of the hydrology workflow; \code{\link[=process_hydrology]{process_hydrology()}}
 The steps, in order: stream burning (with \code{burn_streams}), depression
 correction (\code{depression_corr}), D8 flow direction and flow accumulation,
 and the streams, which start either where the flow accumulation reaches
-\code{threshold} or at given stream heads (\code{stream_heads}). The settings that
-were used, including those that were estimated, are stored in the table
-\code{flowdir_settings}.
+\code{threshold} or at given stream heads (\code{stream_heads}). The streams from
+\code{threshold} can be trimmed to the mapped ones (\code{stream_keep_thresh}).
+
+The settings that were used, including those that were estimated, are stored
+in the table \code{flowdir_settings}. Of a \code{burn_streams} file it has the name
+only, not the folder. Its row \code{network_fingerprint} identifies the flow
+directions and the streams: with it, \code{\link[=fasttrib_points]{fasttrib_points()}} can tell the weights
+of this network from those of another.
 
 \code{\link[=check_streams]{check_streams()}} reports the problems of a mapped stream layer before it
 is used here, and \code{\link[=assess_streams]{assess_streams()}} measures how well the derived streams
@@ -249,13 +274,43 @@ other stream, are recorded in \code{dem_streams_d8_virtual}, and are flagged by
 \code{\link[=generate_vectors]{generate_vectors()}} in its outputs.
 }
 
-\section{Trimming to mapped streams (deprecated)}{
+\section{Trimming to mapped streams}{
 
-\code{stream_keep_thresh}, \code{chunk_size}, \code{stream_keep_burnbuff} and
-\code{stream_keep_dembuff}, which trimmed the streams extracted with \code{threshold}
-to those that follow \code{burn_streams}, are deprecated in favour of
-\code{stream_heads = "burn_streams"}. They are still accepted in \code{...}, with a
-warning, and work as before; see \code{vignette("stream-keep")}.
+With \code{stream_keep_thresh}, the streams extracted with \code{threshold} are
+trimmed to those that follow \code{burn_streams}, and \code{dem_streams_d8_sub} holds
+what is kept. It works with every \code{burn_method}, but not with
+\code{stream_heads}, whose streams already have the extent of the mapped ones.
+
+Each stream link of \code{dem_streams_d8} is cut into pieces of equal length, as
+close to \code{chunk_size} meters as the length of the link allows (a link
+shorter than 1.5 times \code{chunk_size} is one piece). A piece's overlap is the
+share of its \code{stream_keep_dembuff} buffer that lies inside the
+\code{stream_keep_burnbuff} buffer of \code{burn_streams}. Each link is trimmed from
+its upstream end up to the first piece whose overlap exceeds
+\code{stream_keep_thresh}; that piece and everything downstream of it on the
+link are kept. Links without such a piece are dropped. Only use this when
+\code{burn_streams} is accurate, and burned so that the extracted streams line
+up with it.
+
+Trimming changes only which cells count as streams. Flow direction, flow
+accumulation and the catchments derived from them are those of the DEM, as
+without trimming:
+\itemize{
+\item Where a whole tributary is trimmed away, the stream it joined has no
+confluence there any more. The links above and below the former
+confluence become one link, and its subbasin includes the area of the
+trimmed tributary.
+\item Where a stretch is trimmed away \emph{below} a kept one (mapped streams
+interrupted by infiltration or buried in urban areas, or mapped a little
+off the DEM valley), the water of the kept stretch still follows its D8
+flow path. That path, down to the next kept stream or to the edge of the
+DEM, is put back into \code{dem_streams_d8_sub} as a \emph{virtual} stream, so the
+network is never cut into separate parts. The virtual cells are recorded
+in \code{dem_streams_d8_virtual}, and \code{\link[=generate_vectors]{generate_vectors()}} flags them in its
+outputs.
+}
+
+See \code{vignette("stream-keep")} for a worked example.
 }
 
 \examples{
@@ -281,6 +336,16 @@ traced <- process_flowdir(
   output_filename = tempfile(fileext = ".gpkg")
 )
 assess_streams(traced, ex_data("streams.shp"))
+
+# Keep only the streams from `threshold` that follow the mapped streams
+trimmed <- process_flowdir(
+  dem = ex_data("elev_ned_30m.tif"),
+  threshold = 100L,
+  burn_streams = ex_data("streams.shp"),
+  stream_keep_thresh = 0.5,
+  output_filename = tempfile(fileext = ".gpkg")
+)
+summary(trimmed) # with the length of the virtual streams
 }
 
 }

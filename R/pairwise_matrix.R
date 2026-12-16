@@ -37,7 +37,7 @@
 #'
 #' Distances are in the units of the CRS of the DEM (normally meters), and
 #' are measured between the points the `position` argument of
-#' [generate_pdist()] chose.
+#' [generate_pdist()] chose (stored in the table `pdist_settings`).
 #'
 #' ## Reaches
 #' By default the matrices are between the reaches that end at a sampling

@@ -66,7 +66,11 @@
 #' - `fcon_pwise_dist`: the flow-connected pairs, with `origin`,
 #'   `destination`, `directed_path_length`, `undirected_path_length`,
 #'   `prop_shared_catchment` and `prop_shared_logcatchment`;
-#' - `funcon_pwise_dist`: the flow-unconnected pairs, with the same columns.
+#' - `funcon_pwise_dist`: the flow-unconnected pairs, with the same columns;
+#' - `pdist_settings`: the `position` and `pwise_all_links` the distances were
+#'   computed with.
+#'
+#'   Running the function again replaces them.
 #'
 #' @seealso [trace_flowpaths()], which can run this function
 #'   (`pwise_dist = TRUE`), and [ihydro_to_ssn()] for spatial stream network
@@ -355,6 +359,13 @@ generate_pdist <- function(
       ),
       indexes = c("origin", "destination")
     )
+
+  .write_table(
+    db_fp,
+    .settings_table(list(position = position, pwise_all_links = pwise_all_links)),
+    "pdist_settings"
+  )
+  .record_versions(db_fp, "generate_pdist")
 
   if (return_products) {
     input$funcon_pwise_dist <- read_ihydro(input, "funcon_pwise_dist")

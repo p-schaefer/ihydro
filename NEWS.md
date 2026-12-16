@@ -10,6 +10,32 @@
   regions, their cells and where the largest are, and `flowdir_settings`
   records them (`nodata_enclosed_regions`, `nodata_enclosed_cells`). The DEM
   is not changed.
+* GeoPackages store more of how their layers were made (see "How the layers
+  were made" in `?ihydro_layers`):
+  - the new table `ihydro_versions` has the versions of ihydro and
+    WhiteboxTools that ran each step;
+  - the new table `pdist_settings` has the `position` and `pwise_all_links`
+    the pairwise distances were computed with;
+  - `flowdir_settings` also has `min_length`, the trimming settings
+    (`stream_keep_thresh`, `chunk_size`, `stream_keep_burnbuff` and
+    `stream_keep_dembuff`), and the name of the `burn_streams` file, without
+    its folder.
+
+## Changes in behaviour
+
+* `fasttrib_points()` stops when `iDW_file` was made from another network than
+  `input`. After a network was rebuilt with other settings, the iFLS and HAiFLS
+  weights made before were used without a message. It also stops for the iFLO
+  and HAiFLO weights of a sampling point that was moved after they were made.
+  `prep_weights()` stores what this check needs; weight files made by earlier
+  versions do not have it, and are used as before.
+
+* Trimming the streams to mapped streams is no longer deprecated, and stays in
+  the package. `stream_keep_thresh`, `chunk_size`, `stream_keep_burnbuff` and
+  `stream_keep_dembuff` are named arguments of `process_flowdir()` and
+  `process_hydrology()` again, and no longer give a warning. The results are
+  unchanged. `stream_heads = "burn_streams"` remains the other way to give the
+  network the extent of the mapped streams; the two cannot be combined.
 
 ## Dependencies
 
@@ -21,6 +47,9 @@
 
 ## Bug fixes
 
+* `prep_weights()` stores the code of `inv_function` in `weight_meta`. For a
+  function that was given by its name, it stored the name only, and the weight
+  file did not say how the weights were computed.
 * The groups of non-overlapping catchments (`unn_group` in the table
   `unnest_catchment`, and in the names of the iFLO and HAiFLO weight layers,
   `<scheme>_unn_group<id>`) get IDs made from their links in place of random

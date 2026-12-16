@@ -29,6 +29,20 @@
 #' - `iDW`: the inverse distance weights from [prep_weights()];
 #' - `meta`: metadata (`site_id_col`, `loi_meta`, `unnest_catchment`, ...).
 #'
+#' @section How the layers were made:
+#' A GeoPackage stores how its layers were made, in tables of the group `meta`:
+#' - `ihydro_versions`: the versions of ihydro (`ihydro`) and WhiteboxTools
+#'   (`whitebox_tools`; `NA` for a step that does not use it) that ran each step
+#'   (`step`, the name of the function). A step that is run again replaces its
+#'   row;
+#' - `flowdir_settings`: the settings of [process_flowdir()];
+#' - `pdist_settings`: the settings of [generate_pdist()];
+#' - `loi_meta`: the layers made by [process_loi()];
+#' - `weight_meta`: in a weight file, the function and the network that
+#'   [prep_weights()] made the weights with.
+#'
+#' GeoPackages made by ihydro 0.2.2 and earlier do not have all of them.
+#'
 #' @section Link IDs:
 #' `read_ihydro()` returns `link_id` as text (character) from every layer and
 #' table, whatever type it is stored with: link IDs are numbers in the rasters
@@ -137,7 +151,9 @@ ihydro_layers <- function(input) {
             "site_id_col",
             "DEM_Extent",
             "flowdir_settings",
+            "ihydro_versions",
             "loi_meta",
+            "pdist_settings",
             "unnest_catchment",
             "weight_meta",
             "weight_targets"

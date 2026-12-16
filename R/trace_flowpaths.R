@@ -44,8 +44,8 @@
 #' - `us_flowpaths`: one row per link (`pour_point_id`) and link upstream of
 #'   it (`origin_link_id`);
 #' - `unnest_catchment`: the group (`unn_group`) of every link (`link_id`);
-#' - `fcon_pwise_dist` and `funcon_pwise_dist`: with `pwise_dist`, the
-#'   pairwise distances (see [generate_pdist()]).
+#' - `fcon_pwise_dist`, `funcon_pwise_dist` and `pdist_settings`: with
+#'   `pwise_dist`, the pairwise distances (see [generate_pdist()]).
 #'
 #' @seealso [generate_vectors()] for the previous step, [get_catchment()] and
 #'   [generate_pdist()] for what the tables are used for, and
@@ -141,6 +141,7 @@ trace_flowpaths <- function(
 
   .say(verbose, "Calculating unnested catchments")
   .unnest_catchments(input)
+  .record_versions(db_fp, "trace_flowpaths")
 
   .clean_temp_files(temp_dir)
 
@@ -431,16 +432,14 @@ trace_flowpaths <- function(
 #' workers, whatever the random seed), and other links give another ID, so a
 #' weight file made for other groups is still refused. The user's random
 #' number stream is not touched. The hash is of plain bytes, not of an R
-#' object, so it does not change with the R version or platform. Letters
-#' only, so no reader takes the ID for a number.
+#' object, so it does not change with the R version or platform.
 #' @noRd
 .group_id <- function(link_ids, d = 12L) {
   key <- paste(sort(unique(as.character(link_ids)), method = "radix"), collapse = "\n")
   fp <- tempfile()
   on.exit(unlink(fp), add = TRUE)
   writeBin(charToRaw(enc2utf8(key)), fp)
-  hex <- substr(rlang::hash_file(fp), 1L, d)
-  chartr("0123456789abcdef", "abcdefghijklmnop", hex)
+  .file_id(fp, d)
 }
 
 #' Group links so that no two catchments in a group overlap

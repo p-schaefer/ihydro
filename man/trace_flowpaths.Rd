@@ -47,8 +47,8 @@ of it (\code{destination_link_id});
 \item \code{us_flowpaths}: one row per link (\code{pour_point_id}) and link upstream of
 it (\code{origin_link_id});
 \item \code{unnest_catchment}: the group (\code{unn_group}) of every link (\code{link_id});
-\item \code{fcon_pwise_dist} and \code{funcon_pwise_dist}: with \code{pwise_dist}, the
-pairwise distances (see \code{\link[=generate_pdist]{generate_pdist()}}).
+\item \code{fcon_pwise_dist}, \code{funcon_pwise_dist} and \code{pdist_settings}: with
+\code{pwise_dist}, the pairwise distances (see \code{\link[=generate_pdist]{generate_pdist()}}).
 }
 }
 \description{

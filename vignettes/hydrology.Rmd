@@ -152,10 +152,13 @@ with `read_ihydro()`.
 The effect of stream burning is the difference between the conditioned and the
 original DEM: the cells on the mapped streams are lowered where the DEM does
 not already fall along them. The settings that were used, and how much was
-carved, are in the table `flowdir_settings`:
+carved, are in the table `flowdir_settings`. The table `ihydro_versions` has the
+versions of ihydro and WhiteboxTools that ran each step:
 
 ```{r}
 read_ihydro(hydro_out, "flowdir_settings")
+
+read_ihydro(hydro_out, "ihydro_versions")
 ```
 
 ```{r}
@@ -643,6 +646,7 @@ tmap_arrange(missed("No burn"), missed("Carving"), ncol = 2)
 |---|---|
 | Mapped streams available, any DEM | `burn_streams` alone: carving |
 | The network should have the extent of the mapped streams | add `stream_heads = "burn_streams"`; `threshold` is not needed |
+| Streams from `threshold`, but only where they follow the mapped streams | add `stream_keep_thresh`, see `vignette("stream-keep")` |
 | The ground beside the mapped streams should drain to them as well | `burn_method = "slope"`; a wider `burn_slope_dist` reaches farther, and the depth is estimated for it |
 | A trench of a known depth along the mapped streams | `burn_depth` (the trench burn), with `burn_slope_dist` and `burn_slope_depth` for a slope around it |
 | Mapped streams only for the stream heads, on a DEM that is trusted | `burn_method = "none"` |

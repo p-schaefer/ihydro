@@ -30,6 +30,14 @@
 #' listed in the table `weight_targets`, and [fasttrib_points()] refuses an
 #' `iDW_file` that lacks the weights of its targets.
 #'
+#' Weights belong to the network they were made from. The file stores which one
+#' that is, and [fasttrib_points()] refuses the weights for a network with other
+#' flow directions or streams. It also refuses the outlet-targeted weights of a
+#' sampling point that was moved after they were made. The stream-targeted
+#' weights do not depend on the sampling points, and can still be used after
+#' points were added or moved. Weight files made by ihydro 0.2.2 and earlier do
+#' not store their network, and are used without this check.
+#'
 #' Weight files made by ihydro 0.0.3 and earlier used a different (and for
 #' many catchments wrong) iFLO/HAiFLO definition and should be rebuilt.
 #'
@@ -45,7 +53,8 @@
 #' @param weighting_scheme Character vector. The weights to compute: any of
 #'   `"iFLS"`, `"HAiFLS"`, `"iFLO"` and `"HAiFLO"`. Default: all of them.
 #' @param inv_function Function of the flow distance (in meters) that gives
-#'   the weight. Default `function(x) (x * 0.001 + 1)^-1`.
+#'   the weight. Default `function(x) (x * 0.001 + 1)^-1`. Its code is stored in
+#'   the weight file, but not the values of variables it takes from outside.
 #' @param return_products Logical. If `TRUE`, the weight rasters are also
 #'   returned in the result, one element per scheme: a single-layer
 #'   `SpatRaster` for iFLS and HAiFLS, and for iFLO and HAiFLO a `SpatRaster`
@@ -59,9 +68,13 @@
 #'   `FALSE`.
 #'
 #' @return An `ihydro` object for the weight file. The GeoPackage holds the
-#'   weight rasters, the tables `weight_targets` (the targets with
-#'   outlet-targeted weights) and `weight_meta` (`inv_function`), and the
-#'   polygon `DEM_Extent`.
+#'   weight rasters, the polygon `DEM_Extent`, and the tables
+#' - `weight_targets`: the targets with outlet-targeted weights (`link_id`),
+#'   their group (`unn_group`), and the stream cell they end at (`ID`, as in
+#'   `stream_points`);
+#' - `weight_meta`: the code of `inv_function`, and the `network_fingerprint` of
+#'   the network the weights were made from;
+#' - `ihydro_versions`: see [ihydro_layers()].
 #'
 #' @seealso [fasttrib_points()], which uses the weights (and computes them in
 #'   a temporary file when it is given none), and
@@ -204,7 +217,8 @@ prep_weights <- function(
 
   sf::write_sf(
     data.frame(
-      inv_function = deparse(substitute(inv_function))
+      inv_function = .function_code(substitute(inv_function), inv_function),
+      network_fingerprint = .network_fingerprint(input, temp_dir)
     ),
     output_filename,
     layer = "weight_meta",
@@ -212,6 +226,7 @@ prep_weights <- function(
     delete_layer = FALSE,
     delete_dsn = FALSE
   )
+  .record_versions(output_filename, "prep_weights", whitebox = TRUE)
 
   # ── Return ──────────────────────────────────────────────────────────────
   output <- list(outfile = output_filename)
@@ -415,10 +430,13 @@ prep_weights <- function(
     )
   })
 
+  links <- read_ihydro(input, "stream_links_attr")
   sf::write_sf(
     data.frame(
       link_id = unnest_catchment$link_id,
-      unn_group = as.character(unnest_catchment$unn_group)
+      unn_group = as.character(unnest_catchment$unn_group),
+      # the stream cell the weights are measured to
+      ID = links$ID[match(unnest_catchment$link_id, links$link_id)]
     ),
     output_filename,
     layer = "weight_targets",
