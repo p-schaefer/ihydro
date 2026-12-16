@@ -403,9 +403,18 @@ prep_weights <- function(
     rast_in <- terra::rast(path)
     terra::crs(rast_in) <- dem_crs
     for (ii in names(rast_in)) {
-      .write_raster_gpkg(terra::extend(rast_in[[ii]], dem_ext), output_filename)
+      ext_r <- terra::extend(rast_in[[ii]], dem_ext)
+      .write_raster_gpkg(ext_r, output_filename)
+      # extend() writes a full-extent temporary file when the result does not
+      # fit in memory, and terra keeps it until the session ends: remove it now
+      tmp <- terra::sources(ext_r)
+      tmp <- tmp[nzchar(tmp) & grepl("^spat_", basename(tmp))]
+      rm(ext_r)
+      gc(verbose = FALSE) # on Windows the file stays open until the object is freed
+      if (length(tmp)) unlink(tmp)
     }
     rm(rast_in)
+    gc(verbose = FALSE)
     file.remove(path)
   }
 
