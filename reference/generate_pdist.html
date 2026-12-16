@@ -110,7 +110,10 @@ from: <code>"site_outlet"</code> (default), <code>"midpoint"</code> or <code>"ou
     <p>The <code>ihydro</code> object <code>input</code>. Its GeoPackage gains the tables</p><ul><li><p><code>fcon_pwise_dist</code>: the flow-connected pairs, with <code>origin</code>,
 <code>destination</code>, <code>directed_path_length</code>, <code>undirected_path_length</code>,
 <code>prop_shared_catchment</code> and <code>prop_shared_logcatchment</code>;</p></li>
-<li><p><code>funcon_pwise_dist</code>: the flow-unconnected pairs, with the same columns.</p></li>
+<li><p><code>funcon_pwise_dist</code>: the flow-unconnected pairs, with the same columns;</p></li>
+<li><p><code>pdist_settings</code>: the <code>position</code> and <code>pwise_all_links</code> the distances were
+computed with.</p>
+<p>Running the function again replaces them.</p></li>
 </ul></div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>

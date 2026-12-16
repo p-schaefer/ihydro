@@ -261,15 +261,16 @@ categorical layer, raster or polygon, into one raster per class.</p>
 <span><span class="co">#&gt; 15            LC_7    Raster        loi</span></span>
 <span><span class="co">#&gt; 16 pontsrc_pontsrc    Raster        loi</span></span>
 <span><span class="co">#&gt; 17           slope    Raster        loi</span></span>
-<span><span class="co">#&gt; 18        loi_meta     Table       meta</span></span>
-<span><span class="co">#&gt; 19      DEM_Extent    Vector       meta</span></span></code></pre></div>
+<span><span class="co">#&gt; 18 ihydro_versions     Table       meta</span></span>
+<span><span class="co">#&gt; 19        loi_meta     Table       meta</span></span>
+<span><span class="co">#&gt; 20      DEM_Extent    Vector       meta</span></span></code></pre></div>
 <p><code><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary()</a></code> counts the layers, and <code><a href="https://rspatial.github.io/terra/reference/plot.html" class="external-link">plot()</a></code> of
 a GeoPackage of layers of interest draws the first of them. Each class
 of a categorical layer is now a raster, with 1 where the class is
 present and <code>NA</code> elsewhere:</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rspatial.github.io/terra/reference/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">loi_combined</span><span class="op">)</span></span>
-<span><span class="co">#&gt; &lt;ihydro&gt; /tmp/Rtmp3v7m4X/ihydro_attributes/Processed_loi.gpkg (1.5 MB)</span></span>
+<span><span class="co">#&gt; &lt;ihydro&gt; /tmp/RtmpXYQXZ2/ihydro_attributes/Processed_loi.gpkg (1.6 MB)</span></span>
 <span><span class="co">#&gt; Grid</span></span>
 <span><span class="co">#&gt;   Cells              500 x 450</span></span>
 <span><span class="co">#&gt;   Resolution         30 x 30</span></span>
@@ -416,7 +417,10 @@ as <code><a href="https://rdrr.io/r/graphics/clip.html" class="external-link">cl
 <p><code><a href="../reference/fasttrib_points.html">fasttrib_points()</a></code> summarises every layer of interest
 with every weighting scheme. With <code>iDW_file = NULL</code>, the
 weights it needs are computed on the fly in a temporary file; here we
-pass the weights computed above.</p>
+pass the weights computed above. A weight file belongs to the network it
+was made from: when the network is rebuilt with other settings,
+<code><a href="../reference/fasttrib_points.html">fasttrib_points()</a></code> stops with an error, and the weights have
+to be made again.</p>
 <div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">site_attr</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fasttrib_points.html">fasttrib_points</a></span><span class="op">(</span></span>
 <span>  input <span class="op">=</span> <span class="va">hydro_out</span>,</span>
@@ -973,14 +977,14 @@ kept.</p>
 <span>  <span class="st">"prep_weights() took "</span>, <span class="fu"><a href="https://rspatial.github.io/terra/reference/math-generics.html" class="external-link">round</a></span><span class="op">(</span><span class="va">dw_time</span><span class="op">[</span><span class="fl">3</span><span class="op">]</span> <span class="op">/</span> <span class="fl">60</span>, <span class="fl">2</span><span class="op">)</span>, <span class="st">" minutes with "</span>,</span>
 <span>  <span class="fu">future</span><span class="fu">::</span><span class="fu"><a href="https://future.futureverse.org/reference/nbrOfWorkers.html" class="external-link">nbrOfWorkers</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">" workers."</span></span>
 <span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] "prep_weights() took 3.76 minutes with 4 workers."</span></span>
+<span><span class="co">#&gt; [1] "prep_weights() took 2.89 minutes with 4 workers."</span></span>
 <span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span></span>
 <span>  <span class="st">"fasttrib_points() took "</span>, <span class="fu"><a href="https://rspatial.github.io/terra/reference/math-generics.html" class="external-link">round</a></span><span class="op">(</span><span class="va">fasttrib_points_time</span><span class="op">[</span><span class="fl">3</span><span class="op">]</span> <span class="op">/</span> <span class="fl">60</span>, <span class="fl">2</span><span class="op">)</span>,</span>
 <span>  <span class="st">" minutes to calculate "</span>, <span class="fu"><a href="https://rspatial.github.io/terra/reference/dimensions.html" class="external-link">ncol</a></span><span class="op">(</span><span class="va">final_attributes_all</span><span class="op">)</span> <span class="op">-</span> <span class="fl">1</span>, <span class="st">" attributes across "</span>,</span>
 <span>  <span class="fu"><a href="https://rspatial.github.io/terra/reference/dimensions.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">final_attributes_all</span><span class="op">)</span>, <span class="st">" reaches with "</span>, <span class="fu">future</span><span class="fu">::</span><span class="fu"><a href="https://future.futureverse.org/reference/nbrOfWorkers.html" class="external-link">nbrOfWorkers</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">" workers."</span></span>
 <span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] "fasttrib_points() took 0.38 minutes to calculate 93 attributes across 1301 reaches with 4 workers."</span></span></code></pre></div>
+<span><span class="co">#&gt; [1] "fasttrib_points() took 0.31 minutes to calculate 93 attributes across 1301 reaches with 4 workers."</span></span></code></pre></div>
 <p>The proportion of the same land cover class in the catchment of every
 reach, lumped and HAiFLO-weighted:</p>
 <div class="sourceCode" id="cb29"><pre class="downlit sourceCode r">

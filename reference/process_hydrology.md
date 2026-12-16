@@ -24,6 +24,10 @@ process_hydrology(
   burn_slope_shape = 2,
   stream_heads = NULL,
   virtual_dist = NULL,
+  stream_keep_thresh = NULL,
+  chunk_size = 250,
+  stream_keep_burnbuff = 25,
+  stream_keep_dembuff = 1,
   min_length = NULL,
   depression_corr = c("fill", "breach", "breach_least_cost", "none"),
   breach_dist = NULL,
@@ -39,8 +43,7 @@ process_hydrology(
   return_products = FALSE,
   temp_dir = NULL,
   compress = FALSE,
-  verbose = FALSE,
-  ...
+  verbose = FALSE
 )
 ```
 
@@ -110,6 +113,33 @@ process_hydrology(
   Numeric, or `NULL` (default) for two cells. Only with `stream_heads`
   and `burn_streams`: distance from the mapped streams, in meters,
   beyond which a traced stream cell is a virtual stream.
+
+- stream_keep_thresh:
+
+  Numeric in (0, 1\], or `NULL` (default) to keep all DEM-derived
+  streams. The overlap with `burn_streams` that a piece of a DEM-derived
+  stream must exceed to be kept. Needs `burn_streams`, and cannot be
+  used with `stream_heads`. See the section on trimming.
+
+- chunk_size:
+
+  Numeric. Only used with `stream_keep_thresh`: length, in meters, of
+  the pieces each DEM-derived stream link is cut into before its overlap
+  with `burn_streams` is measured. Smaller pieces trim links more
+  precisely; a piece is never shorter than one cell. Default 250.
+
+- stream_keep_burnbuff:
+
+  Numeric. Only used with `stream_keep_thresh`: half-width, in meters,
+  of the buffer around `burn_streams` that a DEM-derived stream must
+  fall into to count as overlapping. Larger values tolerate more
+  positional error in `burn_streams`. Default 25.
+
+- stream_keep_dembuff:
+
+  Numeric. Only used with `stream_keep_thresh`: half-width, in meters,
+  of the buffer around each DEM-derived stream piece; its share inside
+  the `burn_streams` buffer is the piece's overlap. Default 1.
 
 - min_length:
 
@@ -222,12 +252,6 @@ process_hydrology(
 
   Logical. If `TRUE`, progress messages are printed. Default `FALSE`.
 
-- ...:
-
-  Deprecated arguments: `stream_keep_thresh`, `chunk_size`,
-  `stream_keep_burnbuff` and `stream_keep_dembuff`. See the section on
-  trimming.
-
 ## Value
 
 An `ihydro` object: a list whose element `outfile` is the path of the
@@ -249,6 +273,13 @@ path is away from every mapped stream, it is a *virtual* stream; see
 [`process_flowdir()`](https://p-schaefer.github.io/ihydro/reference/process_flowdir.md)
 and
 [`generate_vectors()`](https://p-schaefer.github.io/ihydro/reference/generate_vectors.md).
+
+With `stream_keep_thresh`, the streams extracted with `threshold` are
+trimmed to those that follow `burn_streams`. Flow direction, flow
+accumulation and catchments remain those of the DEM. Where a stretch is
+trimmed away below a kept stream, the D8 flow path across it is kept as
+a virtual stream, so the network stays connected; see
+[`vignette("stream-keep")`](https://p-schaefer.github.io/ihydro/articles/stream-keep.md).
 
 ## See also
 
@@ -285,15 +316,15 @@ hydro <- process_hydrology(
 
 # The layers of the GeoPackage, the size of the network, and a map of it
 hydro
-#> <ihydro> /tmp/RtmpUUl3XN/file223d70e3a091.gpkg
+#> <ihydro> /tmp/Rtmp2zu2dl/file21c9434a7642.gpkg
 #>   hydro (13):        dem_raw, dem_final, dem_d8, dem_accum_d8, dem_accum_d8_sca, dem_streams_d8, ... (7 more)
 #>   sample_points (2): original_points, snapped_points
 #>   flow_path (2):     ds_flowpaths, us_flowpaths
 #>   pwise_dist (2):    fcon_pwise_dist, funcon_pwise_dist
-#>   meta (4):          flowdir_settings, site_id_col, unnest_catchment, DEM_Extent
+#>   meta (6):          flowdir_settings, ihydro_versions, pdist_settings, site_id_col, unnest_catchment, DEM_Extent
 #> See summary() for an overview, and read_ihydro() to read a layer.
 summary(hydro)
-#> <ihydro> /tmp/RtmpUUl3XN/file223d70e3a091.gpkg (4.4 MB)
+#> <ihydro> /tmp/Rtmp2zu2dl/file21c9434a7642.gpkg (4.4 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30
@@ -324,16 +355,18 @@ ihydro_layers(hydro)
 #> 10  stream_links_attr     Table         hydro
 #> 11 stream_points_attr     Table         hydro
 #> 12   flowdir_settings     Table          meta
-#> 13        site_id_col     Table          meta
-#> 14   unnest_catchment     Table          meta
-#> 15    fcon_pwise_dist     Table    pwise_dist
-#> 16  funcon_pwise_dist     Table    pwise_dist
-#> 17     Subbasins_poly    Vector         hydro
-#> 18       stream_lines    Vector         hydro
-#> 19       stream_links    Vector         hydro
-#> 20      stream_points    Vector         hydro
-#> 21         DEM_Extent    Vector          meta
-#> 22    original_points    Vector sample_points
-#> 23     snapped_points    Vector sample_points
+#> 13    ihydro_versions     Table          meta
+#> 14     pdist_settings     Table          meta
+#> 15        site_id_col     Table          meta
+#> 16   unnest_catchment     Table          meta
+#> 17    fcon_pwise_dist     Table    pwise_dist
+#> 18  funcon_pwise_dist     Table    pwise_dist
+#> 19     Subbasins_poly    Vector         hydro
+#> 20       stream_lines    Vector         hydro
+#> 21       stream_links    Vector         hydro
+#> 22      stream_points    Vector         hydro
+#> 23         DEM_Extent    Vector          meta
+#> 24    original_points    Vector sample_points
+#> 25     snapped_points    Vector sample_points
 # }
 ```

@@ -159,8 +159,9 @@ ihydro_layers(loi_combined)
 #> 15            LC_7    Raster        loi
 #> 16 pontsrc_pontsrc    Raster        loi
 #> 17           slope    Raster        loi
-#> 18        loi_meta     Table       meta
-#> 19      DEM_Extent    Vector       meta
+#> 18 ihydro_versions     Table       meta
+#> 19        loi_meta     Table       meta
+#> 20      DEM_Extent    Vector       meta
 ```
 
 [`summary()`](https://rspatial.github.io/terra/reference/summary.html)
@@ -173,7 +174,7 @@ and `NA` elsewhere:
 ``` r
 
 summary(loi_combined)
-#> <ihydro> /tmp/Rtmp3v7m4X/ihydro_attributes/Processed_loi.gpkg (1.5 MB)
+#> <ihydro> /tmp/RtmpXYQXZ2/ihydro_attributes/Processed_loi.gpkg (1.6 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30
@@ -343,7 +344,11 @@ site’s weights, mask the group layer with that site’s catchment, as
 [`fasttrib_points()`](https://p-schaefer.github.io/ihydro/reference/fasttrib_points.md)
 summarises every layer of interest with every weighting scheme. With
 `iDW_file = NULL`, the weights it needs are computed on the fly in a
-temporary file; here we pass the weights computed above.
+temporary file; here we pass the weights computed above. A weight file
+belongs to the network it was made from: when the network is rebuilt
+with other settings,
+[`fasttrib_points()`](https://p-schaefer.github.io/ihydro/reference/fasttrib_points.md)
+stops with an error, and the weights have to be made again.
 
 ``` r
 
@@ -852,14 +857,14 @@ paste0(
   "prep_weights() took ", round(dw_time[3] / 60, 2), " minutes with ",
   future::nbrOfWorkers(), " workers."
 )
-#> [1] "prep_weights() took 3.76 minutes with 4 workers."
+#> [1] "prep_weights() took 2.89 minutes with 4 workers."
 
 paste0(
   "fasttrib_points() took ", round(fasttrib_points_time[3] / 60, 2),
   " minutes to calculate ", ncol(final_attributes_all) - 1, " attributes across ",
   nrow(final_attributes_all), " reaches with ", future::nbrOfWorkers(), " workers."
 )
-#> [1] "fasttrib_points() took 0.38 minutes to calculate 93 attributes across 1301 reaches with 4 workers."
+#> [1] "fasttrib_points() took 0.31 minutes to calculate 93 attributes across 1301 reaches with 4 workers."
 ```
 
 The proportion of the same land cover class in the catchment of every

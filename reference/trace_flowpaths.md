@@ -77,8 +77,8 @@ The `ihydro` object `input`. Its GeoPackage gains the tables
 
 - `unnest_catchment`: the group (`unn_group`) of every link (`link_id`);
 
-- `fcon_pwise_dist` and `funcon_pwise_dist`: with `pwise_dist`, the
-  pairwise distances (see
+- `fcon_pwise_dist`, `funcon_pwise_dist` and `pdist_settings`: with
+  `pwise_dist`, the pairwise distances (see
   [`generate_pdist()`](https://p-schaefer.github.io/ihydro/reference/generate_pdist.md)).
 
 ## Details

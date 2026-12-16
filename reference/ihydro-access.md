@@ -89,6 +89,31 @@ The groups (`data_group`) that `ihydro_layers()` gives:
 
 - `meta`: metadata (`site_id_col`, `loi_meta`, `unnest_catchment`, ...).
 
+## How the layers were made
+
+A GeoPackage stores how its layers were made, in tables of the group
+`meta`:
+
+- `ihydro_versions`: the versions of ihydro (`ihydro`) and WhiteboxTools
+  (`whitebox_tools`; `NA` for a step that does not use it) that ran each
+  step (`step`, the name of the function). A step that is run again
+  replaces its row;
+
+- `flowdir_settings`: the settings of
+  [`process_flowdir()`](https://p-schaefer.github.io/ihydro/reference/process_flowdir.md);
+
+- `pdist_settings`: the settings of
+  [`generate_pdist()`](https://p-schaefer.github.io/ihydro/reference/generate_pdist.md);
+
+- `loi_meta`: the layers made by
+  [`process_loi()`](https://p-schaefer.github.io/ihydro/reference/process_loi.md);
+
+- `weight_meta`: in a weight file, the function and the network that
+  [`prep_weights()`](https://p-schaefer.github.io/ihydro/reference/prep_weights.md)
+  made the weights with.
+
+GeoPackages made by ihydro 0.2.2 and earlier do not have all of them.
+
 ## Link IDs
 
 `read_ihydro()` returns `link_id` as text (character) from every layer
@@ -139,13 +164,14 @@ layers
 #> 10  stream_links_attr     Table      hydro
 #> 11 stream_points_attr     Table      hydro
 #> 12   flowdir_settings     Table       meta
-#> 13        site_id_col     Table       meta
-#> 14   unnest_catchment     Table       meta
-#> 15     Subbasins_poly    Vector      hydro
-#> 16       stream_lines    Vector      hydro
-#> 17       stream_links    Vector      hydro
-#> 18      stream_points    Vector      hydro
-#> 19         DEM_Extent    Vector       meta
+#> 13    ihydro_versions     Table       meta
+#> 14        site_id_col     Table       meta
+#> 15   unnest_catchment     Table       meta
+#> 16     Subbasins_poly    Vector      hydro
+#> 17       stream_lines    Vector      hydro
+#> 18       stream_links    Vector      hydro
+#> 19      stream_points    Vector      hydro
+#> 20         DEM_Extent    Vector       meta
 layers[layers$data_group == "hydro", ]
 #>            layer_name data_type data_group
 #> 1             dem_raw    Raster      hydro
@@ -157,10 +183,10 @@ layers[layers$data_group == "hydro", ]
 #> 7  dem_streams_d8_sub    Raster      hydro
 #> 10  stream_links_attr     Table      hydro
 #> 11 stream_points_attr     Table      hydro
-#> 15     Subbasins_poly    Vector      hydro
-#> 16       stream_lines    Vector      hydro
-#> 17       stream_links    Vector      hydro
-#> 18      stream_points    Vector      hydro
+#> 16     Subbasins_poly    Vector      hydro
+#> 17       stream_lines    Vector      hydro
+#> 18       stream_links    Vector      hydro
+#> 19      stream_points    Vector      hydro
 
 # A raster, a vector layer and a table
 flow_accumulation <- read_ihydro(hydro, "dem_accum_d8")

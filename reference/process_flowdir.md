@@ -24,6 +24,10 @@ process_flowdir(
   burn_slope_shape = 2,
   stream_heads = NULL,
   virtual_dist = NULL,
+  stream_keep_thresh = NULL,
+  chunk_size = 250,
+  stream_keep_burnbuff = 25,
+  stream_keep_dembuff = 1,
   min_length = NULL,
   depression_corr = c("fill", "breach", "breach_least_cost", "none"),
   breach_dist = NULL,
@@ -31,8 +35,7 @@ process_flowdir(
   return_products = FALSE,
   temp_dir = NULL,
   compress = FALSE,
-  verbose = FALSE,
-  ...
+  verbose = FALSE
 )
 ```
 
@@ -98,6 +101,33 @@ process_flowdir(
   and `burn_streams`: distance from the mapped streams, in meters,
   beyond which a traced stream cell is a virtual stream.
 
+- stream_keep_thresh:
+
+  Numeric in (0, 1\], or `NULL` (default) to keep all DEM-derived
+  streams. The overlap with `burn_streams` that a piece of a DEM-derived
+  stream must exceed to be kept. Needs `burn_streams`, and cannot be
+  used with `stream_heads`. See the section on trimming.
+
+- chunk_size:
+
+  Numeric. Only used with `stream_keep_thresh`: length, in meters, of
+  the pieces each DEM-derived stream link is cut into before its overlap
+  with `burn_streams` is measured. Smaller pieces trim links more
+  precisely; a piece is never shorter than one cell. Default 250.
+
+- stream_keep_burnbuff:
+
+  Numeric. Only used with `stream_keep_thresh`: half-width, in meters,
+  of the buffer around `burn_streams` that a DEM-derived stream must
+  fall into to count as overlapping. Larger values tolerate more
+  positional error in `burn_streams`. Default 25.
+
+- stream_keep_dembuff:
+
+  Numeric. Only used with `stream_keep_thresh`: half-width, in meters,
+  of the buffer around each DEM-derived stream piece; its share inside
+  the `burn_streams` buffer is the piece's overlap. Default 1.
+
 - min_length:
 
   Numeric, or `NULL` (default) to keep all streams. First order
@@ -151,12 +181,6 @@ process_flowdir(
 
   Logical. If `TRUE`, progress messages are printed. Default `FALSE`.
 
-- ...:
-
-  Deprecated arguments: `stream_keep_thresh`, `chunk_size`,
-  `stream_keep_burnbuff` and `stream_keep_dembuff`. See the section on
-  trimming.
-
 ## Value
 
 An `ihydro` object: a list whose element `outfile` is the path of the
@@ -178,24 +202,33 @@ The GeoPackage holds the rasters
 - `dem_streams_d8`: the streams extracted with `threshold`, or traced
   from `stream_heads` (less those shorter than `min_length`);
 
-- `dem_streams_d8_sub`: the streams the network is built from: the same
-  as `dem_streams_d8` (unless the deprecated trimming was used);
+- `dem_streams_d8_sub`: the streams the network is built from. Without
+  `stream_keep_thresh`, the same as `dem_streams_d8`; with it, the
+  streams kept by the trimming and the virtual streams that connect
+  them;
 
-- `dem_streams_d8_virtual`: only for streams traced from `stream_heads`
-  with `burn_streams`: the virtual stream cells of `dem_streams_d8_sub`
-  (1; `NA` elsewhere);
+- `dem_streams_d8_virtual`: only with `stream_keep_thresh`, or for
+  streams traced from `stream_heads` with `burn_streams`: the virtual
+  stream cells of `dem_streams_d8_sub` (1; `NA` elsewhere);
 
-  the polygon `DEM_Extent`, and the table `flowdir_settings` (`setting`,
-  `value`).
+  the polygon `DEM_Extent`, and the tables `flowdir_settings`
+  (`setting`, `value`) and `ihydro_versions` (see
+  [`ihydro_layers()`](https://p-schaefer.github.io/ihydro/reference/ihydro-access.md)).
 
 ## Details
 
 The steps, in order: stream burning (with `burn_streams`), depression
 correction (`depression_corr`), D8 flow direction and flow accumulation,
 and the streams, which start either where the flow accumulation reaches
-`threshold` or at given stream heads (`stream_heads`). The settings that
-were used, including those that were estimated, are stored in the table
-`flowdir_settings`.
+`threshold` or at given stream heads (`stream_heads`). The streams from
+`threshold` can be trimmed to the mapped ones (`stream_keep_thresh`).
+
+The settings that were used, including those that were estimated, are
+stored in the table `flowdir_settings`. Of a `burn_streams` file it has
+the name only, not the folder. Its row `network_fingerprint` identifies
+the flow directions and the streams: with it,
+[`fasttrib_points()`](https://p-schaefer.github.io/ihydro/reference/fasttrib_points.md)
+can tell the weights of this network from those of another.
 
 [`check_streams()`](https://p-schaefer.github.io/ihydro/reference/check_streams.md)
 reports the problems of a mapped stream layer before it is used here,
@@ -308,14 +341,47 @@ flagged by
 [`generate_vectors()`](https://p-schaefer.github.io/ihydro/reference/generate_vectors.md)
 in its outputs.
 
-## Trimming to mapped streams (deprecated)
+## Trimming to mapped streams
 
-`stream_keep_thresh`, `chunk_size`, `stream_keep_burnbuff` and
-`stream_keep_dembuff`, which trimmed the streams extracted with
-`threshold` to those that follow `burn_streams`, are deprecated in
-favour of `stream_heads = "burn_streams"`. They are still accepted in
-`...`, with a warning, and work as before; see
-[`vignette("stream-keep")`](https://p-schaefer.github.io/ihydro/articles/stream-keep.md).
+With `stream_keep_thresh`, the streams extracted with `threshold` are
+trimmed to those that follow `burn_streams`, and `dem_streams_d8_sub`
+holds what is kept. It works with every `burn_method`, but not with
+`stream_heads`, whose streams already have the extent of the mapped
+ones.
+
+Each stream link of `dem_streams_d8` is cut into pieces of equal length,
+as close to `chunk_size` meters as the length of the link allows (a link
+shorter than 1.5 times `chunk_size` is one piece). A piece's overlap is
+the share of its `stream_keep_dembuff` buffer that lies inside the
+`stream_keep_burnbuff` buffer of `burn_streams`. Each link is trimmed
+from its upstream end up to the first piece whose overlap exceeds
+`stream_keep_thresh`; that piece and everything downstream of it on the
+link are kept. Links without such a piece are dropped. Only use this
+when `burn_streams` is accurate, and burned so that the extracted
+streams line up with it.
+
+Trimming changes only which cells count as streams. Flow direction, flow
+accumulation and the catchments derived from them are those of the DEM,
+as without trimming:
+
+- Where a whole tributary is trimmed away, the stream it joined has no
+  confluence there any more. The links above and below the former
+  confluence become one link, and its subbasin includes the area of the
+  trimmed tributary.
+
+- Where a stretch is trimmed away *below* a kept one (mapped streams
+  interrupted by infiltration or buried in urban areas, or mapped a
+  little off the DEM valley), the water of the kept stretch still
+  follows its D8 flow path. That path, down to the next kept stream or
+  to the edge of the DEM, is put back into `dem_streams_d8_sub` as a
+  *virtual* stream, so the network is never cut into separate parts. The
+  virtual cells are recorded in `dem_streams_d8_virtual`, and
+  [`generate_vectors()`](https://p-schaefer.github.io/ihydro/reference/generate_vectors.md)
+  flags them in its outputs.
+
+See
+[`vignette("stream-keep")`](https://p-schaefer.github.io/ihydro/articles/stream-keep.md)
+for a worked example.
 
 ## See also
 
@@ -346,26 +412,29 @@ flowdir <- process_flowdir(
 )
 
 ihydro_layers(flowdir)
-#>           layer_name data_type data_group
-#> 1            dem_raw    Raster      hydro
-#> 2          dem_final    Raster      hydro
-#> 3             dem_d8    Raster      hydro
-#> 4       dem_accum_d8    Raster      hydro
-#> 5   dem_accum_d8_sca    Raster      hydro
-#> 6     dem_streams_d8    Raster      hydro
-#> 7 dem_streams_d8_sub    Raster      hydro
-#> 8   flowdir_settings     Table       meta
-#> 9         DEM_Extent    Vector       meta
+#>            layer_name data_type data_group
+#> 1             dem_raw    Raster      hydro
+#> 2           dem_final    Raster      hydro
+#> 3              dem_d8    Raster      hydro
+#> 4        dem_accum_d8    Raster      hydro
+#> 5    dem_accum_d8_sca    Raster      hydro
+#> 6      dem_streams_d8    Raster      hydro
+#> 7  dem_streams_d8_sub    Raster      hydro
+#> 8    flowdir_settings     Table       meta
+#> 9     ihydro_versions     Table       meta
+#> 10         DEM_Extent    Vector       meta
 read_ihydro(flowdir, "flowdir_settings") # with what the burn carved
-#> # A tibble: 6 × 2
-#>   setting           value            
-#>   <chr>             <chr>            
-#> 1 burn_method       carve            
-#> 2 depression_corr   breach           
-#> 3 burn_carved_share 0.751066560299677
-#> 4 burn_carved_mean  1.57290891212463 
-#> 5 burn_carved_max   18.2183413394523 
-#> 6 threshold         1000             
+#> # A tibble: 8 × 2
+#>   setting             value            
+#>   <chr>               <chr>            
+#> 1 burn_streams        <SpatVector>     
+#> 2 burn_method         carve            
+#> 3 depression_corr     breach           
+#> 4 burn_carved_share   0.751066560299677
+#> 5 burn_carved_mean    1.57290891212463 
+#> 6 burn_carved_max     18.2183413394523 
+#> 7 threshold           1000             
+#> 8 network_fingerprint cefhdkjelmhb     
 
 # The stream cells over the flow accumulation (log10 of the upstream cells)
 plot(flowdir, background = "dem_accum_d8")
@@ -387,5 +456,22 @@ assess_streams(traced, ex_data("streams.shp"))
 #> Change of the DEM (burn and depression correction)
 #> • Cells changed: 11%; mean change 0.161
 #> • Largest: lowered by 18.7, raised by 1.92
+
+# Keep only the streams from `threshold` that follow the mapped streams
+trimmed <- process_flowdir(
+  dem = ex_data("elev_ned_30m.tif"),
+  threshold = 100L,
+  burn_streams = ex_data("streams.shp"),
+  stream_keep_thresh = 0.5,
+  output_filename = tempfile(fileext = ".gpkg")
+)
+summary(trimmed) # with the length of the virtual streams
+#> <ihydro> /tmp/Rtmp2zu2dl/file21c9550cda7f.gpkg (2.6 MB)
+#> Grid
+#>   Cells              500 x 450
+#>   Resolution         30 x 30
+#>   CRS                Lambert Conformal Conic
+#> Steps run
+#>                      flow direction
 # }
 ```

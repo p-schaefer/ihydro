@@ -114,7 +114,7 @@ The layers describe the links in different ways:
 | Layer | One row per | Geometry |
 |----|----|----|
 | `stream_lines` | link | the link’s line |
-| `stream_lines_virtual` | link with virtual stream cells | the line along those cells (only in networks with virtual streams: those traced from `stream_heads` with `burn_streams`, or trimmed with the deprecated `stream_keep_thresh`; see [`process_flowdir()`](https://p-schaefer.github.io/ihydro/reference/process_flowdir.md)) |
+| `stream_lines_virtual` | link with virtual stream cells | the line along those cells (only in networks with virtual streams: those traced from `stream_heads` with `burn_streams`, or trimmed with `stream_keep_thresh`; see [`process_flowdir()`](https://p-schaefer.github.io/ihydro/reference/process_flowdir.md) and [`vignette("stream-keep")`](https://p-schaefer.github.io/ihydro/articles/stream-keep.md)) |
 | `stream_links` | link | the link’s **pour point**: its downstream-most stream cell |
 | `stream_points` | stream cell | the cell centre |
 | `Subbasins_poly` | link | the **subbasin**: the area draining directly to the link, not through another link |

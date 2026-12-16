@@ -111,7 +111,8 @@ in the <code>loi_meta</code> table), or <code>NULL</code> (default) for all.</p>
 
 <dt id="arg-idw-file">iDW_file<a class="anchor" aria-label="anchor" href="#arg-idw-file"></a></dt>
 <dd><p>The weights: an <code>ihydro</code> object or the path of a GeoPackage
-from <code><a href="prep_weights.html">prep_weights()</a></code>. With <code>NULL</code> (default), the weights needed for the
+from <code><a href="prep_weights.html">prep_weights()</a></code>, made from the network of <code>input</code>; weights of another
+network are an error. With <code>NULL</code> (default), the weights needed for the
 targets are computed in a temporary file.</p></dd>
 
 
@@ -190,8 +191,8 @@ scheme and statistic, named</p><ul><li><p><code>&lt;layer&gt;_&lt;scheme&gt;_&lt
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>The function</p><ol><li><p>checks the LOI layers against the DEM, and resolves the targets
 (<code>sample_points</code>, <code>link_id</code>);</p></li>
-<li><p>checks the weights in <code>iDW_file</code>, or computes them in a temporary file
-with <code><a href="prep_weights.html">prep_weights()</a></code>;</p></li>
+<li><p>checks that the weights in <code>iDW_file</code> are those of the network and the
+targets, or computes them in a temporary file with <code><a href="prep_weights.html">prep_weights()</a></code>;</p></li>
 <li><p>sums the cell values (and weighted values) of every layer per subbasin,
 and adds them up over each target's upstream subbasins. Outlet-targeted
 weights (iFLO, HAiFLO) are processed one unnested group at a time, on

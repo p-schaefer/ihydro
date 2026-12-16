@@ -160,25 +160,26 @@ loi <- process_loi(
 )
 
 ihydro_layers(loi)
-#>       layer_name data_type data_group
-#> 1  GEO_NAME_CZam    Raster        loi
-#> 2  GEO_NAME_CZbg    Raster        loi
-#> 3  GEO_NAME_CZfg    Raster        loi
-#> 4   GEO_NAME_CZg    Raster        loi
-#> 5  GEO_NAME_CZig    Raster        loi
-#> 6  GEO_NAME_CZlg    Raster        loi
-#> 7  GEO_NAME_CZve    Raster        loi
-#> 8    GEO_NAME_Km    Raster        loi
-#> 9           LC_1    Raster        loi
-#> 10          LC_2    Raster        loi
-#> 11          LC_3    Raster        loi
-#> 12          LC_4    Raster        loi
-#> 13          LC_5    Raster        loi
-#> 14          LC_6    Raster        loi
-#> 15          LC_7    Raster        loi
-#> 16         slope    Raster        loi
-#> 17      loi_meta     Table       meta
-#> 18    DEM_Extent    Vector       meta
+#>         layer_name data_type data_group
+#> 1    GEO_NAME_CZam    Raster        loi
+#> 2    GEO_NAME_CZbg    Raster        loi
+#> 3    GEO_NAME_CZfg    Raster        loi
+#> 4     GEO_NAME_CZg    Raster        loi
+#> 5    GEO_NAME_CZig    Raster        loi
+#> 6    GEO_NAME_CZlg    Raster        loi
+#> 7    GEO_NAME_CZve    Raster        loi
+#> 8      GEO_NAME_Km    Raster        loi
+#> 9             LC_1    Raster        loi
+#> 10            LC_2    Raster        loi
+#> 11            LC_3    Raster        loi
+#> 12            LC_4    Raster        loi
+#> 13            LC_5    Raster        loi
+#> 14            LC_6    Raster        loi
+#> 15            LC_7    Raster        loi
+#> 16           slope    Raster        loi
+#> 17 ihydro_versions     Table       meta
+#> 18        loi_meta     Table       meta
+#> 19      DEM_Extent    Vector       meta
 read_ihydro(loi, "loi_meta")
 #> # A tibble: 16 × 3
 #>    loi_lyr_nms loi_var_nms   loi_type

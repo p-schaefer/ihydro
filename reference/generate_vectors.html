@@ -146,7 +146,7 @@ WhiteboxTools are compressed. Default <code>FALSE</code>.</p></dd>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>The <code>ihydro</code> object <code>input</code>. Its GeoPackage gains the layers</p><ul><li><p><code>stream_lines</code>: one line per link, with <code>link_id</code>;</p></li>
-<li><p><code>stream_lines_virtual</code>: only for trimmed networks with virtual streams:
+<li><p><code>stream_lines_virtual</code>: only for networks with virtual streams:
 the lines along the virtual cells, one per link that has any, with
 <code>link_id</code> and <code>virt_lngth</code>;</p></li>
 <li><p><code>stream_links</code>: the pour point (downstream-most cell) of every link, with
@@ -201,12 +201,12 @@ are replaced by their centroid.</p>
 (<code>stream_heads</code> with <code>burn_streams</code> in <code><a href="process_flowdir.html">process_flowdir()</a></code>), the network
 can contain <em>virtual</em> streams: stretches of the D8 flow paths that are away
 from every mapped stream, where a flow path leaves the mapped stream,
-crosses a gap in the mapping, or runs on below its end. (In networks
-trimmed with the deprecated <code>stream_keep_thresh</code>, they are the flow paths
-that connect a kept stream to the next kept stream below it.) They are part
-of the network like any other stream cell, so links, stream orders,
-lengths, subbasins and distances include them, and they are flagged in the
-outputs:</p><ul><li><p><code>stream_points_attr$virtual</code> is 1 for a virtual stream cell and 0
+crosses a gap in the mapping, or runs on below its end. In networks
+trimmed to mapped streams (<code>stream_keep_thresh</code>), they are the flow paths
+that connect a kept stream to the next kept stream below it, or to the edge
+of the DEM. They are part of the network like any other stream cell, so
+links, stream orders, lengths, subbasins and distances include them, and
+they are flagged in the outputs:</p><ul><li><p><code>stream_points_attr$virtual</code> is 1 for a virtual stream cell and 0
 otherwise;</p></li>
 <li><p><code>stream_links_attr$virt_lngth</code> is the length of the virtual part of each
 link, in the units of <code>link_lngth</code> (0 for a link without virtual cells,
@@ -254,14 +254,15 @@ the next one, and <code><a href="process_hydrology.html">process_hydrology()</a>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 8   stream_links_attr     Table         hydro</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 9  stream_points_attr     Table         hydro</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 10   flowdir_settings     Table          meta</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 11        site_id_col     Table          meta</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 12     Subbasins_poly    Vector         hydro</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 13       stream_lines    Vector         hydro</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 14       stream_links    Vector         hydro</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 15      stream_points    Vector         hydro</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 16         DEM_Extent    Vector          meta</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 17    original_points    Vector sample_points</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 18     snapped_points    Vector sample_points</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 11    ihydro_versions     Table          meta</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 12        site_id_col     Table          meta</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 13     Subbasins_poly    Vector         hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 14       stream_lines    Vector         hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 15       stream_links    Vector         hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 16      stream_points    Vector         hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 17         DEM_Extent    Vector          meta</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 18    original_points    Vector sample_points</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 19     snapped_points    Vector sample_points</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="fu">sf</span><span class="fu">::</span><span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_geometry.html" class="external-link">st_geometry</a></span><span class="op">(</span><span class="fu"><a href="ihydro-access.html">read_ihydro</a></span><span class="op">(</span><span class="va">network</span>, <span class="st">"Subbasins_poly"</span><span class="op">)</span><span class="op">)</span>, border <span class="op">=</span> <span class="st">"grey70"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="fu">sf</span><span class="fu">::</span><span class="fu"><a href="https://r-spatial.github.io/sf/reference/st_geometry.html" class="external-link">st_geometry</a></span><span class="op">(</span><span class="fu"><a href="ihydro-access.html">read_ihydro</a></span><span class="op">(</span><span class="va">network</span>, <span class="st">"stream_lines"</span><span class="op">)</span><span class="op">)</span>, col <span class="op">=</span> <span class="st">"blue"</span>, add <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>

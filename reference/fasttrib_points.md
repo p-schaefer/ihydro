@@ -58,9 +58,10 @@ fasttrib_points(
 - iDW_file:
 
   The weights: an `ihydro` object or the path of a GeoPackage from
-  [`prep_weights()`](https://p-schaefer.github.io/ihydro/reference/prep_weights.md).
-  With `NULL` (default), the weights needed for the targets are computed
-  in a temporary file.
+  [`prep_weights()`](https://p-schaefer.github.io/ihydro/reference/prep_weights.md),
+  made from the network of `input`; weights of another network are an
+  error. With `NULL` (default), the weights needed for the targets are
+  computed in a temporary file.
 
 - sample_points:
 
@@ -147,8 +148,8 @@ The function
 1.  checks the LOI layers against the DEM, and resolves the targets
     (`sample_points`, `link_id`);
 
-2.  checks the weights in `iDW_file`, or computes them in a temporary
-    file with
+2.  checks that the weights in `iDW_file` are those of the network and
+    the targets, or computes them in a temporary file with
     [`prep_weights()`](https://p-schaefer.github.io/ihydro/reference/prep_weights.md);
 
 3.  sums the cell values (and weighted values) of every layer per

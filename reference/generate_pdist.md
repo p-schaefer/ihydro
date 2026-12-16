@@ -55,7 +55,12 @@ The `ihydro` object `input`. Its GeoPackage gains the tables
   `prop_shared_catchment` and `prop_shared_logcatchment`;
 
 - `funcon_pwise_dist`: the flow-unconnected pairs, with the same
-  columns.
+  columns;
+
+- `pdist_settings`: the `position` and `pwise_all_links` the distances
+  were computed with.
+
+  Running the function again replaces them.
 
 ## Details
 

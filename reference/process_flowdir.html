@@ -76,6 +76,10 @@ of the hydrology workflow; <code><a href="process_hydrology.html">process_hydrol
 <span>  burn_slope_shape <span class="op">=</span> <span class="fl">2</span>,</span>
 <span>  stream_heads <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  virtual_dist <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  stream_keep_thresh <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  chunk_size <span class="op">=</span> <span class="fl">250</span>,</span>
+<span>  stream_keep_burnbuff <span class="op">=</span> <span class="fl">25</span>,</span>
+<span>  stream_keep_dembuff <span class="op">=</span> <span class="fl">1</span>,</span>
 <span>  min_length <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  depression_corr <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"fill"</span>, <span class="st">"breach"</span>, <span class="st">"breach_least_cost"</span>, <span class="st">"none"</span><span class="op">)</span>,</span>
 <span>  breach_dist <span class="op">=</span> <span class="cn">NULL</span>,</span>
@@ -83,8 +87,7 @@ of the hydrology workflow; <code><a href="process_hydrology.html">process_hydrol
 <span>  return_products <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  temp_dir <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  compress <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  verbose <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  <span class="va">...</span></span>
+<span>  verbose <span class="op">=</span> <span class="cn">FALSE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -154,6 +157,34 @@ where the streams start.</p></dd>
 meters, beyond which a traced stream cell is a virtual stream.</p></dd>
 
 
+<dt id="arg-stream-keep-thresh">stream_keep_thresh<a class="anchor" aria-label="anchor" href="#arg-stream-keep-thresh"></a></dt>
+<dd><p>Numeric in (0, 1], or <code>NULL</code> (default) to keep
+all DEM-derived streams. The overlap with <code>burn_streams</code> that a piece of a
+DEM-derived stream must exceed to be kept. Needs <code>burn_streams</code>, and
+cannot be used with <code>stream_heads</code>. See the section on trimming.</p></dd>
+
+
+<dt id="arg-chunk-size">chunk_size<a class="anchor" aria-label="anchor" href="#arg-chunk-size"></a></dt>
+<dd><p>Numeric. Only used with <code>stream_keep_thresh</code>: length, in
+meters, of the pieces each DEM-derived stream link is cut into before its
+overlap with <code>burn_streams</code> is measured. Smaller pieces trim links more
+precisely; a piece is never shorter than one cell. Default 250.</p></dd>
+
+
+<dt id="arg-stream-keep-burnbuff">stream_keep_burnbuff<a class="anchor" aria-label="anchor" href="#arg-stream-keep-burnbuff"></a></dt>
+<dd><p>Numeric. Only used with <code>stream_keep_thresh</code>:
+half-width, in meters, of the buffer around <code>burn_streams</code> that a
+DEM-derived stream must fall into to count as overlapping. Larger values
+tolerate more positional error in <code>burn_streams</code>. Default 25.</p></dd>
+
+
+<dt id="arg-stream-keep-dembuff">stream_keep_dembuff<a class="anchor" aria-label="anchor" href="#arg-stream-keep-dembuff"></a></dt>
+<dd><p>Numeric. Only used with <code>stream_keep_thresh</code>:
+half-width, in meters, of the buffer around each DEM-derived stream
+piece; its share inside the <code>burn_streams</code> buffer is the piece's overlap.
+Default 1.</p></dd>
+
+
 <dt id="arg-min-length">min_length<a class="anchor" aria-label="anchor" href="#arg-min-length"></a></dt>
 <dd><p>Numeric, or <code>NULL</code> (default) to keep all streams. First
 order tributaries shorter than this, in meters, are removed
@@ -206,12 +237,6 @@ WhiteboxTools are compressed. Default <code>FALSE</code>.</p></dd>
 <dd><p>Logical. If <code>TRUE</code>, progress messages are printed. Default
 <code>FALSE</code>.</p></dd>
 
-
-<dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
-<dd><p>Deprecated arguments: <code>stream_keep_thresh</code>, <code>chunk_size</code>,
-<code>stream_keep_burnbuff</code> and <code>stream_keep_dembuff</code>. See the section on
-trimming.</p></dd>
-
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -224,22 +249,27 @@ the GeoPackage (see <code><a href="ihydro-access.html">as.ihydro()</a></code>). 
 area;</p></li>
 <li><p><code>dem_streams_d8</code>: the streams extracted with <code>threshold</code>, or traced from
 <code>stream_heads</code> (less those shorter than <code>min_length</code>);</p></li>
-<li><p><code>dem_streams_d8_sub</code>: the streams the network is built from: the same as
-<code>dem_streams_d8</code> (unless the deprecated trimming was used);</p></li>
-<li><p><code>dem_streams_d8_virtual</code>: only for streams traced from <code>stream_heads</code>
-with <code>burn_streams</code>: the virtual stream cells of <code>dem_streams_d8_sub</code>
-(1; <code>NA</code> elsewhere);</p>
-<p>the polygon <code>DEM_Extent</code>, and the table <code>flowdir_settings</code> (<code>setting</code>,
-<code>value</code>).</p></li>
+<li><p><code>dem_streams_d8_sub</code>: the streams the network is built from. Without
+<code>stream_keep_thresh</code>, the same as <code>dem_streams_d8</code>; with it, the streams
+kept by the trimming and the virtual streams that connect them;</p></li>
+<li><p><code>dem_streams_d8_virtual</code>: only with <code>stream_keep_thresh</code>, or for streams
+traced from <code>stream_heads</code> with <code>burn_streams</code>: the virtual stream cells
+of <code>dem_streams_d8_sub</code> (1; <code>NA</code> elsewhere);</p>
+<p>the polygon <code>DEM_Extent</code>, and the tables <code>flowdir_settings</code> (<code>setting</code>,
+<code>value</code>) and <code>ihydro_versions</code> (see <code><a href="ihydro-access.html">ihydro_layers()</a></code>).</p></li>
 </ul></div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>The steps, in order: stream burning (with <code>burn_streams</code>), depression
 correction (<code>depression_corr</code>), D8 flow direction and flow accumulation,
 and the streams, which start either where the flow accumulation reaches
-<code>threshold</code> or at given stream heads (<code>stream_heads</code>). The settings that
-were used, including those that were estimated, are stored in the table
-<code>flowdir_settings</code>.</p>
+<code>threshold</code> or at given stream heads (<code>stream_heads</code>). The streams from
+<code>threshold</code> can be trimmed to the mapped ones (<code>stream_keep_thresh</code>).</p>
+<p>The settings that were used, including those that were estimated, are stored
+in the table <code>flowdir_settings</code>. Of a <code>burn_streams</code> file it has the name
+only, not the folder. Its row <code>network_fingerprint</code> identifies the flow
+directions and the streams: with it, <code><a href="fasttrib_points.html">fasttrib_points()</a></code> can tell the weights
+of this network from those of another.</p>
 <p><code><a href="check_streams.html">check_streams()</a></code> reports the problems of a mapped stream layer before it
 is used here, and <code><a href="assess_streams.html">assess_streams()</a></code> measures how well the derived streams
 follow it.</p>
@@ -338,14 +368,38 @@ other stream, are recorded in <code>dem_streams_d8_virtual</code>, and are flagg
 <code><a href="generate_vectors.html">generate_vectors()</a></code> in its outputs.</p>
     </div>
     <div class="section level2">
-    <h2 id="trimming-to-mapped-streams-deprecated-">Trimming to mapped streams (deprecated)<a class="anchor" aria-label="anchor" href="#trimming-to-mapped-streams-deprecated-"></a></h2>
+    <h2 id="trimming-to-mapped-streams">Trimming to mapped streams<a class="anchor" aria-label="anchor" href="#trimming-to-mapped-streams"></a></h2>
 
 
-<p><code>stream_keep_thresh</code>, <code>chunk_size</code>, <code>stream_keep_burnbuff</code> and
-<code>stream_keep_dembuff</code>, which trimmed the streams extracted with <code>threshold</code>
-to those that follow <code>burn_streams</code>, are deprecated in favour of
-<code>stream_heads = "burn_streams"</code>. They are still accepted in <code>...</code>, with a
-warning, and work as before; see <code><a href="../articles/stream-keep.html">vignette("stream-keep")</a></code>.</p>
+<p>With <code>stream_keep_thresh</code>, the streams extracted with <code>threshold</code> are
+trimmed to those that follow <code>burn_streams</code>, and <code>dem_streams_d8_sub</code> holds
+what is kept. It works with every <code>burn_method</code>, but not with
+<code>stream_heads</code>, whose streams already have the extent of the mapped ones.</p>
+<p>Each stream link of <code>dem_streams_d8</code> is cut into pieces of equal length, as
+close to <code>chunk_size</code> meters as the length of the link allows (a link
+shorter than 1.5 times <code>chunk_size</code> is one piece). A piece's overlap is the
+share of its <code>stream_keep_dembuff</code> buffer that lies inside the
+<code>stream_keep_burnbuff</code> buffer of <code>burn_streams</code>. Each link is trimmed from
+its upstream end up to the first piece whose overlap exceeds
+<code>stream_keep_thresh</code>; that piece and everything downstream of it on the
+link are kept. Links without such a piece are dropped. Only use this when
+<code>burn_streams</code> is accurate, and burned so that the extracted streams line
+up with it.</p>
+<p>Trimming changes only which cells count as streams. Flow direction, flow
+accumulation and the catchments derived from them are those of the DEM, as
+without trimming:</p><ul><li><p>Where a whole tributary is trimmed away, the stream it joined has no
+confluence there any more. The links above and below the former
+confluence become one link, and its subbasin includes the area of the
+trimmed tributary.</p></li>
+<li><p>Where a stretch is trimmed away <em>below</em> a kept one (mapped streams
+interrupted by infiltration or buried in urban areas, or mapped a little
+off the DEM valley), the water of the kept stretch still follows its D8
+flow path. That path, down to the next kept stream or to the edge of the
+DEM, is put back into <code>dem_streams_d8_sub</code> as a <em>virtual</em> stream, so the
+network is never cut into separate parts. The virtual cells are recorded
+in <code>dem_streams_d8_virtual</code>, and <code><a href="generate_vectors.html">generate_vectors()</a></code> flags them in its
+outputs.</p></li>
+</ul><p>See <code><a href="../articles/stream-keep.html">vignette("stream-keep")</a></code> for a worked example.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -367,26 +421,29 @@ warning, and work as before; see <code><a href="../articles/stream-keep.html">vi
 <span class="r-in"><span><span class="op">)</span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="fu"><a href="ihydro-access.html">ihydro_layers</a></span><span class="op">(</span><span class="va">flowdir</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>           layer_name data_type data_group</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1            dem_raw    Raster      hydro</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2          dem_final    Raster      hydro</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3             dem_d8    Raster      hydro</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4       dem_accum_d8    Raster      hydro</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5   dem_accum_d8_sca    Raster      hydro</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6     dem_streams_d8    Raster      hydro</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 7 dem_streams_d8_sub    Raster      hydro</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 8   flowdir_settings     Table       meta</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 9         DEM_Extent    Vector       meta</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>            layer_name data_type data_group</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1             dem_raw    Raster      hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2           dem_final    Raster      hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3              dem_d8    Raster      hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4        dem_accum_d8    Raster      hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5    dem_accum_d8_sca    Raster      hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6      dem_streams_d8    Raster      hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 7  dem_streams_d8_sub    Raster      hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 8    flowdir_settings     Table       meta</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 9     ihydro_versions     Table       meta</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 10         DEM_Extent    Vector       meta</span>
 <span class="r-in"><span><span class="fu"><a href="ihydro-access.html">read_ihydro</a></span><span class="op">(</span><span class="va">flowdir</span>, <span class="st">"flowdir_settings"</span><span class="op">)</span> <span class="co"># with what the burn carved</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A tibble: 6 × 2</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   setting           value            </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>             <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>            </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">1</span> burn_method       carve            </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">2</span> depression_corr   breach           </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">3</span> burn_carved_share 0.751066560299677</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">4</span> burn_carved_mean  1.57290891212463 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">5</span> burn_carved_max   18.2183413394523 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">6</span> threshold         1000             </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A tibble: 8 × 2</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   setting             value            </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>               <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>            </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">1</span> burn_streams        &lt;SpatVector&gt;     </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">2</span> burn_method         carve            </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">3</span> depression_corr     breach           </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">4</span> burn_carved_share   0.751066560299677</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">5</span> burn_carved_mean    1.57290891212463 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">6</span> burn_carved_max     18.2183413394523 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">7</span> threshold           1000             </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">8</span> network_fingerprint cefhdkjelmhb     </span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># The stream cells over the flow accumulation (log10 of the upstream cells)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">flowdir</span>, background <span class="op">=</span> <span class="st">"dem_accum_d8"</span><span class="op">)</span></span></span>
@@ -408,6 +465,23 @@ warning, and work as before; see <code><a href="../articles/stream-keep.html">vi
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="font-weight: bold;">Change of the DEM</span> (burn and depression correction)</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">•</span> Cells changed: 11%; mean change 0.161</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">•</span> Largest: lowered by 18.7, raised by 1.92</span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Keep only the streams from `threshold` that follow the mapped streams</span></span></span>
+<span class="r-in"><span><span class="va">trimmed</span> <span class="op">&lt;-</span> <span class="fu">process_flowdir</span><span class="op">(</span></span></span>
+<span class="r-in"><span>  dem <span class="op">=</span> <span class="fu"><a href="ex_data.html">ex_data</a></span><span class="op">(</span><span class="st">"elev_ned_30m.tif"</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  threshold <span class="op">=</span> <span class="fl">100L</span>,</span></span>
+<span class="r-in"><span>  burn_streams <span class="op">=</span> <span class="fu"><a href="ex_data.html">ex_data</a></span><span class="op">(</span><span class="st">"streams.shp"</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  stream_keep_thresh <span class="op">=</span> <span class="fl">0.5</span>,</span></span>
+<span class="r-in"><span>  output_filename <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".gpkg"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">trimmed</span><span class="op">)</span> <span class="co"># with the length of the virtual streams</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;ihydro&gt; /tmp/Rtmp2zu2dl/file21c9550cda7f.gpkg (2.6 MB)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Grid</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Cells              500 x 450</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Resolution         30 x 30</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   CRS                Lambert Conformal Conic</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Steps run</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                      flow direction</span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 <span class="r-in"><span></span></span>
 </code></pre></div>

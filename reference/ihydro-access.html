@@ -144,6 +144,21 @@ file when they are needed. <code>as_ihydro()</code> is the same function as
 <li><p><code>meta</code>: metadata (<code>site_id_col</code>, <code>loi_meta</code>, <code>unnest_catchment</code>, ...).</p></li>
 </ul></div>
     <div class="section level2">
+    <h2 id="how-the-layers-were-made">How the layers were made<a class="anchor" aria-label="anchor" href="#how-the-layers-were-made"></a></h2>
+
+
+<p>A GeoPackage stores how its layers were made, in tables of the group <code>meta</code>:</p><ul><li><p><code>ihydro_versions</code>: the versions of ihydro (<code>ihydro</code>) and WhiteboxTools
+(<code>whitebox_tools</code>; <code>NA</code> for a step that does not use it) that ran each step
+(<code>step</code>, the name of the function). A step that is run again replaces its
+row;</p></li>
+<li><p><code>flowdir_settings</code>: the settings of <code><a href="process_flowdir.html">process_flowdir()</a></code>;</p></li>
+<li><p><code>pdist_settings</code>: the settings of <code><a href="generate_pdist.html">generate_pdist()</a></code>;</p></li>
+<li><p><code>loi_meta</code>: the layers made by <code><a href="process_loi.html">process_loi()</a></code>;</p></li>
+<li><p><code>weight_meta</code>: in a weight file, the function and the network that
+<code><a href="prep_weights.html">prep_weights()</a></code> made the weights with.</p></li>
+</ul><p>GeoPackages made by ihydro 0.2.2 and earlier do not have all of them.</p>
+    </div>
+    <div class="section level2">
     <h2 id="link-ids">Link IDs<a class="anchor" aria-label="anchor" href="#link-ids"></a></h2>
 
 
@@ -190,13 +205,14 @@ and some layers, and links split at sampling points have decimals
 <span class="r-out co"><span class="r-pr">#&gt;</span> 10  stream_links_attr     Table      hydro</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 11 stream_points_attr     Table      hydro</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 12   flowdir_settings     Table       meta</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 13        site_id_col     Table       meta</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 14   unnest_catchment     Table       meta</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 15     Subbasins_poly    Vector      hydro</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 16       stream_lines    Vector      hydro</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 17       stream_links    Vector      hydro</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 18      stream_points    Vector      hydro</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 19         DEM_Extent    Vector       meta</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 13    ihydro_versions     Table       meta</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 14        site_id_col     Table       meta</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 15   unnest_catchment     Table       meta</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 16     Subbasins_poly    Vector      hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 17       stream_lines    Vector      hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 18       stream_links    Vector      hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 19      stream_points    Vector      hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 20         DEM_Extent    Vector       meta</span>
 <span class="r-in"><span><span class="va">layers</span><span class="op">[</span><span class="va">layers</span><span class="op">$</span><span class="va">data_group</span> <span class="op">==</span> <span class="st">"hydro"</span>, <span class="op">]</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>            layer_name data_type data_group</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1             dem_raw    Raster      hydro</span>
@@ -208,10 +224,10 @@ and some layers, and links split at sampling points have decimals
 <span class="r-out co"><span class="r-pr">#&gt;</span> 7  dem_streams_d8_sub    Raster      hydro</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 10  stream_links_attr     Table      hydro</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 11 stream_points_attr     Table      hydro</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 15     Subbasins_poly    Vector      hydro</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 16       stream_lines    Vector      hydro</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 17       stream_links    Vector      hydro</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 18      stream_points    Vector      hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 16     Subbasins_poly    Vector      hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 17       stream_lines    Vector      hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 18       stream_links    Vector      hydro</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 19      stream_points    Vector      hydro</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># A raster, a vector layer and a table</span></span></span>
 <span class="r-in"><span><span class="va">flow_accumulation</span> <span class="op">&lt;-</span> <span class="fu">read_ihydro</span><span class="op">(</span><span class="va">hydro</span>, <span class="st">"dem_accum_d8"</span><span class="op">)</span></span></span>

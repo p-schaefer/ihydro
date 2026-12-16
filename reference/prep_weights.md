@@ -60,7 +60,8 @@ prep_weights(
 - inv_function:
 
   Function of the flow distance (in meters) that gives the weight.
-  Default `function(x) (x * 0.001 + 1)^-1`.
+  Default `function(x) (x * 0.001 + 1)^-1`. Its code is stored in the
+  weight file, but not the values of variables it takes from outside.
 
 - return_products:
 
@@ -87,9 +88,17 @@ prep_weights(
 ## Value
 
 An `ihydro` object for the weight file. The GeoPackage holds the weight
-rasters, the tables `weight_targets` (the targets with outlet-targeted
-weights) and `weight_meta` (`inv_function`), and the polygon
-`DEM_Extent`.
+rasters, the polygon `DEM_Extent`, and the tables
+
+- `weight_targets`: the targets with outlet-targeted weights
+  (`link_id`), their group (`unn_group`), and the stream cell they end
+  at (`ID`, as in `stream_points`);
+
+- `weight_meta`: the code of `inv_function`, and the
+  `network_fingerprint` of the network the weights were made from;
+
+- `ihydro_versions`: see
+  [`ihydro_layers()`](https://p-schaefer.github.io/ihydro/reference/ihydro-access.md).
 
 ## Details
 
@@ -125,6 +134,16 @@ catchments of a group that were not requested are `NA` in its raster.
 The targets are listed in the table `weight_targets`, and
 [`fasttrib_points()`](https://p-schaefer.github.io/ihydro/reference/fasttrib_points.md)
 refuses an `iDW_file` that lacks the weights of its targets.
+
+Weights belong to the network they were made from. The file stores which
+one that is, and
+[`fasttrib_points()`](https://p-schaefer.github.io/ihydro/reference/fasttrib_points.md)
+refuses the weights for a network with other flow directions or streams.
+It also refuses the outlet-targeted weights of a sampling point that was
+moved after they were made. The stream-targeted weights do not depend on
+the sampling points, and can still be used after points were added or
+moved. Weight files made by ihydro 0.2.2 and earlier do not store their
+network, and are used without this check.
 
 Weight files made by ihydro 0.0.3 and earlier used a different (and for
 many catchments wrong) iFLO/HAiFLO definition and should be rebuilt.
@@ -168,9 +187,10 @@ ihydro_layers(weights)
 #> 2                       HAiFLS    Raster        iDW
 #> 3   iFLO_unn_groupbpomoelbkhbi    Raster        iDW
 #> 4 HAiFLO_unn_groupbpomoelbkhbi    Raster        iDW
-#> 5                  weight_meta     Table       meta
-#> 6               weight_targets     Table       meta
-#> 7                   DEM_Extent    Vector       meta
+#> 5              ihydro_versions     Table       meta
+#> 6                  weight_meta     Table       meta
+#> 7               weight_targets     Table       meta
+#> 8                   DEM_Extent    Vector       meta
 
 # The stream-targeted weights of the whole DEM
 terra::plot(read_ihydro(weights, "iFLS"))
@@ -181,13 +201,13 @@ terra::plot(read_ihydro(weights, "iFLS"))
 # catchments, each weighted by the flow distance to its own outlet
 targets <- read_ihydro(weights, "weight_targets")
 targets
-#> # A tibble: 4 × 3
-#>     fid link_id unn_group   
-#>   <int> <chr>   <chr>       
-#> 1     1 23.2    bpomoelbkhbi
-#> 2     2 46.1    bpomoelbkhbi
-#> 3     3 73.2    bpomoelbkhbi
-#> 4     4 95.1    bpomoelbkhbi
+#> # A tibble: 4 × 4
+#>     fid link_id unn_group       ID
+#>   <int> <chr>   <chr>        <dbl>
+#> 1     1 23.2    bpomoelbkhbi  1310
+#> 2     2 46.1    bpomoelbkhbi  3357
+#> 3     3 73.2    bpomoelbkhbi  2202
+#> 4     4 95.1    bpomoelbkhbi  1213
 iFLO <- read_ihydro(weights, paste0("iFLO_unn_group", targets$unn_group[1]))
 terra::plot(iFLO)
 sites <- read_ihydro(hydro, "snapped_points")

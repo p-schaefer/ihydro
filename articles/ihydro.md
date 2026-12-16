@@ -99,12 +99,12 @@ hydro_out <- process_hydrology(
 )
 
 hydro_out
-#> <ihydro> /tmp/RtmpcZY8zP/ihydro_get_started/hydrology.gpkg
+#> <ihydro> /tmp/RtmpkkrMIe/ihydro_get_started/hydrology.gpkg
 #>   hydro (13):        dem_raw, dem_final, dem_d8, dem_accum_d8, dem_accum_d8_sca, dem_streams_d8, ... (7 more)
 #>   sample_points (2): original_points, snapped_points
 #>   flow_path (2):     ds_flowpaths, us_flowpaths
 #>   pwise_dist (2):    fcon_pwise_dist, funcon_pwise_dist
-#>   meta (4):          flowdir_settings, site_id_col, unnest_catchment, DEM_Extent
+#>   meta (6):          flowdir_settings, ihydro_versions, pdist_settings, site_id_col, unnest_catchment, DEM_Extent
 #> See summary() for an overview, and read_ihydro() to read a layer.
 ```
 
@@ -117,7 +117,7 @@ gives the size of the network.
 ``` r
 
 summary(hydro_out)
-#> <ihydro> /tmp/RtmpcZY8zP/ihydro_get_started/hydrology.gpkg (25.0 MB)
+#> <ihydro> /tmp/RtmpkkrMIe/ihydro_get_started/hydrology.gpkg (25.0 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30
@@ -168,17 +168,19 @@ ihydro_layers(hydro_out)
 #> 10  stream_links_attr     Table         hydro
 #> 11 stream_points_attr     Table         hydro
 #> 12   flowdir_settings     Table          meta
-#> 13        site_id_col     Table          meta
-#> 14   unnest_catchment     Table          meta
-#> 15    fcon_pwise_dist     Table    pwise_dist
-#> 16  funcon_pwise_dist     Table    pwise_dist
-#> 17     Subbasins_poly    Vector         hydro
-#> 18       stream_lines    Vector         hydro
-#> 19       stream_links    Vector         hydro
-#> 20      stream_points    Vector         hydro
-#> 21         DEM_Extent    Vector          meta
-#> 22    original_points    Vector sample_points
-#> 23     snapped_points    Vector sample_points
+#> 13    ihydro_versions     Table          meta
+#> 14     pdist_settings     Table          meta
+#> 15        site_id_col     Table          meta
+#> 16   unnest_catchment     Table          meta
+#> 17    fcon_pwise_dist     Table    pwise_dist
+#> 18  funcon_pwise_dist     Table    pwise_dist
+#> 19     Subbasins_poly    Vector         hydro
+#> 20       stream_lines    Vector         hydro
+#> 21       stream_links    Vector         hydro
+#> 22      stream_points    Vector         hydro
+#> 23         DEM_Extent    Vector          meta
+#> 24    original_points    Vector sample_points
+#> 25     snapped_points    Vector sample_points
 ```
 
 The maps in the rest of this article are made from layers read this way:
@@ -367,8 +369,9 @@ ihydro_layers(loi)
 #> 15            LC_7    Raster        loi
 #> 16 pontsrc_pontsrc    Raster        loi
 #> 17           slope    Raster        loi
-#> 18        loi_meta     Table       meta
-#> 19      DEM_Extent    Vector       meta
+#> 18 ihydro_versions     Table       meta
+#> 19        loi_meta     Table       meta
+#> 20      DEM_Extent    Vector       meta
 ```
 
 [`fasttrib_points()`](https://p-schaefer.github.io/ihydro/reference/fasttrib_points.md)

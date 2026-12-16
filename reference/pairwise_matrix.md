@@ -116,7 +116,7 @@ reaches that are less alike.
 Distances are in the units of the CRS of the DEM (normally meters), and
 are measured between the points the `position` argument of
 [`generate_pdist()`](https://p-schaefer.github.io/ihydro/reference/generate_pdist.md)
-chose.
+chose (stored in the table `pdist_settings`).
 
 ### Reaches
 

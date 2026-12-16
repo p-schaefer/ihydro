@@ -83,6 +83,9 @@ and
 - `"midpoint"`: every link from half way along it.
 - `"outlet"`: every link from its outlet (pour point).
 
+The table `pdist_settings` has the `position` that the stored distances
+were measured with.
+
 The two tables:
 
 - **Flow-connected pairs** (`fcon_pwise_dist`): `directed_path_length`

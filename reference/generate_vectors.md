@@ -103,9 +103,9 @@ The `ihydro` object `input`. Its GeoPackage gains the layers
 
 - `stream_lines`: one line per link, with `link_id`;
 
-- `stream_lines_virtual`: only for trimmed networks with virtual
-  streams: the lines along the virtual cells, one per link that has any,
-  with `link_id` and `virt_lngth`;
+- `stream_lines_virtual`: only for networks with virtual streams: the
+  lines along the virtual cells, one per link that has any, with
+  `link_id` and `virt_lngth`;
 
 - `stream_links`: the pour point (downstream-most cell) of every link,
   with `link_id`;
@@ -176,11 +176,11 @@ If the streams were traced from the heads of mapped streams
 the network can contain *virtual* streams: stretches of the D8 flow
 paths that are away from every mapped stream, where a flow path leaves
 the mapped stream, crosses a gap in the mapping, or runs on below its
-end. (In networks trimmed with the deprecated `stream_keep_thresh`, they
+end. In networks trimmed to mapped streams (`stream_keep_thresh`), they
 are the flow paths that connect a kept stream to the next kept stream
-below it.) They are part of the network like any other stream cell, so
-links, stream orders, lengths, subbasins and distances include them, and
-they are flagged in the outputs:
+below it, or to the edge of the DEM. They are part of the network like
+any other stream cell, so links, stream orders, lengths, subbasins and
+distances include them, and they are flagged in the outputs:
 
 - `stream_points_attr$virtual` is 1 for a virtual stream cell and 0
   otherwise;
@@ -238,14 +238,15 @@ ihydro_layers(network)
 #> 8   stream_links_attr     Table         hydro
 #> 9  stream_points_attr     Table         hydro
 #> 10   flowdir_settings     Table          meta
-#> 11        site_id_col     Table          meta
-#> 12     Subbasins_poly    Vector         hydro
-#> 13       stream_lines    Vector         hydro
-#> 14       stream_links    Vector         hydro
-#> 15      stream_points    Vector         hydro
-#> 16         DEM_Extent    Vector          meta
-#> 17    original_points    Vector sample_points
-#> 18     snapped_points    Vector sample_points
+#> 11    ihydro_versions     Table          meta
+#> 12        site_id_col     Table          meta
+#> 13     Subbasins_poly    Vector         hydro
+#> 14       stream_lines    Vector         hydro
+#> 15       stream_links    Vector         hydro
+#> 16      stream_points    Vector         hydro
+#> 17         DEM_Extent    Vector          meta
+#> 18    original_points    Vector sample_points
+#> 19     snapped_points    Vector sample_points
 
 plot(sf::st_geometry(read_ihydro(network, "Subbasins_poly")), border = "grey70")
 plot(sf::st_geometry(read_ihydro(network, "stream_lines")), col = "blue", add = TRUE)

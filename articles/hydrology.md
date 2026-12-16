@@ -124,9 +124,9 @@ hydro_out <- process_flowdir(
 
 # Printing the object lists the layers in the GeoPackage
 hydro_out
-#> <ihydro> /tmp/Rtmp3GlTa5/ihydro_hydrology/Processed_Hydrology.gpkg
+#> <ihydro> /tmp/RtmpYm87ip/ihydro_hydrology/Processed_Hydrology.gpkg
 #>   hydro (7): dem_raw, dem_final, dem_d8, dem_accum_d8, dem_accum_d8_sca, dem_streams_d8, ... (1 more)
-#>   meta (2):  flowdir_settings, DEM_Extent
+#>   meta (3):  flowdir_settings, ihydro_versions, DEM_Extent
 #> Also held in this object: dem_raw.tif, dem_final.tif, dem_d8.tif, dem_accum_d8.tif, dem_accum_d8_sca.tif, dem_streams_d8.tif, dem_streams_d8_sub.tif
 #> See summary() for an overview, and read_ihydro() to read a layer.
 ```
@@ -150,20 +150,31 @@ GeoPackage with
 The effect of stream burning is the difference between the conditioned
 and the original DEM: the cells on the mapped streams are lowered where
 the DEM does not already fall along them. The settings that were used,
-and how much was carved, are in the table `flowdir_settings`:
+and how much was carved, are in the table `flowdir_settings`. The table
+`ihydro_versions` has the versions of ihydro and WhiteboxTools that ran
+each step:
 
 ``` r
 
 read_ihydro(hydro_out, "flowdir_settings")
-#> # A tibble: 6 × 2
-#>   setting           value            
-#>   <chr>             <chr>            
-#> 1 burn_method       carve            
-#> 2 depression_corr   breach           
-#> 3 burn_carved_share 0.751066560299677
-#> 4 burn_carved_mean  1.57290891212463 
-#> 5 burn_carved_max   18.2183413394523 
-#> 6 threshold         100
+#> # A tibble: 9 × 2
+#>   setting             value            
+#>   <chr>               <chr>            
+#> 1 burn_streams        <SpatVector>     
+#> 2 burn_method         carve            
+#> 3 depression_corr     breach           
+#> 4 burn_carved_share   0.751066560299677
+#> 5 burn_carved_mean    1.57290891212463 
+#> 6 burn_carved_max     18.2183413394523 
+#> 7 threshold           100              
+#> 8 min_length          10               
+#> 9 network_fingerprint cmdgigjffonp
+
+read_ihydro(hydro_out, "ihydro_versions")
+#> # A tibble: 1 × 3
+#>   step            ihydro whitebox_tools
+#>   <chr>           <chr>  <chr>         
+#> 1 process_flowdir 0.2.3  2.4.0
 ```
 
 ``` r
@@ -199,16 +210,17 @@ made in an earlier R session:
 
 hydro_out_new <- as_ihydro(output_filename_hydro)
 ihydro_layers(hydro_out_new)
-#>           layer_name data_type data_group
-#> 1            dem_raw    Raster      hydro
-#> 2          dem_final    Raster      hydro
-#> 3             dem_d8    Raster      hydro
-#> 4       dem_accum_d8    Raster      hydro
-#> 5   dem_accum_d8_sca    Raster      hydro
-#> 6     dem_streams_d8    Raster      hydro
-#> 7 dem_streams_d8_sub    Raster      hydro
-#> 8   flowdir_settings     Table       meta
-#> 9         DEM_Extent    Vector       meta
+#>            layer_name data_type data_group
+#> 1             dem_raw    Raster      hydro
+#> 2           dem_final    Raster      hydro
+#> 3              dem_d8    Raster      hydro
+#> 4        dem_accum_d8    Raster      hydro
+#> 5    dem_accum_d8_sca    Raster      hydro
+#> 6      dem_streams_d8    Raster      hydro
+#> 7  dem_streams_d8_sub    Raster      hydro
+#> 8    flowdir_settings     Table       meta
+#> 9     ihydro_versions     Table       meta
+#> 10         DEM_Extent    Vector       meta
 ```
 
 ## 2. Stream vectors and subbasins: `generate_vectors()`
@@ -250,14 +262,15 @@ ihydro_layers(hydro_out)
 #> 8   stream_links_attr     Table         hydro
 #> 9  stream_points_attr     Table         hydro
 #> 10   flowdir_settings     Table          meta
-#> 11        site_id_col     Table          meta
-#> 12     Subbasins_poly    Vector         hydro
-#> 13       stream_lines    Vector         hydro
-#> 14       stream_links    Vector         hydro
-#> 15      stream_points    Vector         hydro
-#> 16         DEM_Extent    Vector          meta
-#> 17    original_points    Vector sample_points
-#> 18     snapped_points    Vector sample_points
+#> 11    ihydro_versions     Table          meta
+#> 12        site_id_col     Table          meta
+#> 13     Subbasins_poly    Vector         hydro
+#> 14       stream_lines    Vector         hydro
+#> 15       stream_links    Vector         hydro
+#> 16      stream_points    Vector         hydro
+#> 17         DEM_Extent    Vector          meta
+#> 18    original_points    Vector sample_points
+#> 19     snapped_points    Vector sample_points
 ```
 
 A few columns are used throughout the vector layers:
@@ -309,7 +322,7 @@ plot(hydro_out)
 ``` r
 
 summary(hydro_out)
-#> <ihydro> /tmp/Rtmp3GlTa5/ihydro_hydrology/Processed_Hydrology.gpkg (7.4 MB)
+#> <ihydro> /tmp/RtmpYm87ip/ihydro_hydrology/Processed_Hydrology.gpkg (7.4 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30
@@ -450,17 +463,19 @@ ihydro_layers(hydro_out)
 #> 10  stream_links_attr     Table         hydro
 #> 11 stream_points_attr     Table         hydro
 #> 12   flowdir_settings     Table          meta
-#> 13        site_id_col     Table          meta
-#> 14   unnest_catchment     Table          meta
-#> 15    fcon_pwise_dist     Table    pwise_dist
-#> 16  funcon_pwise_dist     Table    pwise_dist
-#> 17     Subbasins_poly    Vector         hydro
-#> 18       stream_lines    Vector         hydro
-#> 19       stream_links    Vector         hydro
-#> 20      stream_points    Vector         hydro
-#> 21         DEM_Extent    Vector          meta
-#> 22    original_points    Vector sample_points
-#> 23     snapped_points    Vector sample_points
+#> 13    ihydro_versions     Table          meta
+#> 14     pdist_settings     Table          meta
+#> 15        site_id_col     Table          meta
+#> 16   unnest_catchment     Table          meta
+#> 17    fcon_pwise_dist     Table    pwise_dist
+#> 18  funcon_pwise_dist     Table    pwise_dist
+#> 19     Subbasins_poly    Vector         hydro
+#> 20       stream_lines    Vector         hydro
+#> 21       stream_links    Vector         hydro
+#> 22      stream_points    Vector         hydro
+#> 23         DEM_Extent    Vector          meta
+#> 24    original_points    Vector sample_points
+#> 25     snapped_points    Vector sample_points
 
 head(hydro_out$us_flowpaths)
 #> # A tibble: 6 × 2
@@ -575,7 +590,7 @@ hydro_out_sparse <- process_hydrology(
 )
 
 summary(hydro_out_sparse)
-#> <ihydro> /tmp/Rtmp3GlTa5/ihydro_hydrology/Processed_Hydrology_sparse.gpkg (5.3 MB)
+#> <ihydro> /tmp/RtmpYm87ip/ihydro_hydrology/Processed_Hydrology_sparse.gpkg (5.3 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30
@@ -702,16 +717,18 @@ it did:
 ``` r
 
 read_ihydro(burns[["Carving"]], "flowdir_settings")
-#> # A tibble: 7 × 2
-#>   setting           value            
-#>   <chr>             <chr>            
-#> 1 burn_method       carve            
-#> 2 depression_corr   breach           
-#> 3 burn_carved_share 0.751066560299677
-#> 4 burn_carved_mean  1.57290891212463 
-#> 5 burn_carved_max   18.2183413394523 
-#> 6 stream_heads      1603             
-#> 7 virtual_dist      60
+#> # A tibble: 9 × 2
+#>   setting             value            
+#>   <chr>               <chr>            
+#> 1 burn_streams        <SpatVector>     
+#> 2 burn_method         carve            
+#> 3 depression_corr     breach           
+#> 4 burn_carved_share   0.751066560299677
+#> 5 burn_carved_mean    1.57290891212463 
+#> 6 burn_carved_max     18.2183413394523 
+#> 7 stream_heads        1603             
+#> 8 virtual_dist        60               
+#> 9 network_fingerprint akbongfjkgob
 ```
 
 - `burn_carved_share` is the share of the cells on the mapped streams
@@ -730,19 +747,21 @@ The sloped burn was given no width or depth, and estimated them:
 ``` r
 
 read_ihydro(burns[["Sloped burn"]], "flowdir_settings")
-#> # A tibble: 10 × 2
-#>    setting           value            
-#>    <chr>             <chr>            
-#>  1 burn_method       slope            
-#>  2 depression_corr   breach           
-#>  3 burn_slope_dist   90               
-#>  4 burn_slope_depth  2.15756378173828 
-#>  5 burn_slope_shape  2                
-#>  6 burn_carved_share 0.445527383718914
-#>  7 burn_carved_mean  1.41699468600802 
-#>  8 burn_carved_max   18.2183187057076 
-#>  9 stream_heads      1603             
-#> 10 virtual_dist      60
+#> # A tibble: 12 × 2
+#>    setting             value            
+#>    <chr>               <chr>            
+#>  1 burn_streams        <SpatVector>     
+#>  2 burn_method         slope            
+#>  3 depression_corr     breach           
+#>  4 burn_slope_dist     90               
+#>  5 burn_slope_depth    2.15756378173828 
+#>  6 burn_slope_shape    2                
+#>  7 burn_carved_share   0.445527383718914
+#>  8 burn_carved_mean    1.41699468600802 
+#>  9 burn_carved_max     18.2183187057076 
+#> 10 stream_heads        1603             
+#> 11 virtual_dist        60               
+#> 12 network_fingerprint nblccmbgidmo
 ```
 
 - `burn_slope_dist` is three cells, the narrowest slope that reaches
@@ -863,6 +882,7 @@ tmap_arrange(missed("No burn"), missed("Carving"), ncol = 2)
 |----|----|
 | Mapped streams available, any DEM | `burn_streams` alone: carving |
 | The network should have the extent of the mapped streams | add `stream_heads = "burn_streams"`; `threshold` is not needed |
+| Streams from `threshold`, but only where they follow the mapped streams | add `stream_keep_thresh`, see [`vignette("stream-keep")`](https://p-schaefer.github.io/ihydro/articles/stream-keep.md) |
 | The ground beside the mapped streams should drain to them as well | `burn_method = "slope"`; a wider `burn_slope_dist` reaches farther, and the depth is estimated for it |
 | A trench of a known depth along the mapped streams | `burn_depth` (the trench burn), with `burn_slope_dist` and `burn_slope_depth` for a slope around it |
 | Mapped streams only for the stream heads, on a DEM that is trusted | `burn_method = "none"` |

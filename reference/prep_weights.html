@@ -114,7 +114,8 @@ given, the links of either.</p></dd>
 
 <dt id="arg-inv-function">inv_function<a class="anchor" aria-label="anchor" href="#arg-inv-function"></a></dt>
 <dd><p>Function of the flow distance (in meters) that gives
-the weight. Default <code>function(x) (x * 0.001 + 1)^-1</code>.</p></dd>
+the weight. Default <code>function(x) (x * 0.001 + 1)^-1</code>. Its code is stored in
+the weight file, but not the values of variables it takes from outside.</p></dd>
 
 
 <dt id="arg-return-products">return_products<a class="anchor" aria-label="anchor" href="#arg-return-products"></a></dt>
@@ -143,10 +144,13 @@ only if this call created it.</p></dd>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>An <code>ihydro</code> object for the weight file. The GeoPackage holds the
-weight rasters, the tables <code>weight_targets</code> (the targets with
-outlet-targeted weights) and <code>weight_meta</code> (<code>inv_function</code>), and the
-polygon <code>DEM_Extent</code>.</p>
-    </div>
+weight rasters, the polygon <code>DEM_Extent</code>, and the tables</p><ul><li><p><code>weight_targets</code>: the targets with outlet-targeted weights (<code>link_id</code>),
+their group (<code>unn_group</code>), and the stream cell they end at (<code>ID</code>, as in
+<code>stream_points</code>);</p></li>
+<li><p><code>weight_meta</code>: the code of <code>inv_function</code>, and the <code>network_fingerprint</code> of
+the network the weights were made from;</p></li>
+<li><p><code>ihydro_versions</code>: see <code><a href="ihydro-access.html">ihydro_layers()</a></code>.</p></li>
+</ul></div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>The weighting layers follow the definitions of <code><a href="https://rdrr.io/pkg/hydroweight/man/hydroweight.html" class="external-link">hydroweight::hydroweight()</a></code>,
@@ -168,6 +172,13 @@ catchments do not overlap can still be in different groups. The catchments
 of a group that were not requested are <code>NA</code> in its raster. The targets are
 listed in the table <code>weight_targets</code>, and <code><a href="fasttrib_points.html">fasttrib_points()</a></code> refuses an
 <code>iDW_file</code> that lacks the weights of its targets.</p>
+<p>Weights belong to the network they were made from. The file stores which one
+that is, and <code><a href="fasttrib_points.html">fasttrib_points()</a></code> refuses the weights for a network with other
+flow directions or streams. It also refuses the outlet-targeted weights of a
+sampling point that was moved after they were made. The stream-targeted
+weights do not depend on the sampling points, and can still be used after
+points were added or moved. Weight files made by ihydro 0.2.2 and earlier do
+not store their network, and are used without this check.</p>
 <p>Weight files made by ihydro 0.0.3 and earlier used a different (and for
 many catchments wrong) iFLO/HAiFLO definition and should be rebuilt.</p>
     </div>
@@ -209,9 +220,10 @@ a temporary file when it is given none), and
 <span class="r-out co"><span class="r-pr">#&gt;</span> 2                       HAiFLS    Raster        iDW</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 3   iFLO_unn_groupbpomoelbkhbi    Raster        iDW</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 4 HAiFLO_unn_groupbpomoelbkhbi    Raster        iDW</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5                  weight_meta     Table       meta</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6               weight_targets     Table       meta</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 7                   DEM_Extent    Vector       meta</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5              ihydro_versions     Table       meta</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6                  weight_meta     Table       meta</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 7               weight_targets     Table       meta</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 8                   DEM_Extent    Vector       meta</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># The stream-targeted weights of the whole DEM</span></span></span>
 <span class="r-in"><span><span class="fu">terra</span><span class="fu">::</span><span class="fu"><a href="https://rspatial.github.io/terra/reference/plot.html" class="external-link">plot</a></span><span class="op">(</span><span class="fu"><a href="ihydro-access.html">read_ihydro</a></span><span class="op">(</span><span class="va">weights</span>, <span class="st">"iFLS"</span><span class="op">)</span><span class="op">)</span></span></span>
@@ -222,13 +234,13 @@ a temporary file when it is given none), and
 <span class="r-in"><span><span class="co"># catchments, each weighted by the flow distance to its own outlet</span></span></span>
 <span class="r-in"><span><span class="va">targets</span> <span class="op">&lt;-</span> <span class="fu"><a href="ihydro-access.html">read_ihydro</a></span><span class="op">(</span><span class="va">weights</span>, <span class="st">"weight_targets"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">targets</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A tibble: 4 × 3</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     fid link_id unn_group   </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>       </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">1</span>     1 23.2    bpomoelbkhbi</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">2</span>     2 46.1    bpomoelbkhbi</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">3</span>     3 73.2    bpomoelbkhbi</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">4</span>     4 95.1    bpomoelbkhbi</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A tibble: 4 × 4</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     fid link_id unn_group       ID</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">1</span>     1 23.2    bpomoelbkhbi  <span style="text-decoration: underline;">1</span>310</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">2</span>     2 46.1    bpomoelbkhbi  <span style="text-decoration: underline;">3</span>357</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">3</span>     3 73.2    bpomoelbkhbi  <span style="text-decoration: underline;">2</span>202</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">4</span>     4 95.1    bpomoelbkhbi  <span style="text-decoration: underline;">1</span>213</span>
 <span class="r-in"><span><span class="va">iFLO</span> <span class="op">&lt;-</span> <span class="fu"><a href="ihydro-access.html">read_ihydro</a></span><span class="op">(</span><span class="va">weights</span>, <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"iFLO_unn_group"</span>, <span class="va">targets</span><span class="op">$</span><span class="va">unn_group</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu">terra</span><span class="fu">::</span><span class="fu"><a href="https://rspatial.github.io/terra/reference/plot.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">iFLO</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">sites</span> <span class="op">&lt;-</span> <span class="fu"><a href="ihydro-access.html">read_ihydro</a></span><span class="op">(</span><span class="va">hydro</span>, <span class="st">"snapped_points"</span><span class="op">)</span></span></span>
