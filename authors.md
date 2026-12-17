@@ -8,7 +8,7 @@
 ## Citation
 
 Source:
-[`inst/CITATION`](https://github.com/p-schaefer/ihydro/blob/main/inst/CITATION)
+[`inst/CITATION`](https://github.com/p-schaefer/ihydro/blob/v0.2.3/inst/CITATION)
 
 Schaefer P (2026). *ihydro: Stream Network Analysis and Upstream
 Landscape Attributes*. R package version 0.2.3,
