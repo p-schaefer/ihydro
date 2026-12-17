@@ -7,5 +7,5 @@ bibentry(
   year = "2026",
   note = sprintf("R package version %s", meta$Version),
   url = "https://github.com/p-schaefer/ihydro"
-  doi = "10.5281/zenodo.25348876"
+  doi = "10.5281/zenodo.25348875"
 )

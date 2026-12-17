@@ -3,7 +3,7 @@ message: "If you use this software, please cite it using the metadata from this 
 type: software
 title: "ihydro: Stream Network Analysis and Upstream Landscape Attributes"
 version: 0.2.3
-doi: 10.5281/zenodo.25348876
+doi: 10.5281/zenodo.25348875
 abstract: >-
   Implements workflows associated with geospatial analysis of aquatic systems.
   Uses user defined Digital Elevation Models (DEM) to produce attributed stream
