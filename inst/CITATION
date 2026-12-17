@@ -6,6 +6,6 @@ bibentry(
                   comment = c(ORCID = "0009-0006-5918-9217")),
   year = "2026",
   note = sprintf("R package version %s", meta$Version),
-  url = "https://github.com/p-schaefer/ihydro"
+  url = "https://github.com/p-schaefer/ihydro",
   doi = "10.5281/zenodo.25348875"
 )
