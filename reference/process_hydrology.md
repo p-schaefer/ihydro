@@ -316,7 +316,7 @@ hydro <- process_hydrology(
 
 # The layers of the GeoPackage, the size of the network, and a map of it
 hydro
-#> <ihydro> /tmp/Rtmp0J0u7b/file212468a83cec.gpkg
+#> <ihydro> /tmp/RtmpMRyqcO/file201e1155813b.gpkg
 #>   hydro (13):        dem_raw, dem_final, dem_d8, dem_accum_d8, dem_accum_d8_sca, dem_streams_d8, ... (7 more)
 #>   sample_points (2): original_points, snapped_points
 #>   flow_path (2):     ds_flowpaths, us_flowpaths
@@ -324,7 +324,7 @@ hydro
 #>   meta (6):          flowdir_settings, ihydro_versions, pdist_settings, site_id_col, unnest_catchment, DEM_Extent
 #> See summary() for an overview, and read_ihydro() to read a layer.
 summary(hydro)
-#> <ihydro> /tmp/Rtmp0J0u7b/file212468a83cec.gpkg (4.4 MB)
+#> <ihydro> /tmp/RtmpMRyqcO/file201e1155813b.gpkg (4.4 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30

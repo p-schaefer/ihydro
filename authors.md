@@ -8,11 +8,12 @@
 ## Citation
 
 Source:
-[`inst/CITATION`](https://github.com/p-schaefer/ihydro/blob/v0.2.3/inst/CITATION)
+[`inst/CITATION`](https://github.com/p-schaefer/ihydro/blob/main/inst/CITATION)
 
 Schaefer P (2026). *ihydro: Stream Network Analysis and Upstream
-Landscape Attributes*. R package version 0.2.3,
-<https://github.com/p-schaefer/ihydro>.
+Landscape Attributes*.
+[doi:10.5281/zenodo.25348875](https://doi.org/10.5281/zenodo.25348875).
+R package version 0.2.3, <https://github.com/p-schaefer/ihydro>.
 
     @Manual{,
       title = {{ihydro}: Stream Network Analysis and Upstream Landscape Attributes},
@@ -20,4 +21,5 @@ Landscape Attributes*. R package version 0.2.3,
       year = {2026},
       note = {R package version 0.2.3},
       url = {https://github.com/p-schaefer/ihydro},
+      doi = {10.5281/zenodo.25348875},
     }

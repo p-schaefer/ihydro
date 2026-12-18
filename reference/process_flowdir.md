@@ -466,7 +466,7 @@ trimmed <- process_flowdir(
   output_filename = tempfile(fileext = ".gpkg")
 )
 summary(trimmed) # with the length of the virtual streams
-#> <ihydro> /tmp/Rtmp0J0u7b/file212456ea0512.gpkg (2.6 MB)
+#> <ihydro> /tmp/RtmpMRyqcO/file201e545ca34a.gpkg (2.6 MB)
 #> Grid
 #>   Cells              500 x 450
 #>   Resolution         30 x 30
